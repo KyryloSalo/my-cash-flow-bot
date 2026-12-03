@@ -1,0 +1,77 @@
+{
+  "version": "0.45.7",
+  "runtime_sha": "e146f2d5cfe0f25d8ca59ea33a57dfb0bfb005dc",
+  "production_run": "47186836160",
+  "production_deployed_at_utc": "2026-12-03T19:43:02.137096+00:00",
+  "apply_policy": "Apply only after docs PR review/CI/merge; check exact raw baseline hashes and unique anchors, preserve BOM/newline conventions and historical warnings, read back rendered changes. No runtime redeploy.",
+  "files": [
+    {
+      "path": "VERSION",
+      "base_sha256": "d5895452fd72866464ddf891a82d2a64e7d1e70df6dad151a70d890dc14ae2a1",
+      "replacements": [
+        {
+          "old": "0.45.6",
+          "new": "0.45.7"
+        }
+      ]
+    },
+    {
+      "path": "docs/VERSIONING.md",
+      "base_sha256": "d3b129336ae76223c41afd335d546ad67909325c81dfae5259e242e942a6ec09",
+      "replacements": [
+        {
+          "old": "Last updated: 2026-11-20",
+          "new": "Last updated: 2026-12-04"
+        },
+        {
+          "old": "Current production version: `0.45.6`.",
+          "new": "Current production version: `0.45.7`. PR #95 deployed runtime SHA `e146f2d5cfe0f25d8ca59ea33a57dfb0bfb005dc` to `production` on **2026-12-03 UTC** (2026-12-03 UTC+03:00). Exact-main validation `47171464439` and approved production run `47186836160` succeeded; deployment evidence readback passed at `2026-12-03T19:43:02.137096+00:00`. Encrypted off-host backup, healthy containers and public route readiness passed. PATCH: family owners may self-delete without a subscription, with fresh authentication and irreversible confirmation. Owned family closes while other members and their finances are preserved; category collisions and cross-owner transaction references are handled. Cross-owner debt-payment/saving-task dependencies fail closed. One authorized account was deleted separately with production readback (user and owned family absent; other member and 72 transactions preserved). Self-service cleanup for linked partner clicks and trial-recovery recipients remains open in issue #97; AI-draft race remains issue #96. No runtime redeploy from this documentation sync.\n\nPrevious production version (historical): `0.45.6`."
+        }
+      ]
+    },
+    {
+      "path": "docs/RELEASE_NOTES.md",
+      "base_sha256": "9751c0638479e397a4865e337b46532034aba97c5314f3a6f75e734f233c9bc4",
+      "replacements": [
+        {
+          "old": "# Release Notes\n\n",
+          "new": "# Release Notes\n\n## 0.45.7 - 2026-12-03 UTC (deployed; 2026-12-03 UTC+03:00)\n\nPR #95 deployed runtime SHA `e146f2d5cfe0f25d8ca59ea33a57dfb0bfb005dc` to `production` on **2026-12-03 UTC** (2026-12-03 UTC+03:00). Exact-main validation `47171464439` and approved production run `47186836160` succeeded; deployment evidence readback passed at `2026-12-03T19:43:02.137096+00:00`. Encrypted off-host backup, healthy containers and public route readiness passed.\n\nPATCH: family owners may self-delete without a subscription, with fresh authentication and irreversible confirmation. Owned family closes while other members and their finances are preserved; category collisions and cross-owner transaction references are handled. Cross-owner debt-payment/saving-task dependencies fail closed. One authorized account was deleted separately with production readback (user and owned family absent; other member and 72 transactions preserved). Self-service cleanup for linked partner clicks and trial-recovery recipients remains open in issue #97; AI-draft race remains issue #96. No runtime redeploy from this documentation sync.\n\nSee `code/docs/releases/0.45.7-account-deletion.md`. Documentation merge SHA is distinct from the deployed runtime SHA.\n\n"
+        }
+      ]
+    },
+    {
+      "path": "docs/CURRENT_STATE.md",
+      "base_sha256": "51a919ce19a835f4e9d9f371b5345773dda4e507058bd091e3352db5a20f47a7",
+      "replacements": [
+        {
+          "old": "Last updated: 2026-11-20",
+          "new": "Last updated: 2026-12-04"
+        },
+        {
+          "old": "## Runtime delivery status — 2026-11-19 UTC (0.45.6)",
+          "new": "## Runtime delivery status — 2026-12-03 UTC (0.45.7)\n\nPR #95 deployed runtime SHA `e146f2d5cfe0f25d8ca59ea33a57dfb0bfb005dc` to `production` on **2026-12-03 UTC** (2026-12-03 UTC+03:00). Exact-main validation `47171464439` and approved production run `47186836160` succeeded; deployment evidence readback passed at `2026-12-03T19:43:02.137096+00:00`. Encrypted off-host backup, healthy containers and public route readiness passed.\n\nPATCH: family owners may self-delete without a subscription, with fresh authentication and irreversible confirmation. Owned family closes while other members and their finances are preserved; category collisions and cross-owner transaction references are handled. Cross-owner debt-payment/saving-task dependencies fail closed. One authorized account was deleted separately with production readback (user and owned family absent; other member and 72 transactions preserved). Self-service cleanup for linked partner clicks and trial-recovery recipients remains open in issue #97; AI-draft race remains issue #96. No runtime redeploy from this documentation sync.\n\nSee `code/docs/releases/0.45.7-account-deletion.md`.\n\n## Previous runtime delivery status — 2026-11-19 UTC (0.45.6)"
+        }
+      ]
+    },
+    {
+      "path": "README.md",
+      "base_sha256": "2475d1558dbb3cb64bd61a0cfedd47b873f66892ff67108d6259e9a06f7552a9",
+      "replacements": [
+        {
+          "old": "## Current Mini App Delivery\n\n",
+          "new": "## Current Mini App Delivery\n\nCurrent production release: **0.45.7**. PR #95 deployed runtime SHA `e146f2d5cfe0f25d8ca59ea33a57dfb0bfb005dc` to `production` on **2026-12-03 UTC** (2026-12-03 UTC+03:00). Exact-main validation `47171464439` and approved production run `47186836160` succeeded; deployment evidence readback passed at `2026-12-03T19:43:02.137096+00:00`. Encrypted off-host backup, healthy containers and public route readiness passed. PATCH: family owners may self-delete without a subscription, with fresh authentication and irreversible confirmation. Owned family closes while other members and their finances are preserved; category collisions and cross-owner transaction references are handled. Cross-owner debt-payment/saving-task dependencies fail closed. One authorized account was deleted separately with production readback (user and owned family absent; other member and 72 transactions preserved). Self-service cleanup for linked partner clicks and trial-recovery recipients remains open in issue #97; AI-draft race remains issue #96. No runtime redeploy from this documentation sync.\n\n## Previous Mini App Delivery (0.45.6)\n\n"
+        }
+      ]
+    },
+    {
+      "path": "docs/MINI_APP_API_SPEC.md",
+      "base_sha256": "33c28cd29d0e0d9f604f63c314e3e825d48df2239a854b75809f159125b7f7a9",
+      "replacements": [
+        {
+          "old": "## 2. Shared Conventions\n\n",
+          "new": "## 2. Shared Conventions\n\n### Release 0.45.7 family-owner account deletion\n\nSelf-service account deletion is available without an active subscription. Fresh auth, CSRF, one-time challenge, exact text and acknowledgment remain required; an owned family closes and other members keep their financial records. Cross-owner debt-payment/saving-task dependencies fail closed with `dependent_member_finances`. Partner-click and trial-recovery dependencies need follow-up #97; do not treat this release as a universal deletion guarantee.\n\n"
+        }
+      ]
+    }
+  ]
+}
