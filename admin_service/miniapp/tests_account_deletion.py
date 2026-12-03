@@ -10,6 +10,7 @@ from django.db import connection
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
+from accounts.models import Account
 from miniapp.auth import SESSION_AUTH_AT_KEY
 from audit_log.models import AdminAuditLog
 from miniapp.models import BrowserLoginTokenUse, WebPushSubscription
@@ -107,7 +108,7 @@ class AccountDeletionApiTests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["error"]["code"], "reauth_required")
 
-    def test_preflight_blocks_family_owner_with_other_members(self) -> None:
+    def test_owner_can_delete_family_without_subscription_while_member_finances_survive(self) -> None:
         member = TelegramUser.objects.create(
             tg_user_id=901002,
             first_name="Member",
@@ -135,12 +136,28 @@ class AccountDeletionApiTests(TestCase):
                 [family_id, member.tg_user_id, self.user.tg_user_id],
             )
         self.login()
-
-        response = self.client.get("/app/api/account-deletion")
-
-        self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json()["error"]["code"], "family_members_must_be_removed")
-        self.assertNotIn("challenge", response.json())
+        other_account = Account.objects.create(
+            tg_user=member, family_id=family_id, label="Member account", currency="UAH"
+        )
+        preflight = self.client.get("/app/api/account-deletion")
+        self.assertEqual(preflight.status_code, 200)
+        response = self.client.post(
+            "/app/api/account-deletion/confirm",
+            data=json.dumps({
+                "challenge": preflight.json()["challenge"],
+                "confirmation_text": "ВИДАЛИТИ",
+                "acknowledged": True,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(TelegramUser.objects.filter(pk=self.user.pk).exists())
+        self.assertTrue(TelegramUser.objects.filter(pk=member.pk).exists())
+        other_account.refresh_from_db()
+        self.assertIsNone(other_account.family_id)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT count(*) FROM families WHERE id = %s", [family_id])
+            self.assertEqual(cursor.fetchone()[0], 0)
 
     def test_confirm_rejects_missing_csrf_before_deletion(self) -> None:
         client = Client(enforce_csrf_checks=True)
