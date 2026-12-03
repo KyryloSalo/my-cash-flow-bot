@@ -8620,6 +8620,7 @@
             description: "This cannot be undone. Vydno will unlink the payment method, stop future charges, and erase app data.",
             consequences: [
               "Accounts, transactions, categories, debts, and goals will be deleted.",
+              "Your family space will close. Other members lose shared access, but their own financial data remains.",
               "Every active web and OIDC session will be revoked.",
               "Past bank or payment-provider records may remain under their policies or legal duties."
             ],
@@ -8633,6 +8634,7 @@
             ready: "Review every consequence before confirming.",
             reauthRequired: "Confirm your identity again before deleting the account.",
             familyBlocked: "Remove other members from your family space before deleting the account.",
+            dependencyBlocked: "A family member has linked financial records. Contact support to delete safely.",
             billingFailed: "The saved payment method could not be unlinked. No account data was deleted.",
             failed: "Account deletion could not be completed. Your data remains available.",
             deleted: "Account deleted. Redirecting…"
@@ -8649,6 +8651,7 @@
           description: "Цю дію неможливо скасувати. Vydno відв’яже спосіб оплати, зупинить майбутні списання та видалить дані застосунку.",
           consequences: [
             "Рахунки, операції, категорії, борги й цілі буде видалено.",
+            "Ваш сімейний простір закриється. Інші учасники втратять спільний доступ, але їхні власні фінансові дані збережуться.",
             "Усі активні web та OIDC сесії буде відкликано.",
             "Попередні записи банку або платіжного провайдера можуть зберігатися за їхніми правилами чи вимогами закону."
           ],
@@ -8662,6 +8665,7 @@
           ready: "Перевірте всі наслідки перед підтвердженням.",
           reauthRequired: "Ще раз підтвердьте особу перед видаленням акаунта.",
           familyBlocked: "Спочатку видаліть інших учасників зі спільного сімейного простору.",
+          dependencyBlocked: "Фінансові записи іншого учасника пов’язані з вашим акаунтом. Зверніться до підтримки для безпечного видалення.",
           billingFailed: "Не вдалося відв’язати спосіб оплати. Дані акаунта не видалено.",
           failed: "Не вдалося видалити акаунт. Ваші дані залишилися доступними.",
           deleted: "Акаунт видалено. Перенаправляємо…"
@@ -8736,6 +8740,7 @@
         const copy = accountDeletionCopy();
         if (error.code === "reauth_required") return copy.reauthRequired;
         if (error.code === "family_members_must_be_removed") return copy.familyBlocked;
+        if (error.code === "dependent_member_finances") return copy.dependencyBlocked;
         if (error.code === "billing_unlink_failed") return copy.billingFailed;
         return error.message || copy.failed;
       }

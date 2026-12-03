@@ -10,6 +10,8 @@ from django.db import connection
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
+from accounts.models import Account
+from categories.models import Category
 from miniapp.auth import SESSION_AUTH_AT_KEY
 from audit_log.models import AdminAuditLog
 from miniapp.models import BrowserLoginTokenUse, WebPushSubscription
@@ -107,7 +109,7 @@ class AccountDeletionApiTests(TestCase):
         self.assertEqual(response.status_code, 409)
         self.assertEqual(response.json()["error"]["code"], "reauth_required")
 
-    def test_preflight_blocks_family_owner_with_other_members(self) -> None:
+    def test_owner_can_delete_family_without_subscription_while_member_finances_survive(self) -> None:
         member = TelegramUser.objects.create(
             tg_user_id=901002,
             first_name="Member",
@@ -135,12 +137,161 @@ class AccountDeletionApiTests(TestCase):
                 [family_id, member.tg_user_id, self.user.tg_user_id],
             )
         self.login()
+        other_account = Account.objects.create(
+            tg_user=member, family_id=family_id, label="Member account", currency="UAH"
+        )
+        personal_category = Category.objects.create(
+            tg_user=member, user=member, kind="expense", type="expense",
+            name="Food", slug="food", is_active=True,
+        )
+        family_category = Category.objects.create(
+            tg_user=member, user=member, family_id=family_id,
+            kind="expense", type="expense", name="Food", slug="food", is_active=True,
+        )
+        owner_account = Account.objects.create(
+            tg_user=self.user, family_id=family_id, label="Shared owner account", currency="UAH"
+        )
+        owner_category = Category.objects.create(
+            tg_user=self.user, user=self.user, family_id=family_id,
+            kind="expense", type="expense", name="Owner food", slug="owner-food",
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO transactions (tg_user_id, family_id, date, type, amount, currency, "
+                "source, account_id, category_id) VALUES (%s, %s, CURRENT_DATE, %s, %s, %s, %s, %s, %s) "
+                "RETURNING id",
+                [member.tg_user_id, family_id, "expense", 40, "UAH", "manual", owner_account.id, owner_category.id],
+            )
+            member_transaction_id = cursor.fetchone()[0]
+        preflight = self.client.get("/app/api/account-deletion")
+        self.assertEqual(preflight.status_code, 200)
+        response = self.client.post(
+            "/app/api/account-deletion/confirm",
+            data=json.dumps({
+                "challenge": preflight.json()["challenge"],
+                "confirmation_text": "ВИДАЛИТИ",
+                "acknowledged": True,
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(TelegramUser.objects.filter(pk=self.user.pk).exists())
+        self.assertTrue(TelegramUser.objects.filter(pk=member.pk).exists())
+        other_account.refresh_from_db()
+        self.assertIsNone(other_account.family_id)
+        personal_category.refresh_from_db()
+        family_category.refresh_from_db()
+        self.assertIsNone(family_category.family_id)
+        self.assertTrue(personal_category.is_active)
+        self.assertTrue(family_category.is_active)
+        self.assertNotEqual(personal_category.name, family_category.name)
+        self.assertNotEqual(personal_category.slug, family_category.slug)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT count(*) FROM families WHERE id = %s", [family_id])
+            self.assertEqual(cursor.fetchone()[0], 0)
+            cursor.execute(
+                "SELECT family_id, account_id, category_id, category_name_snapshot "
+                "FROM transactions WHERE id = %s", [member_transaction_id],
+            )
+            self.assertEqual(cursor.fetchone(), (None, None, None, "Owner food"))
 
+    def test_owner_deletion_blocks_when_member_payment_depends_on_owner_debt(self) -> None:
+        member = TelegramUser.objects.create(
+            tg_user_id=901004, first_name="Member", lang="uk", base_currency="UAH", created_at=timezone.now(),
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO debts (tg_user_id,counterparty_name,direction,initial_amount,remaining_amount,currency) "
+                "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+                [self.user.tg_user_id, "Synthetic", "receivable", 40, 40, "UAH"],
+            )
+            debt_id = cursor.fetchone()[0]
+        self.login()
+        challenge = self.client.get("/app/api/account-deletion").json()["challenge"]
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO debt_payments (tg_user_id,debt_id,amount,currency,payment_date) "
+                "VALUES (%s,%s,%s,%s,CURRENT_DATE)", [member.tg_user_id, debt_id, 10, "UAH"],
+            )
         response = self.client.get("/app/api/account-deletion")
-
         self.assertEqual(response.status_code, 409)
-        self.assertEqual(response.json()["error"]["code"], "family_members_must_be_removed")
-        self.assertNotIn("challenge", response.json())
+        self.assertEqual(response.json()["error"]["code"], "dependent_member_finances")
+        confirm = self.client.post(
+            "/app/api/account-deletion/confirm",
+            data=json.dumps({"challenge": challenge, "confirmation_text": "ВИДАЛИТИ", "acknowledged": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(confirm.status_code, 409)
+        self.assertEqual(confirm.json()["error"]["code"], "dependent_member_finances")
+        self.assertTrue(TelegramUser.objects.filter(pk=self.user.pk).exists())
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM debt_payments WHERE debt_id=%s AND tg_user_id=%s", [debt_id, member.tg_user_id])
+            self.assertEqual(cursor.fetchone()[0], 1)
+
+    def test_owner_deletion_blocks_when_member_task_depends_on_owner_account(self) -> None:
+        member = TelegramUser.objects.create(
+            tg_user_id=901005, first_name="Member", lang="uk", base_currency="UAH", created_at=timezone.now(),
+        )
+        owner_account = Account.objects.create(tg_user=self.user, label="Owner", currency="UAH")
+        member_account = Account.objects.create(tg_user=member, label="Member", currency="UAH")
+        self.login()
+        challenge = self.client.get("/app/api/account-deletion").json()["challenge"]
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO pending_saving_tasks (tg_user_id,source_account_id,target_account_id,amount,currency) "
+                "VALUES (%s,%s,%s,%s,%s)",
+                [member.tg_user_id, owner_account.id, member_account.id, 10, "UAH"],
+            )
+        response = self.client.get("/app/api/account-deletion")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "dependent_member_finances")
+        confirm = self.client.post(
+            "/app/api/account-deletion/confirm",
+            data=json.dumps({"challenge": challenge, "confirmation_text": "ВИДАЛИТИ", "acknowledged": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(confirm.status_code, 409)
+        self.assertEqual(confirm.json()["error"]["code"], "dependent_member_finances")
+        self.assertTrue(TelegramUser.objects.filter(pk=self.user.pk).exists())
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM pending_saving_tasks WHERE source_account_id=%s", [owner_account.id])
+            self.assertEqual(cursor.fetchone()[0], 1)
+
+    def test_confirm_rechecks_new_member_dependency_after_billing(self) -> None:
+        member = TelegramUser.objects.create(
+            tg_user_id=901006, first_name="Member", lang="uk", base_currency="UAH", created_at=timezone.now(),
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO debts (tg_user_id,counterparty_name,direction,initial_amount,remaining_amount,currency) "
+                "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+                [self.user.tg_user_id, "Synthetic", "receivable", 40, 40, "UAH"],
+            )
+            debt_id = cursor.fetchone()[0]
+        self.login()
+        challenge = self.client.get("/app/api/account-deletion").json()["challenge"]
+
+        def member_payment_arrives(*, user_id):
+            self.assertEqual(user_id, self.user.tg_user_id)
+            with connection.cursor() as cursor:
+                cursor.execute(
+                    "INSERT INTO debt_payments (tg_user_id,debt_id,amount,currency,payment_date) "
+                    "VALUES (%s,%s,%s,%s,CURRENT_DATE)", [member.tg_user_id, debt_id, 10, "UAH"],
+                )
+            return {"remote_delete_attempted": False}
+
+        with patch("subscriptions.billing.revoke_billing_for_account_deletion", side_effect=member_payment_arrives):
+            response = self.client.post(
+                "/app/api/account-deletion/confirm",
+                data=json.dumps({"challenge": challenge, "confirmation_text": "ВИДАЛИТИ", "acknowledged": True}),
+                content_type="application/json",
+            )
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "account_deletion_blocked")
+        self.assertTrue(TelegramUser.objects.filter(pk=self.user.pk).exists())
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM debt_payments WHERE debt_id=%s AND tg_user_id=%s", [debt_id, member.tg_user_id])
+            self.assertEqual(cursor.fetchone()[0], 1)
 
     def test_confirm_rejects_missing_csrf_before_deletion(self) -> None:
         client = Client(enforce_csrf_checks=True)
