@@ -1129,6 +1129,55 @@ def _lock_owned_family_ids(*, user_id: int, existing_tables: set[str]) -> list[i
         return [int(row[0]) for row in cursor.fetchall()]
 
 
+def _detach_other_members_categories(*, user_id: int, family_ids: list[int]) -> None:
+    """Preserve category IDs and active state when an owner's family closes."""
+    placeholders, params = _sql_placeholders(family_ids)
+    with connection.cursor() as cursor:
+        cursor.execute(
+            f"SELECT id, tg_user_id, user_id, kind, type, name, slug, is_active "
+            f"FROM categories WHERE family_id IN ({placeholders}) "
+            "AND COALESCE(user_id, tg_user_id) <> %s ORDER BY id FOR UPDATE",
+            [*params, user_id],
+        )
+        moving = cursor.fetchall()
+        if not moving:
+            return
+        member_ids = sorted({int(row[2] or row[1]) for row in moving})
+        member_placeholders, member_params = _sql_placeholders(member_ids)
+        cursor.execute(
+            "SELECT tg_user_id, user_id, kind, type, name, slug, is_active "
+            f"FROM categories WHERE family_id IS NULL AND (tg_user_id IN ({member_placeholders}) "
+            f"OR user_id IN ({member_placeholders})) FOR UPDATE",
+            [*member_params, *member_params],
+        )
+        used_names = set()
+        used_slugs = set()
+        for owner, category_user, kind, category_type, name, slug, active in cursor.fetchall():
+            if active:
+                used_names.add((owner, kind, name))
+            if slug is not None:
+                used_slugs.add((category_user, category_type, slug))
+        for category_id, owner, category_user, kind, category_type, name, slug, active in moving:
+            new_name = name
+            new_slug = slug
+            suffix = 0
+            while active and (owner, kind, new_name) in used_names:
+                suffix += 1
+                new_name = f"{name} (family {category_id}-{suffix})"
+            suffix = 0
+            while new_slug is not None and (category_user, category_type, new_slug) in used_slugs:
+                suffix += 1
+                new_slug = f"{slug}-family-{category_id}-{suffix}"
+            cursor.execute(
+                "UPDATE categories SET name=%s, slug=%s, family_id=NULL, updated_at=now() WHERE id=%s",
+                [new_name, new_slug, category_id],
+            )
+            if active:
+                used_names.add((owner, kind, new_name))
+            if new_slug is not None:
+                used_slugs.add((category_user, category_type, new_slug))
+
+
 def _validate_hard_delete(*, user: TelegramUser, state: UserAdminState | None, admin_user, options: dict) -> None:
     require_service_action(admin_user, "test_cleanup", request=options.get("request"))
     if not options.get("reason"):
@@ -1615,27 +1664,25 @@ def hard_delete_user(
             # Keep this inside the user/family locks and the deletion transaction.
             if owned_family_ids:
                 placeholders, family_params = _sql_placeholders(owned_family_ids)
+                if _table_has_columns(
+                    "categories", "family_id", "user_id", "tg_user_id", "kind", "type", "name", "slug", "is_active",
+                    existing_tables=existing_tables, cache=columns_cache,
+                ):
+                    _detach_other_members_categories(user_id=user.tg_user_id, family_ids=owned_family_ids)
                 for table_name, owner_column in (
                     ("accounts", "tg_user_id"),
-                    ("categories", "user_id"),
                     ("transactions", "tg_user_id"),
                     ("debts", "tg_user_id"),
                     ("debt_payments", "tg_user_id"),
                 ):
-                    if table_name == "categories":
-                        required_columns = ("family_id", "user_id", "tg_user_id")
-                        other_owner = "COALESCE(user_id, tg_user_id) <> %s"
-                    else:
-                        required_columns = ("family_id", owner_column)
-                        other_owner = f"{owner_column} <> %s"
                     _update_rows(
                         table_name=table_name,
                         set_sql="family_id = NULL",
-                        where_sql=f"family_id IN ({placeholders}) AND {other_owner}",
+                        where_sql=f"family_id IN ({placeholders}) AND {owner_column} <> %s",
                         params=[*family_params, user.tg_user_id],
                         existing_tables=existing_tables,
                         cache=columns_cache,
-                        required_columns=required_columns,
+                        required_columns=("family_id", owner_column),
                     )
         else:
             _validate_family_delete_safety(

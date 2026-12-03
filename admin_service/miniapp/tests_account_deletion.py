@@ -11,6 +11,7 @@ from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
 from accounts.models import Account
+from categories.models import Category
 from miniapp.auth import SESSION_AUTH_AT_KEY
 from audit_log.models import AdminAuditLog
 from miniapp.models import BrowserLoginTokenUse, WebPushSubscription
@@ -139,6 +140,14 @@ class AccountDeletionApiTests(TestCase):
         other_account = Account.objects.create(
             tg_user=member, family_id=family_id, label="Member account", currency="UAH"
         )
+        personal_category = Category.objects.create(
+            tg_user=member, user=member, kind="expense", type="expense",
+            name="Food", slug="food", is_active=True,
+        )
+        family_category = Category.objects.create(
+            tg_user=member, user=member, family_id=family_id,
+            kind="expense", type="expense", name="Food", slug="food", is_active=True,
+        )
         preflight = self.client.get("/app/api/account-deletion")
         self.assertEqual(preflight.status_code, 200)
         response = self.client.post(
@@ -155,6 +164,13 @@ class AccountDeletionApiTests(TestCase):
         self.assertTrue(TelegramUser.objects.filter(pk=member.pk).exists())
         other_account.refresh_from_db()
         self.assertIsNone(other_account.family_id)
+        personal_category.refresh_from_db()
+        family_category.refresh_from_db()
+        self.assertIsNone(family_category.family_id)
+        self.assertTrue(personal_category.is_active)
+        self.assertTrue(family_category.is_active)
+        self.assertNotEqual(personal_category.name, family_category.name)
+        self.assertNotEqual(personal_category.slug, family_category.slug)
         with connection.cursor() as cursor:
             cursor.execute("SELECT count(*) FROM families WHERE id = %s", [family_id])
             self.assertEqual(cursor.fetchone()[0], 0)
