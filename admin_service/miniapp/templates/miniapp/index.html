@@ -8634,6 +8634,7 @@
             ready: "Review every consequence before confirming.",
             reauthRequired: "Confirm your identity again before deleting the account.",
             familyBlocked: "Remove other members from your family space before deleting the account.",
+            dependencyBlocked: "A family member has linked financial records. Contact support to delete safely.",
             billingFailed: "The saved payment method could not be unlinked. No account data was deleted.",
             failed: "Account deletion could not be completed. Your data remains available.",
             deleted: "Account deleted. Redirecting…"
@@ -8664,6 +8665,7 @@
           ready: "Перевірте всі наслідки перед підтвердженням.",
           reauthRequired: "Ще раз підтвердьте особу перед видаленням акаунта.",
           familyBlocked: "Спочатку видаліть інших учасників зі спільного сімейного простору.",
+          dependencyBlocked: "Фінансові записи іншого учасника пов’язані з вашим акаунтом. Зверніться до підтримки для безпечного видалення.",
           billingFailed: "Не вдалося відв’язати спосіб оплати. Дані акаунта не видалено.",
           failed: "Не вдалося видалити акаунт. Ваші дані залишилися доступними.",
           deleted: "Акаунт видалено. Перенаправляємо…"
@@ -8738,6 +8740,7 @@
         const copy = accountDeletionCopy();
         if (error.code === "reauth_required") return copy.reauthRequired;
         if (error.code === "family_members_must_be_removed") return copy.familyBlocked;
+        if (error.code === "dependent_member_finances") return copy.dependencyBlocked;
         if (error.code === "billing_unlink_failed") return copy.billingFailed;
         return error.message || copy.failed;
       }

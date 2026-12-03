@@ -1227,6 +1227,33 @@ def _unlink_other_members_owner_references(
     )
 
 
+def _has_member_finance_dependencies(*, user_id: int, existing_tables: set[str], lock: bool = False) -> bool:
+    """Fail closed for non-null FKs whose parent cannot be removed safely."""
+    if lock:
+        with connection.cursor() as cursor:
+            for table in ("accounts", "debts"):
+                if table in existing_tables:
+                    cursor.execute(f"SELECT id FROM {table} WHERE tg_user_id=%s FOR UPDATE", [user_id])
+                    cursor.fetchall()
+    if {"debt_payments", "debts"}.issubset(existing_tables):
+        if _select_count(
+            table_name="debt_payments",
+            where_sql="tg_user_id <> %s AND debt_id IN (SELECT id FROM debts WHERE tg_user_id=%s)",
+            params=[user_id, user_id], existing_tables=existing_tables,
+        ):
+            return True
+    if {"pending_saving_tasks", "accounts"}.issubset(existing_tables):
+        if _select_count(
+            table_name="pending_saving_tasks",
+            where_sql=("tg_user_id <> %s AND (source_account_id IN "
+                       "(SELECT id FROM accounts WHERE tg_user_id=%s) OR target_account_id IN "
+                       "(SELECT id FROM accounts WHERE tg_user_id=%s))"),
+            params=[user_id, user_id, user_id], existing_tables=existing_tables,
+        ):
+            return True
+    return False
+
+
 def _validate_hard_delete(*, user: TelegramUser, state: UserAdminState | None, admin_user, options: dict) -> None:
     require_service_action(admin_user, "test_cleanup", request=options.get("request"))
     if not options.get("reason"):
@@ -1552,6 +1579,10 @@ def validate_self_service_account_deletion(user_id: int) -> None:
         user = TelegramUser.objects.select_for_update().filter(pk=user_id).first()
         if user is None:
             raise SelfServiceAccountDeletionError("account_not_found", "Account was not found.", status=404)
+        if _has_member_finance_dependencies(user_id=user.tg_user_id, existing_tables=_existing_table_names()):
+            raise SelfServiceAccountDeletionError(
+                "dependent_member_finances", "A member has linked financial records. Contact support to delete safely.",
+            )
 
 
 def delete_own_account(*, user_id: int, request_id: str) -> dict:
@@ -1708,6 +1739,10 @@ def hard_delete_user(
             user_id=user.tg_user_id,
             existing_tables=existing_tables,
         )
+        if self_service_delete and _has_member_finance_dependencies(
+            user_id=user.tg_user_id, existing_tables=existing_tables, lock=True,
+        ):
+            raise HardDeleteUserError("Other members' financial records depend on this account.")
         if self_service_delete:
             # End the owner's family without deleting another member's finance rows.
             # Keep this inside the user/family locks and the deletion transaction.

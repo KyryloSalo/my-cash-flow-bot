@@ -195,6 +195,51 @@ class AccountDeletionApiTests(TestCase):
             )
             self.assertEqual(cursor.fetchone(), (None, None, None, "Owner food"))
 
+    def test_owner_deletion_blocks_when_member_payment_depends_on_owner_debt(self) -> None:
+        member = TelegramUser.objects.create(
+            tg_user_id=901004, first_name="Member", lang="uk", base_currency="UAH", created_at=timezone.now(),
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO debts (tg_user_id,counterparty_name,direction,initial_amount,remaining_amount,currency) "
+                "VALUES (%s,%s,%s,%s,%s,%s) RETURNING id",
+                [self.user.tg_user_id, "Synthetic", "receivable", 40, 40, "UAH"],
+            )
+            debt_id = cursor.fetchone()[0]
+            cursor.execute(
+                "INSERT INTO debt_payments (tg_user_id,debt_id,amount,currency,payment_date) "
+                "VALUES (%s,%s,%s,%s,CURRENT_DATE)", [member.tg_user_id, debt_id, 10, "UAH"],
+            )
+        self.login()
+        response = self.client.get("/app/api/account-deletion")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "dependent_member_finances")
+        self.assertTrue(TelegramUser.objects.filter(pk=self.user.pk).exists())
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM debt_payments WHERE debt_id=%s AND tg_user_id=%s", [debt_id, member.tg_user_id])
+            self.assertEqual(cursor.fetchone()[0], 1)
+
+    def test_owner_deletion_blocks_when_member_task_depends_on_owner_account(self) -> None:
+        member = TelegramUser.objects.create(
+            tg_user_id=901005, first_name="Member", lang="uk", base_currency="UAH", created_at=timezone.now(),
+        )
+        owner_account = Account.objects.create(tg_user=self.user, label="Owner", currency="UAH")
+        member_account = Account.objects.create(tg_user=member, label="Member", currency="UAH")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO pending_saving_tasks (tg_user_id,source_account_id,target_account_id,amount,currency) "
+                "VALUES (%s,%s,%s,%s,%s)",
+                [member.tg_user_id, owner_account.id, member_account.id, 10, "UAH"],
+            )
+        self.login()
+        response = self.client.get("/app/api/account-deletion")
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(response.json()["error"]["code"], "dependent_member_finances")
+        self.assertTrue(TelegramUser.objects.filter(pk=self.user.pk).exists())
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM pending_saving_tasks WHERE source_account_id=%s", [owner_account.id])
+            self.assertEqual(cursor.fetchone()[0], 1)
+
     def test_confirm_rejects_missing_csrf_before_deletion(self) -> None:
         client = Client(enforce_csrf_checks=True)
         self.assertEqual(
