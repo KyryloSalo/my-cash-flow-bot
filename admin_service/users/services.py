@@ -1454,27 +1454,6 @@ def validate_self_service_account_deletion(user_id: int) -> None:
         user = TelegramUser.objects.select_for_update().filter(pk=user_id).first()
         if user is None:
             raise SelfServiceAccountDeletionError("account_not_found", "Account was not found.", status=404)
-        existing_tables = _existing_table_names()
-        columns_cache: dict[str, set[str]] = {}
-        owned_family_ids = _select_ids(
-            table_name="families",
-            column_name="id",
-            where_sql="owner_user_id = %s",
-            params=[user.tg_user_id],
-            existing_tables=existing_tables,
-        )
-        try:
-            _validate_family_delete_safety(
-                user=user,
-                owned_family_ids=owned_family_ids,
-                existing_tables=existing_tables,
-                cache=columns_cache,
-            )
-        except HardDeleteUserError as exc:
-            raise SelfServiceAccountDeletionError(
-                "family_members_must_be_removed",
-                "Remove other members from your family space before deleting the account.",
-            ) from exc
 
 
 def delete_own_account(*, user_id: int, request_id: str) -> dict:
@@ -1631,12 +1610,40 @@ def hard_delete_user(
             user_id=user.tg_user_id,
             existing_tables=existing_tables,
         )
-        _validate_family_delete_safety(
-            user=user,
-            owned_family_ids=owned_family_ids,
-            existing_tables=existing_tables,
-            cache=columns_cache,
-        )
+        if self_service_delete:
+            # End the owner's family without deleting another member's finance rows.
+            # Keep this inside the user/family locks and the deletion transaction.
+            if owned_family_ids:
+                placeholders, family_params = _sql_placeholders(owned_family_ids)
+                for table_name, owner_column in (
+                    ("accounts", "tg_user_id"),
+                    ("categories", "user_id"),
+                    ("transactions", "tg_user_id"),
+                    ("debts", "tg_user_id"),
+                    ("debt_payments", "tg_user_id"),
+                ):
+                    if table_name == "categories":
+                        required_columns = ("family_id", "user_id", "tg_user_id")
+                        other_owner = "COALESCE(user_id, tg_user_id) <> %s"
+                    else:
+                        required_columns = ("family_id", owner_column)
+                        other_owner = f"{owner_column} <> %s"
+                    _update_rows(
+                        table_name=table_name,
+                        set_sql="family_id = NULL",
+                        where_sql=f"family_id IN ({placeholders}) AND {other_owner}",
+                        params=[*family_params, user.tg_user_id],
+                        existing_tables=existing_tables,
+                        cache=columns_cache,
+                        required_columns=required_columns,
+                    )
+        else:
+            _validate_family_delete_safety(
+                user=user,
+                owned_family_ids=owned_family_ids,
+                existing_tables=existing_tables,
+                cache=columns_cache,
+            )
 
         if self_service_delete:
             stats.anonymized_oidc_token_uses = _update_rows(
