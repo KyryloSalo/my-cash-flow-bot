@@ -148,6 +148,21 @@ class AccountDeletionApiTests(TestCase):
             tg_user=member, user=member, family_id=family_id,
             kind="expense", type="expense", name="Food", slug="food", is_active=True,
         )
+        owner_account = Account.objects.create(
+            tg_user=self.user, family_id=family_id, label="Shared owner account", currency="UAH"
+        )
+        owner_category = Category.objects.create(
+            tg_user=self.user, user=self.user, family_id=family_id,
+            kind="expense", type="expense", name="Owner food", slug="owner-food",
+        )
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO transactions (tg_user_id, family_id, date, type, amount, currency, "
+                "source, account_id, category_id) VALUES (%s, %s, CURRENT_DATE, %s, %s, %s, %s, %s, %s) "
+                "RETURNING id",
+                [member.tg_user_id, family_id, "expense", 40, "UAH", "manual", owner_account.id, owner_category.id],
+            )
+            member_transaction_id = cursor.fetchone()[0]
         preflight = self.client.get("/app/api/account-deletion")
         self.assertEqual(preflight.status_code, 200)
         response = self.client.post(
@@ -174,6 +189,11 @@ class AccountDeletionApiTests(TestCase):
         with connection.cursor() as cursor:
             cursor.execute("SELECT count(*) FROM families WHERE id = %s", [family_id])
             self.assertEqual(cursor.fetchone()[0], 0)
+            cursor.execute(
+                "SELECT family_id, account_id, category_id, category_name_snapshot "
+                "FROM transactions WHERE id = %s", [member_transaction_id],
+            )
+            self.assertEqual(cursor.fetchone(), (None, None, None, "Owner food"))
 
     def test_confirm_rejects_missing_csrf_before_deletion(self) -> None:
         client = Client(enforce_csrf_checks=True)

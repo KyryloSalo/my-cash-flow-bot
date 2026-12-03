@@ -1178,6 +1178,55 @@ def _detach_other_members_categories(*, user_id: int, family_ids: list[int]) -> 
                 used_slugs.add((category_user, category_type, new_slug))
 
 
+def _unlink_other_members_owner_references(
+    *, user_id: int, existing_tables: set[str], cache: dict[str, set[str]],
+) -> None:
+    """Keep members' history without dangling links to the deleted owner's rows."""
+    for table_name, columns in (
+        ("transactions", ("account_id", "from_account_id", "to_account_id")),
+        ("debts", ("account_id",)),
+        ("debt_payments", ("account_id",)),
+        ("ai_transaction_drafts", ("account_id",)),
+    ):
+        for column in columns:
+            _update_rows(
+                table_name=table_name,
+                set_sql=f"{column} = NULL",
+                where_sql=(f"tg_user_id <> %s AND {column} IN "
+                           "(SELECT id FROM accounts WHERE tg_user_id = %s)"),
+                params=[user_id, user_id], existing_tables=existing_tables, cache=cache,
+                required_columns=("tg_user_id", column),
+            )
+    _update_rows(
+        table_name="saving_prompt_settings", set_sql="default_target_account_id = NULL",
+        where_sql=("tg_user_id <> %s AND default_target_account_id IN "
+                   "(SELECT id FROM accounts WHERE tg_user_id = %s)"),
+        params=[user_id, user_id], existing_tables=existing_tables, cache=cache,
+        required_columns=("tg_user_id", "default_target_account_id"),
+    )
+    if _table_has_columns(
+        "transactions", "tg_user_id", "category_id", "category_name_snapshot",
+        existing_tables=existing_tables, cache=cache,
+    ) and "categories" in existing_tables:
+        _update_rows(
+            table_name="transactions",
+            set_sql=("category_name_snapshot = COALESCE(NULLIF(category_name_snapshot, ''), "
+                     "(SELECT name FROM categories WHERE categories.id = transactions.category_id)), "
+                     "category_id = NULL"),
+            where_sql=("tg_user_id <> %s AND category_id IN "
+                       "(SELECT id FROM categories WHERE COALESCE(user_id, tg_user_id) = %s)"),
+            params=[user_id, user_id], existing_tables=existing_tables, cache=cache,
+            required_columns=("tg_user_id", "category_id", "category_name_snapshot"),
+        )
+    _update_rows(
+        table_name="ai_transaction_drafts", set_sql="category_id = NULL",
+        where_sql=("tg_user_id <> %s AND category_id IN "
+                   "(SELECT id FROM categories WHERE COALESCE(user_id, tg_user_id) = %s)"),
+        params=[user_id, user_id], existing_tables=(existing_tables if "categories" in existing_tables else set()),
+        cache=cache, required_columns=("tg_user_id", "category_id"),
+    )
+
+
 def _validate_hard_delete(*, user: TelegramUser, state: UserAdminState | None, admin_user, options: dict) -> None:
     require_service_action(admin_user, "test_cleanup", request=options.get("request"))
     if not options.get("reason"):
@@ -1662,6 +1711,9 @@ def hard_delete_user(
         if self_service_delete:
             # End the owner's family without deleting another member's finance rows.
             # Keep this inside the user/family locks and the deletion transaction.
+            _unlink_other_members_owner_references(
+                user_id=user.tg_user_id, existing_tables=existing_tables, cache=columns_cache,
+            )
             if owned_family_ids:
                 placeholders, family_params = _sql_placeholders(owned_family_ids)
                 if _table_has_columns(
