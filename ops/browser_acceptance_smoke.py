@@ -105,7 +105,10 @@ def main() -> int:
         wait_for(base_url + "/", server)
         with sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True)
-            page = browser.new_page()
+            # Keep this deterministic for account deletion navigation; the SW
+            # endpoint itself is checked below, without letting it intercept pages.
+            context = browser.new_context(service_workers="block")
+            page = context.new_page()
             console_errors: list[str] = []
             page_errors: list[str] = []
             page.on("console", lambda msg: console_errors.append(msg.text) if msg.type == "error" and not msg.text.startswith("Failed to load resource:") else None)
@@ -154,6 +157,15 @@ def main() -> int:
             assert not console_errors, f"browser console errors: {console_errors}"
             assert not page_errors, f"browser page errors: {page_errors}"
             browser.close()
+        verify = subprocess.run(
+            [sys.executable, "manage.py", "shell", "-c",
+             "from django.db import connection; from users.models import TelegramUser; "
+             "c=connection.cursor(); c.execute('SELECT COUNT(*) FROM families WHERE owner_user_id=%s',[777777]); "
+             "print('DELETION_READBACK', int(TelegramUser.objects.filter(tg_user_id=777777).exists()), "
+             "int(TelegramUser.objects.filter(tg_user_id=777778).exists()), c.fetchone()[0])"],
+            cwd=app_root, env=env, check=True, capture_output=True, text=True,
+        )
+        assert "DELETION_READBACK 0 1 0" in verify.stdout, "synthetic deletion readback failed"
         result = "REAL_PWA_SMOKE_PASS: /app shell, onboarding, navigation, manifest, service worker, unpaid family-owner deletion"
         print(result)
         return 0
