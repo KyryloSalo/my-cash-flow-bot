@@ -20,6 +20,12 @@ class PrivacyDeletionGraphTests(SimpleTestCase):
     def test_privacy_graph_deletes_all_user_linked_rows_in_fk_safe_order(self, delete_rows) -> None:
         tables = {
             "billing_consents",
+            "partner_link_clicks",
+            "partner_trial_claims",
+            "canary_capabilities",
+            "durable_registration_attributions",
+            "trial_recovery_deliveries",
+            "trial_recovery_recipients",
             "funnel_events",
             "acquisition_sessions",
             "user_auth_sessions",
@@ -48,6 +54,8 @@ class PrivacyDeletionGraphTests(SimpleTestCase):
         self.assertEqual(set(called_tables), tables)
         self.assertLess(called_tables.index("billing_consents"), called_tables.index("acquisition_sessions"))
         self.assertLess(called_tables.index("funnel_events"), called_tables.index("acquisition_sessions"))
+        self.assertLess(called_tables.index("partner_link_clicks"), called_tables.index("acquisition_sessions"))
+        self.assertLess(called_tables.index("trial_recovery_deliveries"), called_tables.index("trial_recovery_recipients"))
         self.assertLess(called_tables.index("user_auth_sessions"), called_tables.index("user_auth_identities"))
         self.assertLess(called_tables.index("miniapp_push_deliveries"), called_tables.index("miniapp_app_notifications"))
         self.assertLess(
@@ -56,6 +64,12 @@ class PrivacyDeletionGraphTests(SimpleTestCase):
         )
         self.assertEqual(stats.deleted_billing_consents, 1)
         self.assertEqual(stats.deleted_acquisition_sessions, 1)
+        self.assertEqual(stats.deleted_partner_link_clicks, 1)
+        self.assertEqual(stats.deleted_partner_trial_claims, 1)
+        self.assertEqual(stats.deleted_canary_capabilities, 1)
+        self.assertEqual(stats.deleted_registration_attributions, 1)
+        self.assertEqual(stats.deleted_trial_recovery_recipients, 1)
+        self.assertEqual(stats.deleted_trial_recovery_deliveries, 1)
         self.assertEqual(stats.deleted_auth_sessions, 1)
         self.assertEqual(stats.deleted_install_nudge_device_states, 1)
 
