@@ -1,0 +1,77 @@
+{
+  "version": "0.45.8",
+  "runtime_sha": "c7e3f73397ff5a48919a82771d75c3a43265744a",
+  "production_run": "47578029615",
+  "production_deployed_at_utc": "2026-12-05T22:44:20.856158+00:00",
+  "apply_policy": "Apply only after docs PR review/CI/merge. Verify exact raw SHA256 baseline, unique anchors, unchanged H1 heading count, preserved BOM/newline conventions and historical warnings, then read back rendered updates. No runtime redeploy.",
+  "files": [
+    {
+      "path": "VERSION",
+      "base_sha256": "4186041233cf268f2a570ea4e9204331644547e1a863fe014550d8930db4d883",
+      "replacements": [
+        {
+          "old": "0.45.7",
+          "new": "0.45.8"
+        }
+      ]
+    },
+    {
+      "path": "docs/VERSIONING.md",
+      "base_sha256": "99cdc178151b8ea53e2101468b648c8ed1fa096af660a447391ed530bada6f4f",
+      "replacements": [
+        {
+          "old": "Last updated: 2026-12-04",
+          "new": "Last updated: 2026-12-06"
+        },
+        {
+          "old": "Current production version: `0.45.7`.",
+          "new": "Current production version: `0.45.8`. PR #99 deployed runtime SHA `c7e3f73397ff5a48919a82771d75c3a43265744a` to `production` on **2026-12-05 UTC** (2026-12-06 UTC+03:00). Exact-main validation `47577358542` and approved production run `47578029615` passed; deployment evidence readback passed at `2026-12-05T22:44:20.856158+00:00`. Encrypted off-host backup, healthy containers and 45 public readiness routes passed. PATCH: self-service deletion removes user-linked partner clicks/trial claims, registration attribution, canary capabilities and trial-recovery deliveries/recipient in FK-safe order; unrelated users, shared partner links and campaigns remain. Unpaid family members can delete only themselves while the owner, siblings, family and foreign finance survive. Fresh auth, CSRF, challenge, exact confirmation and billing gates remain. The requested ID read back absent after deployment, but no authenticated end-user deletion under this SHA was observed. Telegram OIDC login after deletion can create a new account; issue #96 (late AI draft reference) remains open. Documentation-only sync does not redeploy runtime.\n\nPrevious production version (historical): `0.45.7`."
+        }
+      ]
+    },
+    {
+      "path": "docs/RELEASE_NOTES.md",
+      "base_sha256": "6917fd822a9761fd48f33980b85bc0381d03bb842ebe9fd8880c2d9eeaeffdf5",
+      "replacements": [
+        {
+          "old": "# Release Notes\n\n",
+          "new": "# Release Notes\n\n## 0.45.8 - 2026-12-05 UTC (deployed; 2026-12-06 UTC+03:00)\n\nPR #99 deployed runtime SHA `c7e3f73397ff5a48919a82771d75c3a43265744a` to `production` on **2026-12-05 UTC** (2026-12-06 UTC+03:00). Exact-main validation `47577358542` and approved production run `47578029615` passed; deployment evidence readback passed at `2026-12-05T22:44:20.856158+00:00`. Encrypted off-host backup, healthy containers and 45 public readiness routes passed.\n\nPATCH: self-service deletion removes user-linked partner clicks/trial claims, registration attribution, canary capabilities and trial-recovery deliveries/recipient in FK-safe order; unrelated users, shared partner links and campaigns remain. Unpaid family members can delete only themselves while the owner, siblings, family and foreign finance survive. Fresh auth, CSRF, challenge, exact confirmation and billing gates remain. The requested ID read back absent after deployment, but no authenticated end-user deletion under this SHA was observed. Telegram OIDC login after deletion can create a new account; issue #96 (late AI draft reference) remains open. Documentation-only sync does not redeploy runtime.\n\nSee `code/docs/releases/0.45.8-self-service-deletion.md`. Documentation merge SHA is distinct from the deployed runtime SHA.\n\n"
+        }
+      ]
+    },
+    {
+      "path": "docs/CURRENT_STATE.md",
+      "base_sha256": "70835ab32b25e3293de3cbbd77c48b922b1c47c3bbd39707c81111f885e1d574",
+      "replacements": [
+        {
+          "old": "Last updated: 2026-12-04",
+          "new": "Last updated: 2026-12-06"
+        },
+        {
+          "old": "## Runtime delivery status — 2026-12-03 UTC (0.45.7)",
+          "new": "## Runtime delivery status — 2026-12-05 UTC (0.45.8)\n\nPR #99 deployed runtime SHA `c7e3f73397ff5a48919a82771d75c3a43265744a` to `production` on **2026-12-05 UTC** (2026-12-06 UTC+03:00). Exact-main validation `47577358542` and approved production run `47578029615` passed; deployment evidence readback passed at `2026-12-05T22:44:20.856158+00:00`. Encrypted off-host backup, healthy containers and 45 public readiness routes passed.\n\nPATCH: self-service deletion removes user-linked partner clicks/trial claims, registration attribution, canary capabilities and trial-recovery deliveries/recipient in FK-safe order; unrelated users, shared partner links and campaigns remain. Unpaid family members can delete only themselves while the owner, siblings, family and foreign finance survive. Fresh auth, CSRF, challenge, exact confirmation and billing gates remain. The requested ID read back absent after deployment, but no authenticated end-user deletion under this SHA was observed. Telegram OIDC login after deletion can create a new account; issue #96 (late AI draft reference) remains open. Documentation-only sync does not redeploy runtime.\n\nSee `code/docs/releases/0.45.8-self-service-deletion.md`.\n\n## Previous runtime delivery status — 2026-12-03 UTC (0.45.7)"
+        }
+      ]
+    },
+    {
+      "path": "README.md",
+      "base_sha256": "a60b855ca52e0c7e9dcdd57f600c82b295fb3089dd95f6e560f8e5e063e5d306",
+      "replacements": [
+        {
+          "old": "## Current Mini App Delivery\n\n",
+          "new": "## Current Mini App Delivery\n\nCurrent production release: **0.45.8**. PR #99 deployed runtime SHA `c7e3f73397ff5a48919a82771d75c3a43265744a` to `production` on **2026-12-05 UTC** (2026-12-06 UTC+03:00). Exact-main validation `47577358542` and approved production run `47578029615` passed; deployment evidence readback passed at `2026-12-05T22:44:20.856158+00:00`. Encrypted off-host backup, healthy containers and 45 public readiness routes passed. PATCH: self-service deletion removes user-linked partner clicks/trial claims, registration attribution, canary capabilities and trial-recovery deliveries/recipient in FK-safe order; unrelated users, shared partner links and campaigns remain. Unpaid family members can delete only themselves while the owner, siblings, family and foreign finance survive. Fresh auth, CSRF, challenge, exact confirmation and billing gates remain. The requested ID read back absent after deployment, but no authenticated end-user deletion under this SHA was observed. Telegram OIDC login after deletion can create a new account; issue #96 (late AI draft reference) remains open. Documentation-only sync does not redeploy runtime.\n\n## Previous Mini App Delivery (0.45.7)\n\n"
+        }
+      ]
+    },
+    {
+      "path": "docs/MINI_APP_API_SPEC.md",
+      "base_sha256": "0018ac0438b83136a779be4b17b140ea050d555246e0da13c7f975593f706618",
+      "replacements": [
+        {
+          "old": "## 2. Shared Conventions\n\n",
+          "new": "## 2. Shared Conventions\n\n### Release 0.45.8 FK-safe self-service account deletion\n\nThe confirmed deletion path removes the authenticated user’s partner-click, partner-trial, durable-attribution, canary-capability and trial-recovery child rows before deleting acquisition sessions/user. It preserves unrelated users and shared partner links/campaigns. An unpaid family member may delete only their own account; owner, sibling and foreign finance rows remain. Fresh auth, CSRF, challenge and exact confirmation remain mandatory. Deletion does not ban the Telegram ID from future explicit OIDC registration. Issue #96 remains a separate follow-up.\n\n"
+        }
+      ]
+    }
+  ]
+}
