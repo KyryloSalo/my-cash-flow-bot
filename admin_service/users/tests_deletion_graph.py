@@ -21,6 +21,7 @@ class PrivacyDeletionGraphTests(SimpleTestCase):
         tables = {
             "billing_consents",
             "partner_link_clicks",
+            "partner_trial_claims",
             "durable_registration_attributions",
             "trial_recovery_deliveries",
             "trial_recovery_recipients",
@@ -63,6 +64,7 @@ class PrivacyDeletionGraphTests(SimpleTestCase):
         self.assertEqual(stats.deleted_billing_consents, 1)
         self.assertEqual(stats.deleted_acquisition_sessions, 1)
         self.assertEqual(stats.deleted_partner_link_clicks, 1)
+        self.assertEqual(stats.deleted_partner_trial_claims, 1)
         self.assertEqual(stats.deleted_registration_attributions, 1)
         self.assertEqual(stats.deleted_trial_recovery_recipients, 1)
         self.assertEqual(stats.deleted_trial_recovery_deliveries, 1)

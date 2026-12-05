@@ -20,6 +20,7 @@ from miniapp.models import (
     DurableRegistrationAttribution,
     PartnerLink,
     PartnerLinkClick,
+    PartnerTrialClaim,
     WebPushSubscription,
 )
 from subscriptions.monobank import MonobankAPIError
@@ -72,6 +73,12 @@ class AccountDeletionApiTests(TestCase):
         other_click = PartnerLinkClick.objects.create(partner_link=link, acquisition_session=other_session)
         own_attribution = DurableRegistrationAttribution.objects.create(user=self.user, partner_link=link, registered_at=now)
         other_attribution = DurableRegistrationAttribution.objects.create(user=other, partner_link=link, registered_at=now)
+        own_claim = PartnerTrialClaim.objects.create(
+            user=self.user, partner_link=link, offer_id="partner:1", code=link.code, name=link.name, trial_days=30,
+        )
+        other_claim = PartnerTrialClaim.objects.create(
+            user=other, partner_link=link, offer_id="partner:2", code=link.code, name=link.name, trial_days=30,
+        )
         campaign = TrialRecoveryCampaign.objects.create()
         own_recipient = TrialRecoveryRecipient.objects.create(campaign=campaign, user=self.user)
         other_recipient = TrialRecoveryRecipient.objects.create(campaign=campaign, user=other)
@@ -89,15 +96,73 @@ class AccountDeletionApiTests(TestCase):
         self.assertFalse(TelegramUser.objects.filter(pk=self.user.pk).exists())
         self.assertFalse(PartnerLinkClick.objects.filter(pk=own_click.pk).exists())
         self.assertFalse(DurableRegistrationAttribution.objects.filter(pk=own_attribution.pk).exists())
+        self.assertFalse(PartnerTrialClaim.objects.filter(pk=own_claim.pk).exists())
         self.assertFalse(TrialRecoveryRecipient.objects.filter(pk=own_recipient.pk).exists())
         self.assertFalse(TrialRecoveryDelivery.objects.filter(pk=own_delivery.pk).exists())
         self.assertTrue(TelegramUser.objects.filter(pk=other.pk).exists())
         self.assertTrue(PartnerLinkClick.objects.filter(pk=other_click.pk).exists())
         self.assertTrue(DurableRegistrationAttribution.objects.filter(pk=other_attribution.pk).exists())
+        self.assertTrue(PartnerTrialClaim.objects.filter(pk=other_claim.pk).exists())
         self.assertTrue(TrialRecoveryRecipient.objects.filter(pk=other_recipient.pk).exists())
         self.assertTrue(TrialRecoveryDelivery.objects.filter(pk=other_delivery.pk).exists())
         self.assertTrue(PartnerLink.objects.filter(pk=link.pk).exists())
         self.assertTrue(TrialRecoveryCampaign.objects.filter(pk=campaign.pk).exists())
+
+    def test_unpaid_family_member_can_delete_only_their_account(self) -> None:
+        owner = TelegramUser.objects.create(
+            tg_user_id=901010, first_name="Owner", lang="uk", base_currency="UAH", created_at=timezone.now(),
+        )
+        sibling = TelegramUser.objects.create(
+            tg_user_id=901011, first_name="Sibling", lang="uk", base_currency="UAH", created_at=timezone.now(),
+        )
+        member_account = Account.objects.create(tg_user=self.user, label="Member", currency="UAH")
+        sibling_account = Account.objects.create(tg_user=sibling, label="Sibling", currency="UAH")
+        with connection.cursor() as cursor:
+            cursor.execute(
+                "INSERT INTO families (name,owner_user_id,status,created_at,updated_at) "
+                "VALUES (%s,%s,'active',CURRENT_TIMESTAMP,CURRENT_TIMESTAMP) RETURNING id",
+                ["Shared", owner.tg_user_id],
+            )
+            family_id = cursor.fetchone()[0]
+            for user_id, role in (
+                (owner.tg_user_id, "owner"), (self.user.tg_user_id, "member"), (sibling.tg_user_id, "member"),
+            ):
+                cursor.execute(
+                    "INSERT INTO family_members (family_id,user_id,role,status,invited_by_user_id,joined_at,created_at,updated_at) "
+                    "VALUES (%s,%s,%s,'active',%s,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)",
+                    [family_id, user_id, role, owner.tg_user_id],
+                )
+            cursor.execute("UPDATE accounts SET family_id=%s WHERE id IN (%s,%s)",
+                           [family_id, member_account.id, sibling_account.id])
+            cursor.execute(
+                "INSERT INTO transactions (tg_user_id,family_id,date,type,amount,currency,source,account_id) "
+                "VALUES (%s,%s,CURRENT_DATE,'expense',%s,'UAH','manual',%s) RETURNING id",
+                [owner.tg_user_id, family_id, 40, member_account.id],
+            )
+            owner_transaction_id = cursor.fetchone()[0]
+        self.login()
+        preflight = self.client.get("/app/api/account-deletion")
+        self.assertEqual(preflight.status_code, 200)
+        response = self.client.post(
+            "/app/api/account-deletion/confirm",
+            data=json.dumps({"challenge": preflight.json()["challenge"],
+                             "confirmation_text": "ВИДАЛИТИ", "acknowledged": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        connection.check_constraints()
+        self.assertFalse(TelegramUser.objects.filter(pk=self.user.pk).exists())
+        self.assertTrue(TelegramUser.objects.filter(pk=owner.pk).exists())
+        self.assertTrue(TelegramUser.objects.filter(pk=sibling.pk).exists())
+        sibling_account.refresh_from_db()
+        self.assertEqual(sibling_account.family_id, family_id)
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT COUNT(*) FROM families WHERE id=%s", [family_id])
+            self.assertEqual(cursor.fetchone()[0], 1)
+            cursor.execute("SELECT COUNT(*) FROM family_members WHERE family_id=%s AND status='active'", [family_id])
+            self.assertEqual(cursor.fetchone()[0], 2)
+            cursor.execute("SELECT account_id,amount FROM transactions WHERE id=%s", [owner_transaction_id])
+            self.assertEqual(cursor.fetchone(), (None, 40))
 
     def test_preflight_issues_expiring_challenge_for_fresh_session(self) -> None:
         self.login()

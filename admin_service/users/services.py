@@ -135,6 +135,7 @@ class HardDeleteStats:
     deleted_funnel_events: int = 0
     deleted_acquisition_sessions: int = 0
     deleted_partner_link_clicks: int = 0
+    deleted_partner_trial_claims: int = 0
     deleted_registration_attributions: int = 0
     deleted_trial_recovery_deliveries: int = 0
     deleted_trial_recovery_recipients: int = 0
@@ -203,6 +204,7 @@ class HardDeleteStats:
             "deleted_funnel_events": self.deleted_funnel_events,
             "deleted_acquisition_sessions": self.deleted_acquisition_sessions,
             "deleted_partner_link_clicks": self.deleted_partner_link_clicks,
+            "deleted_partner_trial_claims": self.deleted_partner_trial_claims,
             "deleted_registration_attributions": self.deleted_registration_attributions,
             "deleted_trial_recovery_deliveries": self.deleted_trial_recovery_deliveries,
             "deleted_trial_recovery_recipients": self.deleted_trial_recovery_recipients,
@@ -971,6 +973,12 @@ def _delete_privacy_identity_rows(
     params = [user_id]
     stats.deleted_registration_attributions = _delete_rows(
         table_name="durable_registration_attributions",
+        where_sql="telegram_user_id = %s",
+        params=params,
+        existing_tables=existing_tables,
+    )
+    stats.deleted_partner_trial_claims = _delete_rows(
+        table_name="partner_trial_claims",
         where_sql="telegram_user_id = %s",
         params=params,
         existing_tables=existing_tables,
