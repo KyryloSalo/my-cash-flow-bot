@@ -134,6 +134,10 @@ class HardDeleteStats:
     deleted_daily_expense_reminder_settings: int = 0
     deleted_funnel_events: int = 0
     deleted_acquisition_sessions: int = 0
+    deleted_partner_link_clicks: int = 0
+    deleted_registration_attributions: int = 0
+    deleted_trial_recovery_deliveries: int = 0
+    deleted_trial_recovery_recipients: int = 0
     deleted_billing_consents: int = 0
     deleted_admin_states: int = 0
     deleted_admin_notes: int = 0
@@ -198,6 +202,10 @@ class HardDeleteStats:
             "deleted_daily_expense_reminder_settings": self.deleted_daily_expense_reminder_settings,
             "deleted_funnel_events": self.deleted_funnel_events,
             "deleted_acquisition_sessions": self.deleted_acquisition_sessions,
+            "deleted_partner_link_clicks": self.deleted_partner_link_clicks,
+            "deleted_registration_attributions": self.deleted_registration_attributions,
+            "deleted_trial_recovery_deliveries": self.deleted_trial_recovery_deliveries,
+            "deleted_trial_recovery_recipients": self.deleted_trial_recovery_recipients,
             "deleted_billing_consents": self.deleted_billing_consents,
             "deleted_admin_states": self.deleted_admin_states,
             "deleted_admin_notes": self.deleted_admin_notes,
@@ -961,6 +969,32 @@ def _delete_privacy_identity_rows(
     """Delete user-linked auth, PWA and acquisition rows in FK-safe order."""
 
     params = [user_id]
+    stats.deleted_registration_attributions = _delete_rows(
+        table_name="durable_registration_attributions",
+        where_sql="telegram_user_id = %s",
+        params=params,
+        existing_tables=existing_tables,
+    )
+    stats.deleted_trial_recovery_deliveries = _delete_rows(
+        table_name="trial_recovery_deliveries",
+        where_sql=("recipient_id IN (SELECT id FROM trial_recovery_recipients "
+                   "WHERE telegram_user_id = %s)"),
+        params=params,
+        existing_tables=(existing_tables if "trial_recovery_recipients" in existing_tables else set()),
+    )
+    stats.deleted_trial_recovery_recipients = _delete_rows(
+        table_name="trial_recovery_recipients",
+        where_sql="telegram_user_id = %s",
+        params=params,
+        existing_tables=existing_tables,
+    )
+    stats.deleted_partner_link_clicks = _delete_rows(
+        table_name="partner_link_clicks",
+        where_sql=("acquisition_session_id IN (SELECT id FROM acquisition_sessions "
+                   "WHERE telegram_user_id = %s)"),
+        params=params,
+        existing_tables=(existing_tables if "acquisition_sessions" in existing_tables else set()),
+    )
     stats.deleted_billing_consents = _delete_rows(
         table_name="billing_consents",
         where_sql="telegram_user_id = %s",

@@ -14,9 +14,16 @@ from accounts.models import Account
 from categories.models import Category
 from miniapp.auth import SESSION_AUTH_AT_KEY
 from audit_log.models import AdminAuditLog
-from miniapp.models import BrowserLoginTokenUse, WebPushSubscription
+from miniapp.models import (
+    AcquisitionSession,
+    BrowserLoginTokenUse,
+    DurableRegistrationAttribution,
+    PartnerLink,
+    PartnerLinkClick,
+    WebPushSubscription,
+)
 from subscriptions.monobank import MonobankAPIError
-from subscriptions.models import BillingProfile
+from subscriptions.models import BillingProfile, TrialRecoveryCampaign, TrialRecoveryDelivery, TrialRecoveryRecipient
 from users.models import TelegramUser, UserAuthIdentity, UserAuthSession, UserOidcTokenUse
 
 
@@ -52,6 +59,45 @@ class AccountDeletionApiTests(TestCase):
 
         self.assertEqual(response.status_code, 401)
         self.assertEqual(response.json()["error"]["code"], "session_required")
+
+    def test_confirm_removes_related_identity_rows_without_touching_another_user(self) -> None:
+        other = TelegramUser.objects.create(
+            tg_user_id=901007, first_name="Other", lang="uk", base_currency="UAH", created_at=timezone.now(),
+        )
+        link = PartnerLink.objects.create(name="Synthetic", code="synthetic-delete-link", utm_source="test")
+        now = timezone.now()
+        owner_session = AcquisitionSession.objects.create(user=self.user, expires_at=now + timedelta(days=1))
+        other_session = AcquisitionSession.objects.create(user=other, expires_at=now + timedelta(days=1))
+        own_click = PartnerLinkClick.objects.create(partner_link=link, acquisition_session=owner_session)
+        other_click = PartnerLinkClick.objects.create(partner_link=link, acquisition_session=other_session)
+        own_attribution = DurableRegistrationAttribution.objects.create(user=self.user, partner_link=link, registered_at=now)
+        other_attribution = DurableRegistrationAttribution.objects.create(user=other, partner_link=link, registered_at=now)
+        campaign = TrialRecoveryCampaign.objects.create()
+        own_recipient = TrialRecoveryRecipient.objects.create(campaign=campaign, user=self.user)
+        other_recipient = TrialRecoveryRecipient.objects.create(campaign=campaign, user=other)
+        own_delivery = TrialRecoveryDelivery.objects.create(recipient=own_recipient, step=1)
+        other_delivery = TrialRecoveryDelivery.objects.create(recipient=other_recipient, step=1)
+        self.login()
+        challenge = self.client.get("/app/api/account-deletion").json()["challenge"]
+        response = self.client.post(
+            "/app/api/account-deletion/confirm",
+            data=json.dumps({"challenge": challenge, "confirmation_text": "ВИДАЛИТИ", "acknowledged": True}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 200)
+        connection.check_constraints()
+        self.assertFalse(TelegramUser.objects.filter(pk=self.user.pk).exists())
+        self.assertFalse(PartnerLinkClick.objects.filter(pk=own_click.pk).exists())
+        self.assertFalse(DurableRegistrationAttribution.objects.filter(pk=own_attribution.pk).exists())
+        self.assertFalse(TrialRecoveryRecipient.objects.filter(pk=own_recipient.pk).exists())
+        self.assertFalse(TrialRecoveryDelivery.objects.filter(pk=own_delivery.pk).exists())
+        self.assertTrue(TelegramUser.objects.filter(pk=other.pk).exists())
+        self.assertTrue(PartnerLinkClick.objects.filter(pk=other_click.pk).exists())
+        self.assertTrue(DurableRegistrationAttribution.objects.filter(pk=other_attribution.pk).exists())
+        self.assertTrue(TrialRecoveryRecipient.objects.filter(pk=other_recipient.pk).exists())
+        self.assertTrue(TrialRecoveryDelivery.objects.filter(pk=other_delivery.pk).exists())
+        self.assertTrue(PartnerLink.objects.filter(pk=link.pk).exists())
+        self.assertTrue(TrialRecoveryCampaign.objects.filter(pk=campaign.pk).exists())
 
     def test_preflight_issues_expiring_challenge_for_fresh_session(self) -> None:
         self.login()
