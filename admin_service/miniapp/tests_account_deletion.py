@@ -25,7 +25,7 @@ from miniapp.models import (
 )
 from subscriptions.monobank import MonobankAPIError
 from subscriptions.models import BillingProfile, TrialRecoveryCampaign, TrialRecoveryDelivery, TrialRecoveryRecipient
-from users.models import TelegramUser, UserAuthIdentity, UserAuthSession, UserOidcTokenUse
+from users.models import CanaryCapability, TelegramUser, UserAuthIdentity, UserAuthSession, UserOidcTokenUse
 
 
 @override_settings(
@@ -84,6 +84,14 @@ class AccountDeletionApiTests(TestCase):
         other_recipient = TrialRecoveryRecipient.objects.create(campaign=campaign, user=other)
         own_delivery = TrialRecoveryDelivery.objects.create(recipient=own_recipient, step=1)
         other_delivery = TrialRecoveryDelivery.objects.create(recipient=other_recipient, step=1)
+        own_capability = CanaryCapability.objects.create(
+            telegram_user=self.user, purpose=CanaryCapability.Purpose.LOGIN,
+            nonce_hash="1" * 64, expires_at=now + timedelta(days=1),
+        )
+        other_capability = CanaryCapability.objects.create(
+            telegram_user=other, purpose=CanaryCapability.Purpose.LOGIN,
+            nonce_hash="2" * 64, expires_at=now + timedelta(days=1),
+        )
         self.login()
         challenge = self.client.get("/app/api/account-deletion").json()["challenge"]
         response = self.client.post(
@@ -99,12 +107,14 @@ class AccountDeletionApiTests(TestCase):
         self.assertFalse(PartnerTrialClaim.objects.filter(pk=own_claim.pk).exists())
         self.assertFalse(TrialRecoveryRecipient.objects.filter(pk=own_recipient.pk).exists())
         self.assertFalse(TrialRecoveryDelivery.objects.filter(pk=own_delivery.pk).exists())
+        self.assertFalse(CanaryCapability.objects.filter(pk=own_capability.pk).exists())
         self.assertTrue(TelegramUser.objects.filter(pk=other.pk).exists())
         self.assertTrue(PartnerLinkClick.objects.filter(pk=other_click.pk).exists())
         self.assertTrue(DurableRegistrationAttribution.objects.filter(pk=other_attribution.pk).exists())
         self.assertTrue(PartnerTrialClaim.objects.filter(pk=other_claim.pk).exists())
         self.assertTrue(TrialRecoveryRecipient.objects.filter(pk=other_recipient.pk).exists())
         self.assertTrue(TrialRecoveryDelivery.objects.filter(pk=other_delivery.pk).exists())
+        self.assertTrue(CanaryCapability.objects.filter(pk=other_capability.pk).exists())
         self.assertTrue(PartnerLink.objects.filter(pk=link.pk).exists())
         self.assertTrue(TrialRecoveryCampaign.objects.filter(pk=campaign.pk).exists())
 
