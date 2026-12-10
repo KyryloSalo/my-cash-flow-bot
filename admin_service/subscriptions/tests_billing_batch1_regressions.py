@@ -85,6 +85,49 @@ class BillingBatch1Regressions(TestCase):
         payment.refresh_from_db()
         self.assertEqual(payment.status, Payment.Status.PAID)
 
+    def test_reconciliation_finalizes_whole_second_success_after_fractional_processing(self):
+        payment = self.payment(raw_payload={'charge_context': {'reference': 'renewal-reference'}})
+        self.event(payment, 'processing', modified_at=NOW + timedelta(microseconds=460225))
+        success = {'invoiceId': payment.provider_payment_id, 'status': 'success',
+                   'modifiedDate': NOW.isoformat(), 'reference': 'renewal-reference',
+                   'amount': 49900, 'ccy': 980, 'finalAmount': 49900}
+        with patch.object(billing, 'fetch_invoice_status', return_value=success) as read_status, \
+             patch.object(billing, 'charge_wallet_payment') as debit:
+            report = billing.reconcile_pending_monobank_charges()
+            self.assertEqual(report['updated'], 1)
+            self.assertEqual(billing.reconcile_pending_monobank_charges()['checked'], 0)
+        read_status.assert_called_once_with(payment.provider_payment_id)
+        debit.assert_not_called()
+        payment.refresh_from_db()
+        self.subscription.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.PAID)
+        self.assertEqual(payment.paid_at, NOW)
+        self.assertEqual(self.subscription.expires_at, NOW + timedelta(days=30))
+        self.assertEqual(self.subscription.payment_id, payment.provider_payment_id)
+        self.assertEqual(Payment.objects.count(), 1)
+        self.assertEqual(SubscriptionEvent.objects.filter(event_type='mono_renewal_paid').count(), 1)
+
+    def test_reconciliation_preserves_pending_for_older_or_unverified_success(self):
+        payment = self.payment(raw_payload={'charge_context': {'reference': 'renewal-reference'}})
+        self.event(payment, 'processing', modified_at=NOW + timedelta(microseconds=460225))
+        success = {'invoiceId': payment.provider_payment_id, 'status': 'success',
+                   'modifiedDate': NOW.isoformat(), 'reference': 'renewal-reference',
+                   'amount': 49900, 'ccy': 980, 'finalAmount': 49900}
+        for update in (
+            {'modifiedDate': (NOW - timedelta(seconds=1)).isoformat()},
+            {'modifiedDate': (NOW + timedelta(microseconds=1)).isoformat()},
+            {'reference': 'other'}, {'amount': 1}, {'ccy': 840}, {'finalAmount': 1},
+            {'cancelList': [{'status': 'success'}]}, {'invoiceId': 'other'}, {'invoiceId': None},
+        ):
+            with self.subTest(update=update), patch.object(billing, 'fetch_invoice_status', return_value={**success, **update}):
+                self.assertEqual(billing.reconcile_pending_monobank_charges()['updated'], 0)
+        # An event originating from the callback or wallet response cannot opt in.
+        self.assertFalse(billing.process_monobank_event(success)[1])
+        payment.refresh_from_db()
+        self.assertEqual(payment.status, Payment.Status.PENDING)
+        self.assertIsNone(payment.paid_at)
+        self.assertFalse(SubscriptionEvent.objects.filter(event_type='mono_renewal_paid').exists())
+
     def test_bill002_refund_cannot_reactivate_paid_invoice(self):
         payment = self.payment()
         self.event(payment)
