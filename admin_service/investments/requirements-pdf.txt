@@ -1,0 +1,2 @@
+# Required by documents.py for real removal (not white overlays) of PDF field tokens.
+pymupdf>=1.26,<3

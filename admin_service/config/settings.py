@@ -137,6 +137,7 @@ INSTALLED_APPS = [
     "gamification.apps.GamificationConfig",
     "audit_log.apps.AuditLogConfig",
     "admin_notifications",
+    "investments.apps.InvestmentsConfig",
 ]
 
 MIDDLEWARE = [
@@ -382,6 +383,18 @@ PRODUCTION_CANARY_MAX_AMOUNT = int(env("PRODUCTION_CANARY_MAX_AMOUNT", "100") or
 PRODUCTION_CANARY_ALLOWED_SCENARIOS = env_list(
     "PRODUCTION_CANARY_ALLOWED_SCENARIOS",
     ["success", "insufficient_funds", "declined", "processing", "delayed_success", "delayed_failure", "action_required"],
+)
+# Investments preview is independent of synthetic billing canaries.
+INVESTMENTS_CANARY_ENABLED = env_bool("INVESTMENTS_CANARY_ENABLED", False)
+# The demo charts cover the same two years as the seeded trade history.
+INVESTMENTS_MARKET_PREVIEW = INVESTMENTS_CANARY_ENABLED
+INVESTMENTS_TAX_INTERNAL_ENABLED = False
+_investments_canary_ids = [item.strip() for item in (env("INVESTMENTS_CANARY_TELEGRAM_IDS", "") or "").split(",")]
+INVESTMENTS_CANARY_TELEGRAM_IDS = (
+    tuple(int(item) for item in _investments_canary_ids)
+    if len(_investments_canary_ids) == 2
+    and all(0 < len(item) <= 19 and item.isascii() and item.isdecimal() for item in _investments_canary_ids)
+    else ()
 )
 MINIAPP_DEV_TG_USER_ID = env_int("MINIAPP_DEV_TG_USER_ID")
 GAMIFICATION_UI_ENABLED = env_bool("GAMIFICATION_UI_ENABLED", False)

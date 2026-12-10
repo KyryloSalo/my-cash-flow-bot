@@ -1427,6 +1427,7 @@
               </div>
             </div>
             <div class="account-list" id="investmentList"></div>
+            <a class="secondary-action" id="investmentsEntryLink" hidden>Відкрити інвестиції</a>
           </article>
         </div>
         <section class="achievement-status-pane" id="achievementsStatusPane" role="tabpanel" aria-labelledby="statusAchievementsTab" hidden>
@@ -2599,6 +2600,7 @@
       function setLocale(locale) {
         activeLocale = normalizeLocale(locale);
         document.documentElement.lang = activeLocale;
+        setSelectorText("#investmentsEntryLink", activeLocale === "uk" ? "Відкрити інвестиції" : "Open investments");
         renderRegistrationPartnerOffer();
         setSelectorText("#loadingState h2", activeLocale === "uk" ? "Завантажуємо дані…" : "Loading data…");
         setSelectorText("#loadingState .loading-card p:last-child", activeLocale === "uk" ? "Готуємо вашу актуальну фінансову картину." : "Preparing your latest financial picture.");
@@ -9874,6 +9876,7 @@
       function resetAuthenticatedUi() {
         sessionPromise = null;
         sessionEstablished = false;
+        setInvestmentsEntry(null);
         ++dashboardLoadId;
         analyticsDetailsState.generation = (analyticsDetailsState.generation || 0) + 1;
         analyticsDetailsState.periodKey = null;
@@ -9892,10 +9895,19 @@
         window.dispatchEvent(new Event("vydno:session-reset"));
       }
 
+      function setInvestmentsEntry(url) {
+        const link = document.getElementById("investmentsEntryLink");
+        if (!link) return;
+        link.hidden = url !== "/app/investments/";
+        if (link.hidden) link.removeAttribute("href");
+        else link.setAttribute("href", url);
+      }
+
       function loadLiveDashboard() {
         invalidateAccountOptions();
         analyticsDetailsState.generation = (analyticsDetailsState.generation || 0) + 1;
         const loadId = ++dashboardLoadId;
+        setInvestmentsEntry(null);
         showLoading();
         return ensureSession()
           .then(function () {
@@ -9905,6 +9917,7 @@
             if (loadId !== dashboardLoadId) return null;
 
             renderData(mapBootstrapToDashboardData(bootstrap, []));
+            setInvestmentsEntry(bootstrap.investments_entry_url);
             showDashboard();
             signalAppReady();
             loadGoalOptions(false).catch(function () { renderOverviewGoals(); });

@@ -1,0 +1,59 @@
+{
+  "schema": "vydno.master-policy-source-facts.v1",
+  "checked_at": "2026-11-16T20:13:54+03:00",
+  "scope": "Candidate additional rules only; not legal approval, not a substitute for the existing frozen evidence",
+  "retrieval": {
+    "search": "Hermes web_search primary-domain queries attempted; one rescued result set unrelated to requested statutes; subsequent requests backend errors. Native web.run is not exposed to this worker.",
+    "extract": "web_extract failed: configured search-only backend cannot extract URL content",
+    "transport": "curl HTTPS direct without credentials; successful regulator HTML independently parsed",
+    "statute_status": "blocked_primary_statute_verification"
+  },
+  "sources": [
+    {
+      "id": "NSSMC-OVDP-2026-09-03",
+      "url": "https://www.nssmc.gov.ua/ua-skilky-naspravdi-zalyshaietsia-investoru-podatky-na-dokhid-vid-aktsii-dyvidendiv-ta-ovdp/",
+      "http_status": 200,
+      "download_bytes": 80319,
+      "original_bytes_sha256": "ad60dc56f59dccca6a6793642a3d5c3570760516aa59554d1ac7a5457c0f6098",
+      "quote": "Дохід фізичної особи від ОВДП у передбачених Податковим кодексом випадках не включається до оподатковуваного доходу",
+      "supports": "Regulator overview says OVDP income can be exempt from PIT and military levy in statutory cases. It does not enumerate the exact conditions or verify an individual instrument.",
+      "does_not_support": "Blanket exemption for every bond; foreign cash interest rate; exact year-effective statutory text; adviser approval"
+    },
+    {
+      "id": "PCU-IV",
+      "url": "https://tax.gov.ua/nk/rozdil-iv--podatok-na-dohodi-fizichnih-o/",
+      "http_status": 403,
+      "quote": null,
+      "verification_targets_only": ["165.1.2", "165.1.52", "167.1", "170.2.8", "170.11", "164.4"],
+      "status": "not_retrieved_not_verified"
+    },
+    {
+      "id": "PCU-XX",
+      "url": "https://tax.gov.ua/nk/rozdil-xx--perehidni-polojenni/",
+      "http_status": 403,
+      "quote": null,
+      "verification_targets_only": ["subsection 10 paragraph 16-1, military levy exemption and rate"],
+      "status": "not_retrieved_not_verified"
+    },
+    {
+      "id": "RADA-PCU-2026",
+      "url": "https://zakon.rada.gov.ua/laws/show/2755-17/ed20260101/print",
+      "http_status": null,
+      "transport_status": "curl 28 connection timeout; separate current-text URL also timed out",
+      "quote": null,
+      "status": "not_retrieved_not_verified"
+    }
+  ],
+  "master_tz_normative_urls_requested_not_all_verified": [
+    "https://tax.gov.ua/data/material/000/006/58768/Forms_deklar.htm",
+    "https://www.tax.gov.ua/fizichnim-osobam/podannya-deklaratsii/forma-deklaratsii/65107.html",
+    "https://zakon.rada.gov.ua/laws/show/z1087-25",
+    "https://tax.gov.ua/nk/rozdil-iv--podatok-na-dohodi-fizichnih-o/",
+    "https://zp.tax.gov.ua/media-ark/news-ark/973941.html",
+    "https://cv.tax.gov.ua/diialnist/podatkoviy-audit/povidomlennya/print-1056226.html",
+    "https://zp.tax.gov.ua/deklaratsiyna-kampaniya-2026/informatsiyni-povidomlennya/979543.html",
+    "https://tax.gov.ua/nove-pro-podatki--novini-/1059153.html",
+    "https://www.nssmc.gov.ua/ua-skilky-naspravdi-zalyshaietsia-investoru-podatky-na-dokhid-vid-aktsii-dyvidendiv-ta-ovdp/",
+    "https://dp.tax.gov.ua/deklaratsiyna-kampaniya-2026/informatsiyni-povidomlennya/983066.html"
+  ]
+}

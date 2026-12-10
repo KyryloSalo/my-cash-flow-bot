@@ -1,0 +1,159 @@
+{
+  "source_sha256": "d52d71dc2887e5477c133e20d7f87fcc21435175164ed3611f73d3ed63a12f10",
+  "fields": [
+    {
+      "field": "HZIP",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            444.36,
+            586.88798,
+            457.8564,
+            592.40798
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HREG",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            148.32,
+            577.64798,
+            164.57639999999998,
+            583.16798
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HRAJ",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            148.32,
+            569.48798,
+            163.34544,
+            575.00798
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HTEL",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            444.36,
+            570.56798,
+            459.70008,
+            576.08798
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HCITY",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            148.32,
+            561.56798,
+            166.41456,
+            567.08798
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HSTREET",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            148.32,
+            552.92808,
+            174.39648,
+            558.44808
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HBUILD",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            106.08019200000001,
+            542.572652,
+            130.69699200000002,
+            548.812652
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HCORP",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            195.6,
+            542.84798,
+            215.53271999999998,
+            548.36798
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HAPT",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            281.88,
+            542.84798,
+            297.21456,
+            548.36798
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HEMAIL",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            444.360096,
+            543.448004,
+            467.361936,
+            548.968004
+          ]
+        }
+      ]
+    },
+    {
+      "field": "HSTI",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            259.560072,
+            521.7277879999999,
+            272.752872,
+            527.2477879999999
+          ]
+        }
+      ]
+    }
+  ]
+}

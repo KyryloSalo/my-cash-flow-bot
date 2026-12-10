@@ -117,6 +117,9 @@ class CleanupStats:
 @dataclass(slots=True)
 class HardDeleteStats:
     deleted_user_rows: int = 0
+    deleted_investment_artifacts: int = 0
+    deleted_investment_report_jobs: int = 0
+    deleted_private_investment_scopes: int = 0
     deleted_auth_sessions: int = 0
     deleted_auth_identities: int = 0
     deleted_oidc_token_uses: int = 0
@@ -187,6 +190,9 @@ class HardDeleteStats:
     def as_dict(self) -> dict[str, int]:
         return {
             "deleted_user_rows": self.deleted_user_rows,
+            "deleted_investment_artifacts": self.deleted_investment_artifacts,
+            "deleted_investment_report_jobs": self.deleted_investment_report_jobs,
+            "deleted_private_investment_scopes": self.deleted_private_investment_scopes,
             "deleted_auth_sessions": self.deleted_auth_sessions,
             "deleted_auth_identities": self.deleted_auth_identities,
             "deleted_oidc_token_uses": self.deleted_oidc_token_uses,
@@ -964,6 +970,69 @@ def _delete_rows(*, table_name: str, where_sql: str, params: list, existing_tabl
         return cursor.rowcount or 0
 
 
+_PRIVATE_INVESTMENT_SCOPE_SELECTION = (
+    "IN (SELECT id FROM investments_investmentscope "
+    "WHERE owner_user_id = %s AND family_id IS NULL)"
+)
+_PRIVATE_INVESTMENT_CHILDREN = (
+    ("investments_investmentevent", "owner_user_id"),
+    ("investments_pricesnapshot", "owner_user_id"),
+    ("investments_importbatch", "actor_user_id"),
+    ("investments_idempotencyreceipt", "actor_user_id"),
+    ("investments_investmentprofile", "owner_user_id"),
+    ("investments_investmentaccount", "owner_user_id"),
+    ("investments_instrument", "owner_user_id"),
+)
+
+
+def _validate_private_investment_ownership(*, user_id: int, existing_tables: set[str]) -> None:
+    if "investments_investmentscope" not in existing_tables:
+        return
+    targets = (
+        *((table, "scope_id", owner) for table, owner in _PRIVATE_INVESTMENT_CHILDREN),
+        ("investments_investmentartifact", "portfolio_id", "owner_tg_user_id"),
+    )
+    # A conflicting owner is not consent to erase another person's records.
+    for table, scope_column, owner_column in targets:
+        if table not in existing_tables:
+            continue
+        with connection.cursor() as cursor:
+            cursor.execute(
+                f"SELECT 1 FROM {connection.ops.quote_name(table)} WHERE "
+                f"{scope_column} {_PRIVATE_INVESTMENT_SCOPE_SELECTION} "
+                f"AND {owner_column} > 0 AND {owner_column} <> %s LIMIT 1",
+                [user_id, user_id],
+            )
+            if cursor.fetchone():
+                raise HardDeleteUserError("Private investment ownership requires review; nothing was erased.")
+
+
+def _delete_private_investment_rows(*, user_id: int, stats: HardDeleteStats, existing_tables: set[str]) -> None:
+    _validate_private_investment_ownership(user_id=user_id, existing_tables=existing_tables)
+    for table, field in (
+        ("investments_investmentreportjob", "deleted_investment_report_jobs"),
+        ("investments_investmentartifact", "deleted_investment_artifacts"),
+    ):
+        if table in existing_tables:
+            setattr(stats, field, _delete_rows(
+                table_name=table, where_sql="owner_tg_user_id = %s", params=[user_id],
+                existing_tables=existing_tables,
+            ))
+    scope_table = "investments_investmentscope"
+    if scope_table not in existing_tables:
+        return
+    # This is erasure, not a financial undo; delete dependants before accounts and instruments.
+    for table, _ in _PRIVATE_INVESTMENT_CHILDREN:
+        _delete_rows(
+            table_name=table, where_sql=f"scope_id {_PRIVATE_INVESTMENT_SCOPE_SELECTION}",
+            params=[user_id], existing_tables=existing_tables,
+        )
+    stats.deleted_private_investment_scopes = _delete_rows(
+        table_name=scope_table, where_sql="owner_user_id = %s AND family_id IS NULL",
+        params=[user_id], existing_tables=existing_tables,
+    )
+
+
 def _delete_privacy_identity_rows(
     *,
     user_id: int,
@@ -973,6 +1042,7 @@ def _delete_privacy_identity_rows(
     """Delete user-linked auth, PWA and acquisition rows in FK-safe order."""
 
     params = [user_id]
+    _delete_private_investment_rows(user_id=user_id, stats=stats, existing_tables=existing_tables)
     stats.deleted_registration_attributions = _delete_rows(
         table_name="durable_registration_attributions",
         where_sql="telegram_user_id = %s",
@@ -1629,7 +1699,15 @@ def validate_self_service_account_deletion(user_id: int) -> None:
         user = TelegramUser.objects.select_for_update().filter(pk=user_id).first()
         if user is None:
             raise SelfServiceAccountDeletionError("account_not_found", "Account was not found.", status=404)
-        if _has_member_finance_dependencies(user_id=user.tg_user_id, existing_tables=_existing_table_names()):
+        existing_tables = _existing_table_names()
+        try:
+            _validate_private_investment_ownership(user_id=user.tg_user_id, existing_tables=existing_tables)
+        except HardDeleteUserError as exc:
+            raise SelfServiceAccountDeletionError(
+                "investment_ownership_requires_review",
+                "Private investment ownership needs review before account deletion.", status=409,
+            ) from exc
+        if _has_member_finance_dependencies(user_id=user.tg_user_id, existing_tables=existing_tables):
             raise SelfServiceAccountDeletionError(
                 "dependent_member_finances", "A member has linked financial records. Contact support to delete safely.",
             )

@@ -14,3 +14,8 @@ Pillow>=11.2,<13
 pi-heif>=1.4,<2
 PyJWT[crypto]>=2.10,<3
 httpx>=0.28,<0.29
+reportlab>=4.4,<5
+rl-accel>=0.9.1,<0.10
+pypdf>=6,<7
+openpyxl>=3.1.5,<4
+-r investments/requirements-pdf.txt

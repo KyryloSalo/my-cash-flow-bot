@@ -1,0 +1,519 @@
+/* Folio Evolution — shared PWA presentation; each mode keeps its own data and controls. */
+:root {
+  --vydno-folio-canvas: #f4f6f2;
+  --vydno-folio-paper: #fffefa;
+  --vydno-folio-wash: #e7f0e9;
+  --vydno-folio-ink: #162d26;
+  --vydno-folio-muted: #4b6258;
+  --vydno-folio-rule: #d8e3da;
+  --vydno-folio-field-rule: #879e90;
+  --vydno-folio-action: #215d48;
+  --vydno-folio-action-hover: #184936;
+  --vydno-folio-focus: #216950;
+  --vydno-folio-hero: #153b34;
+  --vydno-folio-on-hero: #f9fff9;
+  --vydno-folio-on-hero-muted: #c2dcd0;
+  --vydno-folio-hero-rule: #54766b;
+  --vydno-folio-gain: #176143;
+  --vydno-folio-loss: #98323b;
+  --vydno-folio-error-bg: #fbeeed;
+  --vydno-folio-scrim: rgb(17 36 29 / 55%);
+  --vydno-folio-elevated: 0 12px 28px rgb(21 59 52 / 9%);
+  --vydno-folio-font: Inter, system-ui, "Segoe UI", sans-serif;
+  --vydno-folio-xs: .75rem;
+  --vydno-folio-sm: .875rem;
+  --vydno-folio-body: 1rem;
+  --vydno-folio-step: .25rem;
+  --vydno-folio-gap: .5rem;
+  --vydno-folio-rail: 1rem;
+  --vydno-folio-section: 1.5rem;
+  --vydno-folio-control: 2.75rem;
+  --vydno-folio-radius-sm: .5rem;
+  --vydno-folio-radius-control: .75rem;
+  --vydno-folio-radius-panel: 1.25rem;
+  --vydno-folio-radius-balance: 1.375rem;
+  --vydno-folio-shell: 28rem;
+  --vydno-folio-display: clamp(30px, 9vw, 40px);
+  --vydno-folio-ease: cubic-bezier(.22,.66,.3,1);
+}
+
+html:has(body.calm-fintech-v2), body.calm-fintech-v2 {
+  background: var(--vydno-folio-canvas);
+  color: var(--vydno-folio-ink);
+  font-family: var(--vydno-folio-font);
+  scrollbar-gutter: stable both-edges;
+}
+
+body.calm-fintech-v2 {
+  scrollbar-gutter: auto;
+  --ink: var(--vydno-folio-ink);
+  --ink-2: var(--vydno-folio-muted);
+  --muted: var(--vydno-folio-muted);
+  --forest: var(--vydno-folio-action);
+  --canvas: var(--vydno-folio-canvas);
+  --paper: var(--vydno-folio-paper);
+  --softgreen: var(--vydno-folio-wash);
+  --line: var(--vydno-folio-rule);
+}
+
+body.calm-fintech-v2:has(.mode-switch) .app,
+body.calm-fintech-v2:has(.mode-switch):has(#investmentsApp.is-active) .app {
+  max-width: var(--vydno-folio-shell) !important;
+  background: var(--vydno-folio-canvas) !important;
+  box-shadow: none;
+}
+
+body.calm-fintech-v2:has(.mode-switch) .topbar,
+body.calm-fintech-v2:has(.mode-switch):has(#investmentsApp.is-active) .topbar {
+  padding: max(var(--vydno-folio-gap), var(--safe-top)) max(var(--vydno-folio-rail), var(--safe-right)) var(--vydno-folio-gap) max(var(--vydno-folio-rail), var(--safe-left));
+  border-color: var(--vydno-folio-rule);
+  background: var(--vydno-folio-paper);
+}
+
+body.calm-fintech-v2:has(.mode-switch) .topbar-main,
+body.calm-fintech-v2:has(.mode-switch):has(#investmentsApp.is-active) .topbar-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto;
+  align-items: center;
+  gap: 7px;
+}
+body.calm-fintech-v2:has(.mode-switch) .topbar-main .brand { grid-area: 1 / 1; width: max-content; }
+body.calm-fintech-v2:has(.mode-switch) .topbar-utilities { display: flex; grid-area: 2 / 1; gap: 8px; }
+body.calm-fintech-v2:has(.mode-switch) .topbar > .topbar-context { margin-block-start: var(--vydno-folio-gap); }
+body.calm-fintech-v2:has(.mode-switch) .brand-title { color: var(--vydno-folio-ink); }
+body.calm-fintech-v2:has(.mode-switch) .brand-mark { box-shadow: none; }
+body.calm-fintech-v2:has(.mode-switch) .topbar-utilities .mode-switch {
+  position: static;
+  transform: none;
+  flex: 1 1 0;
+  min-width: 0;
+  width: auto;
+  border-color: var(--vydno-folio-rule);
+  border-radius: var(--vydno-folio-radius-control);
+  background: var(--vydno-folio-canvas);
+}
+body.calm-fintech-v2:has(.mode-switch) .mode-switch-btn {
+  padding-inline: var(--vydno-folio-step);
+  border-radius: var(--vydno-folio-radius-sm);
+  color: var(--vydno-folio-muted);
+  font-size: var(--vydno-folio-xs);
+  font-weight: 650;
+}
+body.calm-fintech-v2:has(.mode-switch) .mode-switch-btn[aria-pressed="true"] {
+  color: var(--vydno-folio-ink);
+  background: var(--vydno-folio-paper);
+  box-shadow: 0 0 0 1px var(--vydno-folio-rule);
+}
+body.calm-fintech-v2:has(.mode-switch) :is(.topbar-utilities .icon-btn, .topbar-context .period-trigger, .topbar-context .icon-btn) {
+  border-color: var(--vydno-folio-rule);
+  background: var(--vydno-folio-paper);
+  box-shadow: none;
+}
+/* Match the specificity of the legacy investment mock, which also styles the shared dock. */
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav,
+body.calm-fintech-v2:has(.mode-switch):has(#investmentsApp.is-active) .bottom-nav {
+  width: min(var(--vydno-folio-shell), 100%);
+  max-width: var(--vydno-folio-shell) !important;
+  border-color: var(--vydno-folio-rule);
+  background: var(--vydno-folio-paper);
+  border-radius: var(--vydno-folio-radius-panel) var(--vydno-folio-radius-panel) 0 0;
+  box-shadow: var(--vydno-folio-elevated);
+}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn {
+  color: var(--vydno-folio-muted);
+  grid-template: 20px auto / minmax(0, 1fr);
+  align-content: center;
+  gap: var(--vydno-folio-step);
+  padding-inline: 0;
+}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn span {
+  display: block;
+  inline-size: 100%;
+  font-size: .6875rem;
+  font-weight: 650;
+  line-height: 1.15;
+  text-align: center;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow: visible;
+  text-overflow: clip;
+}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn.is-active {
+  color: var(--vydno-folio-action-hover);
+  background: var(--vydno-folio-wash);
+}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn svg { stroke-width: 1.65; }
+
+.calm-fintech-v2 :is(.screen-title, .page-title-row) :is(h1, .page-title) {
+  color: var(--vydno-folio-ink);
+  font-weight: 720;
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.calm-fintech-v2 .screen-title .eyebrow {
+  color: var(--vydno-folio-muted);
+  font-size: var(--vydno-folio-xs);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.calm-fintech-v2 :is(.screen-title p, .section-head p, .tx-meta) { color: var(--vydno-folio-muted); }
+.calm-fintech-v2 :is(.big-number, .amount, .draft-amount, .value, .tx-amount, .hero-number) {
+  min-inline-size: 0;
+  font-variant-numeric: lining-nums tabular-nums;
+  overflow-wrap: anywhere;
+}
+.calm-fintech-v2 .calm-overview .calm-balance-card {
+  padding: var(--vydno-folio-rail);
+  border: 0;
+  border-radius: var(--vydno-folio-radius-balance);
+  color: var(--vydno-folio-ink);
+  background: var(--vydno-folio-paper);
+  box-shadow: 0 0 0 1px var(--vydno-folio-rule);
+}
+.calm-fintech-v2 .calm-overview .calm-balance-card::before { display: none; }
+.calm-fintech-v2 .calm-overview .calm-balance-card :is(.label, .sub-number) {
+  color: var(--vydno-folio-muted);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.calm-fintech-v2 .calm-overview .calm-balance-card :is(.big-number, .value) { color: var(--vydno-folio-ink); }
+.calm-fintech-v2 .calm-overview .calm-balance-card .big-number {
+  font-size: var(--vydno-folio-display);
+  font-weight: 680;
+  line-height: 1.13;
+  letter-spacing: -.055em;
+}
+.calm-fintech-v2 .calm-overview .calm-balance-card :is(.calm-balance-meta, .calm-balance-meta .metric-line) { border-color: var(--vydno-folio-rule); }
+.calm-fintech-v2 .calm-overview .calm-balance-card .calm-balance-meta .metric-line { display: grid; grid-template-rows: 1fr auto; }
+.calm-fintech-v2 .calm-overview .calm-balance-card .calm-balance-meta .value {
+  overflow: visible;
+  white-space: normal;
+  text-overflow: clip;
+  color: var(--vydno-folio-ink);
+}
+.calm-fintech-v2 .calm-overview .calm-balance-card .calm-balance-meta .value.muted { color: var(--vydno-folio-muted); }
+.calm-fintech-v2 .calm-overview .calm-balance-card .calm-balance-meta .value.positive { color: var(--vydno-folio-gain); }
+.calm-fintech-v2 .calm-overview .calm-balance-card .calm-balance-meta .value.negative { color: var(--vydno-folio-loss); }
+.calm-fintech-v2 .calm-overview .calm-balance-card .hero-chart { color: var(--vydno-folio-action); height: 40px; }
+.calm-fintech-v2 .screen :is(.card-pad, .calm-kpi-card, .inv-card):not(.calm-balance-card, .dashboard-value, .chart-card) {
+  border-color: var(--vydno-folio-rule);
+  background-color: var(--vydno-folio-paper);
+  box-shadow: none;
+}
+.calm-fintech-v2 .calm-overview .calm-kpi-card .name {
+  color: var(--vydno-folio-muted);
+  font-size: var(--vydno-folio-xs);
+  letter-spacing: 0;
+  text-transform: none;
+}
+.calm-fintech-v2 :is(.money-tab, .status-tab)[aria-selected="true"] { color: var(--vydno-folio-action-hover); }
+.calm-fintech-v2 .achievement-category-chips {
+  flex-wrap: wrap;
+  gap: var(--vydno-folio-gap);
+  padding: var(--vydno-folio-step);
+  overflow: visible;
+}
+.calm-fintech-v2 .achievement-category-chip {
+  max-inline-size: 100%;
+  min-height: var(--vydno-folio-control);
+  border-color: var(--vydno-folio-rule);
+  border-radius: var(--vydno-folio-radius-control);
+  color: var(--vydno-folio-muted);
+  background: var(--vydno-folio-paper);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.calm-fintech-v2 .achievement-category-chip[aria-pressed="true"] {
+  border-color: var(--vydno-folio-field-rule);
+  color: var(--vydno-folio-action-hover);
+  background: var(--vydno-folio-wash);
+}
+
+.calm-fintech-v2 :is(.form-field, .inv-select) :is(input:not([type="checkbox"], [type="radio"], [type="file"]), select, textarea) {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-height: var(--vydno-folio-control);
+  color: var(--vydno-folio-ink);
+  background: var(--vydno-folio-paper);
+  border-color: var(--vydno-folio-field-rule);
+  border-radius: var(--vydno-folio-radius-control);
+  font-size: var(--vydno-folio-body);
+}
+.calm-fintech-v2 :is(.primary-action, .primary-btn):not([disabled]) {
+  min-height: var(--vydno-folio-control);
+  border-radius: var(--vydno-folio-radius-control);
+  border-color: var(--vydno-folio-action);
+  color: var(--vydno-folio-on-hero);
+  background: var(--vydno-folio-action);
+  box-shadow: none;
+}
+@media (hover: hover) {
+  .calm-fintech-v2 :is(.primary-action, .primary-btn):not([disabled]):hover { background: var(--vydno-folio-action-hover); }
+}
+.calm-fintech-v2 :is(.ghost-action, .inv-secondary, .money-tab, .status-tab) {
+  min-height: var(--vydno-folio-control);
+  border-radius: var(--vydno-folio-radius-control);
+  white-space: normal;
+}
+.calm-fintech-v2 :is(button, a, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--vydno-folio-focus);
+  outline-offset: 2px;
+}
+.calm-fintech-v2 :is(.empty-state, .inv-empty, .overview-goals-empty) {
+  border-color: var(--vydno-folio-rule);
+  color: var(--vydno-folio-muted);
+  background-color: var(--vydno-folio-wash);
+}
+.calm-fintech-v2 :is(.error-state, .form-status.is-error, .inv-notice.is-error) {
+  color: var(--vydno-folio-loss);
+  background-color: var(--vydno-folio-error-bg);
+}
+
+#investmentsApp {
+  --inv-text: var(--vydno-folio-ink);
+  --inv-muted: var(--vydno-folio-muted);
+  --inv-line: var(--vydno-folio-rule);
+  --inv-primary: var(--vydno-folio-action);
+}
+body.calm-fintech-v2 #investmentsApp,
+body.calm-fintech-v2 #investmentsApp .page { max-width: none; }
+#investmentsApp #invPortfolio > .page { padding-top: var(--vydno-folio-gap); }
+#investmentsApp #invPortfolio .portfolio-total-label { margin: 0; font-weight: inherit; }
+#investmentsApp #invPortfolio .dashboard-composition {
+  --dash-surface: var(--vydno-folio-paper);
+  --dash-chart: var(--vydno-folio-canvas);
+  --dash-ink: var(--vydno-folio-ink);
+  --dash-muted: var(--vydno-folio-muted);
+  --dash-line: var(--vydno-folio-rule);
+  --dash-gain: var(--vydno-folio-gain);
+  --dash-loss: var(--vydno-folio-loss);
+  border-radius: var(--vydno-folio-radius-balance);
+}
+#investmentsApp #invPortfolio .dashboard-value .hero-number {
+  font-size: var(--vydno-folio-display);
+  font-weight: 680;
+  line-height: 1.13;
+  letter-spacing: -.055em;
+}
+#investmentsApp #invPortfolio .hero-number .dashboard-money-unit { font-size: .43em; font-weight: 640; }
+#investmentsApp #invPortfolio .dashboard-refresh { background: transparent; color: inherit; }
+#investmentsApp #invPortfolio .dashboard-pnl .pnl-percent { font-size: 11px; }
+@media (min-width: 365px) {
+  #investmentsApp #invPortfolio .portfolio-cash-summary:not(.dashboard-cash-stack) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    column-gap: 12px;
+    margin-top: 8px;
+  }
+  #investmentsApp #invPortfolio .portfolio-cash-summary:not(.dashboard-cash-stack) > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+    padding-block: 6px;
+  }
+  #investmentsApp #invPortfolio .portfolio-cash-summary:not(.dashboard-cash-stack) > div:first-child dd { text-align: start; }
+  #investmentsApp #invPortfolio .portfolio-cash-summary:not(.dashboard-cash-stack) > div:last-child dt { text-align: end; }
+}
+#investmentsApp #invPortfolio .dashboard-composition .chart-card {
+  --chart-ink: var(--vydno-folio-ink);
+  --chart-muted: var(--vydno-folio-muted);
+  --chart-grid: var(--vydno-folio-rule);
+  --chart-line: var(--vydno-folio-action);
+  background: var(--dash-surface);
+  border: 0;
+  padding: 0 4px 4px;
+}
+
+
+#investmentsApp .portfolio-area-frame {
+  --portfolio-event-footer: 24px;
+  --portfolio-plot-end: calc(var(--portfolio-event-footer) + var(--portfolio-axis-height, 0px));
+  position: relative; isolation: isolate;
+  height: calc(clamp(174px, 47vw, 200px) + var(--portfolio-event-footer));
+}
+#investmentsApp .portfolio-area-canvas, #investmentsApp .portfolio-area-scrub { position: absolute; inset: 0; }
+#investmentsApp .portfolio-area-canvas { z-index: 0; inset-block-end: var(--portfolio-event-footer); pointer-events: none; }
+#investmentsApp .portfolio-area-scrub { z-index: 1; inset-block-end: var(--portfolio-plot-end); cursor: crosshair; touch-action: pan-y; }
+#investmentsApp .portfolio-area-scrub:focus-visible { outline: 2px solid var(--vydno-folio-focus); outline-offset: -2px; border-radius: 4px; }
+#investmentsApp .portfolio-area-gap-cursor {
+  position: absolute; inset-block: 0 var(--portfolio-plot-end); width: 1px;
+  border-inline-start: 1px dashed var(--vydno-folio-muted); pointer-events: none;
+}
+#investmentsApp .portfolio-area-readout {
+  position: absolute; top: 3px; transform: translateX(-50%); z-index: 2;
+  width: max-content; max-width: calc(100% - 4px); padding: 4px 8px;
+  color: var(--vydno-folio-muted); background: var(--vydno-folio-paper);
+  border-radius: var(--vydno-folio-radius-sm); font-size: var(--vydno-folio-xs);
+  line-height: 16px; pointer-events: none; overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+#investmentsApp .portfolio-area-readout strong { margin-inline-start: 6px; color: var(--vydno-folio-ink); }
+
+#investmentsApp .portfolio-area-empty { margin: 0 12px; padding-block: 16px; font-size: var(--vydno-folio-xs); color: var(--vydno-folio-muted); }
+#investmentsApp .portfolio-area-ranges {
+  display: grid; grid-template-columns: repeat(4,minmax(44px,1fr)) minmax(64px,1.35fr); margin-inline: 12px;
+}
+#investmentsApp .portfolio-area-ranges button {
+  min-height: var(--vydno-folio-control); padding: 0; border: 0; background: transparent; box-shadow: none;
+  color: var(--vydno-folio-muted); font-size: 11px; font-weight: 650; cursor: pointer;
+}
+#investmentsApp .portfolio-area-ranges button span {
+  display: inline-block; border-radius: var(--vydno-folio-radius-sm); padding: 4px 5px; line-height: 16px;
+}
+#investmentsApp .portfolio-area-ranges button[aria-pressed="true"] span { background: var(--vydno-folio-wash); color: var(--vydno-folio-action-hover); }
+#investmentsApp .portfolio-area-ranges button:focus-visible { outline: none; }
+#investmentsApp .portfolio-area-ranges button:focus-visible span {
+  outline: 1px solid var(--vydno-folio-focus); outline-offset: -1px;
+}
+
+#investmentsApp #mobileHistory .history-trades-detail { margin-inline: 12px; }
+#investmentsApp .chart-trade-layer {
+  position: absolute; inset: 0; z-index: 2; pointer-events: none; overflow: clip;
+}
+#investmentsApp .portfolio-event-timeline {
+  position: absolute; inset: auto 0 0; height: var(--portfolio-event-footer);
+  z-index: 1; pointer-events: none;
+}
+#investmentsApp .portfolio-trade-marker {
+  position: absolute; inset-block-end: 0; height: 44px; min-width: 0; padding: 0; margin: 0;
+  border: 0; border-radius: 6px; background: transparent; box-shadow: none;
+  pointer-events: auto; cursor: pointer; touch-action: pan-y;
+  --portfolio-tick: var(--vydno-folio-gain);
+}
+#investmentsApp .portfolio-trade-marker[data-portfolio-trade="sell"] { --portfolio-tick: var(--vydno-folio-loss); }
+#investmentsApp .portfolio-trade-marker[data-portfolio-trade="mixed"] {
+  --portfolio-tick: linear-gradient(to bottom,var(--vydno-folio-gain) 50%,var(--vydno-folio-loss) 50%);
+}
+#investmentsApp .portfolio-trade-marker:focus-visible {
+  outline: 2px solid var(--vydno-folio-focus); outline-offset: -2px;
+}
+#investmentsApp .portfolio-event-tick {
+  position: absolute; left: var(--trade-x); bottom: 8px;
+  width: 2px; height: 10px; border-radius: 1px; background: var(--portfolio-tick);
+  transform: translateX(-50%); pointer-events: none;
+}
+#investmentsApp button.chart-unplotted-trades {
+  min-height: 36px; border: 0; background: transparent; padding: 0;
+  color: var(--vydno-folio-action); text-align: start; text-decoration: underline; cursor: pointer;
+}
+#investmentsApp .portfolio-trade-sheet[open] {
+  position: fixed; inset: auto 0 0; margin: 0 auto; box-sizing: border-box;
+  display: grid; grid-template-rows: auto minmax(0,1fr);
+  width: min(100%, var(--vydno-folio-shell)); max-width: 100%;
+  max-height: min(60vh, 28rem); max-height: min(60dvh, 28rem);
+  padding: 0 0 env(safe-area-inset-bottom,0px); overflow: hidden;
+  border: 1px solid var(--vydno-folio-rule); border-block-end: 0;
+  border-radius: var(--vydno-folio-radius-panel) var(--vydno-folio-radius-panel) 0 0;
+  background: var(--vydno-folio-paper); color: var(--vydno-folio-ink);
+  box-shadow: var(--vydno-folio-elevated);
+}
+#investmentsApp .portfolio-trade-sheet::backdrop { background: var(--vydno-folio-scrim); }
+#investmentsApp .portfolio-trade-sheet > header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 4px 12px; border-bottom: 1px solid var(--vydno-folio-rule);
+  font-size: var(--vydno-folio-sm);
+}
+#investmentsApp .portfolio-trade-sheet header strong { min-width: 0; overflow-wrap: anywhere; }
+#investmentsApp .portfolio-trade-sheet header button {
+  min-height: 44px; padding: 0 4px; border: 0; background: transparent;
+  color: var(--vydno-folio-action); font: inherit; font-weight: 650; cursor: pointer;
+}
+#investmentsApp #mobileHistory .portfolio-trade-sheet .history-trades-detail {
+  margin: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 12px 8px;
+}
+#investmentsApp .portfolio-trade-sheet article:first-child { border-top: 0; }
+#investmentsApp .asset-price-plot { position: relative; }
+#investmentsApp [data-chosen-chart] .asset-price-plot { max-width: 303px; margin-inline: auto; }
+#investmentsApp .chart-trade-anchor { position: absolute; width: 24px; height: 24px; transform: translate(-50%,-50%); }
+#investmentsApp .chart-trade-marker {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 50%; background: transparent;
+  display: grid; grid-template-columns: minmax(0,1fr); place-items: center;
+  pointer-events: auto; cursor: pointer; touch-action: pan-y;
+  --trade-tone: var(--vydno-folio-gain);
+}
+#investmentsApp .chart-trade-marker[data-kind="sell"] { --trade-tone: var(--vydno-folio-loss); }
+#investmentsApp .chart-trade-marker .trade-dot {
+  display: block; width: 10px; height: 10px; border-radius: 50%;
+  background: var(--trade-tone); pointer-events: none;
+  box-shadow: 0 0 0 1px var(--vydno-folio-paper);
+}
+#investmentsApp .chart-trade-split .chart-trade-marker { height: 50%; border-radius: 4px; }
+#investmentsApp .chart-trade-split [data-kind="buy"] { bottom: auto; align-items: end; }
+#investmentsApp .chart-trade-split [data-kind="sell"] { top: auto; align-items: start; }
+#investmentsApp .chart-trade-split .trade-dot { height: 5px; box-shadow: none; }
+#investmentsApp .chart-trade-split [data-kind="buy"] .trade-dot { border-radius: 5px 5px 0 0; }
+#investmentsApp .chart-trade-split [data-kind="sell"] .trade-dot { border-radius: 0 0 5px 5px; }
+#investmentsApp .chart-trade-marker:is(:focus-visible,[aria-expanded="true"]) {
+  outline: 2px solid var(--trade-tone); outline-offset: -2px;
+}
+#investmentsApp .history-trades-detail header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#investmentsApp .history-trades-detail article {
+  display: grid; justify-items: start; gap: 2px; padding-block: 7px;
+  border-top: 1px solid var(--vydno-folio-rule); overflow-wrap: anywhere;
+}
+#investmentsApp .history-trades-detail small { color: var(--vydno-folio-muted); }
+#investmentsApp .chart-unplotted-trades { margin: 4px 12px; font-size: var(--vydno-folio-xs); color: var(--vydno-folio-muted); }
+#investmentsApp .chart-unplotted-trades summary { cursor: pointer; padding-block: 6px; }
+#investmentsApp .history-trades-detail button {
+  min-height: 32px; background: transparent; color: var(--vydno-folio-action); border: 0;
+  padding: 3px 5px; font: inherit; font-weight: 650; text-decoration: underline; cursor: pointer;
+}
+#investmentsApp .history-trades-detail .chart-trade-choices {
+  display: flex; flex-wrap: wrap; justify-content: flex-start; gap: 4px 12px;
+}
+#investmentsApp .history-trades-detail .chart-trade-choices button { min-height: 44px; }
+#investmentsApp #invPortfolio .dashboard-chart-head { gap: var(--vydno-folio-step); }
+#investmentsApp #invPortfolio .history-periods button { font-weight: 650; }
+#investmentsApp #invPortfolio .history-periods button[aria-pressed="true"] {
+  border-color: var(--vydno-folio-rule);
+  color: var(--vydno-folio-action-hover);
+  background: var(--vydno-folio-wash);
+}
+#investmentsApp #invPortfolio .history-plot { margin-top: 1px; }
+#investmentsApp #invPortfolio .history-axis text { font-size: 12px; }
+#investmentsApp #invPortfolio .history-line { stroke-width: 2.1; }
+#investmentsApp #invPortfolio .history-cursor { stroke: var(--chart-muted); }
+#investmentsApp #invPortfolio .history-readout { margin-top: 6px; min-height: 29px; gap: 5px; }
+#investmentsApp .history-samples { margin: 0; color: var(--vydno-folio-muted); font-size: 11px; line-height: 1.35; }
+#investmentsApp #invPortfolio .position-price-label { color: var(--vydno-folio-muted); font-weight: 500; }
+#investmentsApp #invPortfolio .dashboard-assets .asset-bar-label > svg { width: 13px; stroke-width: 1.5; }
+#investmentsApp #invDialog:modal, .calm-fintech-v2 .activation-modal .activation-card {
+  border-color: var(--vydno-folio-rule);
+  border-radius: var(--vydno-folio-radius-panel);
+  background: var(--vydno-folio-paper);
+  color: var(--vydno-folio-ink);
+  box-shadow: var(--vydno-folio-elevated);
+}
+#investmentsApp #invDialog::backdrop { background: var(--vydno-folio-scrim); }
+#investmentsApp #invDialog:modal .inv-dialog-head { background: var(--vydno-folio-paper); }
+#investmentsApp :is(.inv-position-overview, .inv-trade-total, .inv-asset-wallet, .inv-trade-cash) {
+  border-color: var(--vydno-folio-rule);
+  background: var(--vydno-folio-wash);
+}
+
+@media (max-width: 359px) {
+  /* Match the longest labels to the available rail without shrinking touch areas. */
+  body.calm-fintech-v2:has(.mode-switch) .bottom-nav {
+    grid-template-columns: minmax(0, 1.11fr) minmax(0, 1.12fr) minmax(0, .87fr) minmax(0, 1.19fr) minmax(0, .89fr);
+  }
+  body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn span { letter-spacing: -.02em; }
+  #investmentsApp #invPortfolio .history-periods { grid-template-columns: repeat(5,minmax(44px,1fr)); gap: 1px; }
+  #investmentsApp #invPortfolio .history-periods button { white-space: normal; line-height: 1.15; }
+}
+
+@media (min-width: 768px) {
+  body.calm-fintech-v2:has(.mode-switch) .topbar { border-radius: 0 0 var(--vydno-folio-radius-panel) var(--vydno-folio-radius-panel); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .calm-fintech-v2 :is(.nav-btn, .mode-switch-btn, .history-periods button, .asset-bar-button, .dashboard-refresh,
+                       .money-tab, .status-tab, .primary-action, .primary-btn) {
+    transition: background-color 160ms var(--vydno-folio-ease), color 160ms var(--vydno-folio-ease), transform 125ms var(--vydno-folio-ease);
+  }
+  .calm-fintech-v2 :is(.nav-btn, .history-periods button, .asset-bar-button, .dashboard-refresh, .primary-action, .primary-btn):not(:disabled):active {
+    transform: translateY(1px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calm-fintech-v2 :is(.nav-btn, .mode-switch-btn, .icon-btn, .primary-action, .primary-btn) { transition: none; }
+}

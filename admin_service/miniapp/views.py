@@ -21,6 +21,7 @@ from django.shortcuts import redirect, render
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.cache import patch_vary_headers
 from django.utils.crypto import salted_hmac
 from django.views.decorators.cache import never_cache
 from django.views.decorators.csrf import csrf_exempt, ensure_csrf_cookie
@@ -3084,7 +3085,16 @@ def bootstrap(request: HttpRequest) -> JsonResponse:
             },
             status=400,
         )
-    return _json_ok(build_bootstrap(user, period))
+    payload = build_bootstrap(user, period)
+    from miniapp.investments_canary_boundary import dashboard_entry_url
+
+    entry_url = dashboard_entry_url(request, user)
+    if entry_url is None:
+        return _json_ok(payload)
+    response = _json_ok({**payload, "investments_entry_url": entry_url})
+    response["Cache-Control"] = "private, no-store"
+    patch_vary_headers(response, ["Cookie"])
+    return response
 
 
 def _section_response(request: HttpRequest, builder) -> JsonResponse:
