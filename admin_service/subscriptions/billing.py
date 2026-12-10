@@ -1869,7 +1869,9 @@ def parse_monobank_payment_event(payload: dict[str, Any]) -> ProviderPaymentEven
 
 
 @transaction.atomic
-def finalize_payment_event(event: ProviderPaymentEvent) -> tuple[Payment | None, bool]:
+def finalize_payment_event(
+    event: ProviderPaymentEvent, *, verified_invoice_status: bool = False,
+) -> tuple[Payment | None, bool]:
     payload = event.raw_payload if isinstance(event.raw_payload, dict) else {}
     if event.provider == "canary":
         marker = payload.get("canary")
@@ -1940,7 +1942,20 @@ def finalize_payment_event(event: ProviderPaymentEvent) -> tuple[Payment | None,
     )
     if payment.provider_modified_at and modified_at:
         if payment.provider_modified_at > modified_at:
-            return payment, False
+            # Wallet responses can have fractional seconds while invoice/status
+            # truncates them. Allow only a verified settlement of this charge.
+            same_second_success = (
+                verified_invoice_status and event.provider == MONO_PROVIDER
+                and payment.kind in {Payment.Kind.RENEWAL, Payment.Kind.RETRY}
+                and previous_status == Payment.Status.PENDING and not paid_was_recorded
+                and incoming_status == Payment.Status.PAID
+                and payment.provider_modified_at.replace(microsecond=0) == modified_at
+                and _charge_identity_matches(payment, payload)
+                and payload.get("finalAmount") == _decimal_to_minor(payment.amount)
+                and not payload.get("cancelList")
+            )
+            if not same_second_success:
+                return payment, False
         if (
             payment.provider_modified_at == modified_at
             and payment.status == incoming_status
@@ -2422,6 +2437,10 @@ def sync_pending_charge_status(*, user_id: int) -> dict[str, Any]:
     latest_pending_result: dict[str, Any] | None = None
     for pending_payment in payments:
         payload = dict(fetch_invoice_status(pending_payment.provider_payment_id))
+        returned_invoice = payload.get("invoiceId")
+        if returned_invoice and returned_invoice != pending_payment.provider_payment_id:
+            raise MonobankAPIError("Invoice status response does not match the requested invoice.")
+        verified_invoice_status = returned_invoice == pending_payment.provider_payment_id
         payload.setdefault("invoiceId", pending_payment.provider_payment_id)
         monobank_status = str(payload.get("status") or "").strip().lower()
         if monobank_status in {"", "created", "processing", "hold"}:
@@ -2434,7 +2453,9 @@ def sync_pending_charge_status(*, user_id: int) -> dict[str, Any]:
                 }
             continue
 
-        processed_payment, updated = process_monobank_event(payload)
+        processed_payment, updated = finalize_payment_event(
+            parse_monobank_payment_event(payload), verified_invoice_status=verified_invoice_status,
+        )
         return {
             "payment_id": getattr(processed_payment, "pk", pending_payment.pk),
             "invoice_id": pending_payment.provider_payment_id,
