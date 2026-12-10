@@ -1,0 +1,77 @@
+{
+  "version": "0.45.9",
+  "runtime_sha": "300ac8024f2f380c8bf96a980bd9d6cce1388d71",
+  "production_run": "48514555224",
+  "production_deployed_at_utc": "2026-12-10T09:42:15.919490+00:00",
+  "apply_policy": "Apply only after docs PR review/CI/merge. Validate exact raw SHA256 baselines, unique anchors, stable top-level headings, BOM/newlines and preserved historical warnings. Compare rendered output and keep runtime SHA distinct. No runtime redeploy.",
+  "files": [
+    {
+      "path": "VERSION",
+      "base_sha256": "daf22dec62836682e709037edd1359dd2f1d02004a35b950d9e90967c5e20cda",
+      "replacements": [
+        {
+          "old": "0.45.8",
+          "new": "0.45.9"
+        }
+      ]
+    },
+    {
+      "path": "docs/VERSIONING.md",
+      "base_sha256": "9276b5a93f3067ca29a8e1cc8a4700b42067b59426683e0cee0a36df5c7b6212",
+      "replacements": [
+        {
+          "old": "Last updated: 2026-12-06",
+          "new": "Last updated: 2026-12-10"
+        },
+        {
+          "old": "Current production version: `0.45.8`.",
+          "new": "Current production version: `0.45.9`. PR #101 deployed runtime SHA `300ac8024f2f380c8bf96a980bd9d6cce1388d71` to `production` on **2026-12-10**. Exact-main validation `48513275509` and approved production run `48514555224` passed; deployment readback passed at `2026-12-10T09:42:15.919490+00:00`. The immutable release was promoted, encrypted off-host backup was verified, services were healthy, and 45 public route checks passed. PATCH: a verified Monobank renewal or retry with its timestamps rounded to the same second can now settle once without another debit. Exact invoice, charge reference, currency and full settled amount are required; unrelated events and callbacks retain their guards. Prices, renewal terms and financial confirmation did not change. See `code/docs/releases/0.45.9-monobank-renewal.md`. This documentation sync does not redeploy runtime.\n\nPrevious production version (historical): `0.45.8`."
+        }
+      ]
+    },
+    {
+      "path": "docs/RELEASE_NOTES.md",
+      "base_sha256": "8691ecf1c577cb3ee8fda364909ebf555fd898fbd4670991cf58a4351c8a6c4d",
+      "replacements": [
+        {
+          "old": "# Release Notes\n\n",
+          "new": "# Release Notes\n\n## 0.45.9 - 2026-12-10 (deployed)\n\nPR #101 deployed runtime SHA `300ac8024f2f380c8bf96a980bd9d6cce1388d71` to `production` on **2026-12-10**. Exact-main validation `48513275509` and approved production run `48514555224` passed; deployment readback passed at `2026-12-10T09:42:15.919490+00:00`. The immutable release was promoted, encrypted off-host backup was verified, services were healthy, and 45 public route checks passed.\n\nPATCH: a verified Monobank renewal or retry with its timestamps rounded to the same second can now settle once without another debit. Exact invoice, charge reference, currency and full settled amount are required; unrelated events and callbacks retain their guards. Prices, renewal terms and financial confirmation did not change.\n\nThe PostgreSQL regression reproduced the bug before the patch; 103 focused tests, authenticated Chromium settings readback with synthetic payment, and independent review passed. The production worker source matched the merged Git blob; two scheduled reconciliation runs passed with no eligible pending charges during the observation. A read-only account check confirmed paid status and active access; no new real debit was made for verification.\n\nSee `code/docs/releases/0.45.9-monobank-renewal.md`. This documentation sync does not redeploy runtime.\n\n"
+        }
+      ]
+    },
+    {
+      "path": "docs/CURRENT_STATE.md",
+      "base_sha256": "4e46e52ed152112b84df67dc573417fc1db288229aac0f04b80a2104c24a67f2",
+      "replacements": [
+        {
+          "old": "Last updated: 2026-12-06",
+          "new": "Last updated: 2026-12-10"
+        },
+        {
+          "old": "## Runtime delivery status — 2026-12-05 UTC (0.45.8)",
+          "new": "## Runtime delivery status — 2026-12-10 UTC (0.45.9)\n\nPR #101 deployed runtime SHA `300ac8024f2f380c8bf96a980bd9d6cce1388d71` to `production` on **2026-12-10**. Exact-main validation `48513275509` and approved production run `48514555224` passed; deployment readback passed at `2026-12-10T09:42:15.919490+00:00`. The immutable release was promoted, encrypted off-host backup was verified, services were healthy, and 45 public route checks passed.\n\nPATCH: a verified Monobank renewal or retry with its timestamps rounded to the same second can now settle once without another debit. Exact invoice, charge reference, currency and full settled amount are required; unrelated events and callbacks retain their guards. Prices, renewal terms and financial confirmation did not change.\n\nThe PostgreSQL regression reproduced the bug before the patch; 103 focused tests, authenticated Chromium settings readback with synthetic payment, and independent review passed. The production worker source matched the merged Git blob; two scheduled reconciliation runs passed with no eligible pending charges during the observation. A read-only account check confirmed paid status and active access; no new real debit was made for verification.\n\nSee `code/docs/releases/0.45.9-monobank-renewal.md`. This documentation sync does not redeploy runtime.\n\n## Previous runtime delivery status — 2026-12-05 UTC (0.45.8)"
+        }
+      ]
+    },
+    {
+      "path": "README.md",
+      "base_sha256": "22b67e4e9493f4eb4c77098e0577b340c0e5065e08c935d24714362488130873",
+      "replacements": [
+        {
+          "old": "## Current Mini App Delivery\n\nCurrent production release: **0.45.8**.",
+          "new": "## Current Mini App Delivery\n\nCurrent production release: **0.45.9**. PR #101 deployed runtime SHA `300ac8024f2f380c8bf96a980bd9d6cce1388d71` to `production` on **2026-12-10**. Exact-main validation `48513275509` and approved production run `48514555224` passed; deployment readback passed at `2026-12-10T09:42:15.919490+00:00`. The immutable release was promoted, encrypted off-host backup was verified, services were healthy, and 45 public route checks passed. PATCH: a verified Monobank renewal or retry with its timestamps rounded to the same second can now settle once without another debit. Exact invoice, charge reference, currency and full settled amount are required; unrelated events and callbacks retain their guards. Prices, renewal terms and financial confirmation did not change. See `code/docs/releases/0.45.9-monobank-renewal.md`. This documentation sync does not redeploy runtime.\n\n## Previous Mini App Delivery (0.45.8)\n\nPrevious production release: **0.45.8**."
+        }
+      ]
+    },
+    {
+      "path": "docs/BILLING.md",
+      "base_sha256": "6e0fba247db261ad0c8683378adfefcc115a04524f6d1067299c5d604df004df",
+      "replacements": [
+        {
+          "old": "## Product Rules\n\n",
+          "new": "## Product Rules\n\n### Release 0.45.9 renewal reconciliation\n\nPATCH: a verified Monobank renewal or retry with its timestamps rounded to the same second can now settle once without another debit. Exact invoice, charge reference, currency and full settled amount are required; unrelated events and callbacks retain their guards. Prices, renewal terms and financial confirmation did not change. The narrow duration comparison fix applies only to a pending renewal/retry when the authenticated status response explicitly matches the existing invoice and reports success with the same whole second and no cancellation entries. It is not permission for a second charge. See `code/docs/releases/0.45.9-monobank-renewal.md`. This documentation sync does not redeploy runtime.\n\n"
+        }
+      ]
+    }
+  ]
+}
