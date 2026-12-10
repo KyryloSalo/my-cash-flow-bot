@@ -1,0 +1,17 @@
+{
+  "sources": [
+    {
+      "error": "HTTPError: HTTP Error 403: Forbidden",
+      "name": "official_2026.xls",
+      "status": "blocked_or_unavailable",
+      "url": "https://tax.gov.ua/data/normativ/000/001/65107/Podatkova_deklarats_ya_pro_maynoviy_stan_dohodi_vvoditsya_v_d_yu_z_01_s_chnya_2026_roku_.xls"
+    },
+    {
+      "error": "HTTPError: HTTP Error 403: Forbidden",
+      "name": "F0100215.arj",
+      "status": "blocked_or_unavailable",
+      "url": "https://www.tax.gov.ua/data/material/000/357/453385/f0100215.arj"
+    }
+  ],
+  "status": "incomplete"
+}

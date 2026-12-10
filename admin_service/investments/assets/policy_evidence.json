@@ -1,0 +1,49 @@
+{
+  "schema": "vydno.tax-policy-evidence.v1",
+  "retrieved_at": "2026-10-26",
+  "representation": "Curated normalized source notes, not verbatim quotations, from primary pages retrieved by web.run. The checksum covers this curated JSON only, not original page bytes. Direct urllib downloads returned HTTP 403; no original-byte checksum is claimed.",
+  "sources": [
+    {
+      "id": "DPS-2025-SALES",
+      "url": "https://lv.tax.gov.ua/media-ark/news-ark/975460.html",
+      "quotes": ["4 240 гривень", "Такий дохід підлягає оподаткуванню податком на доходи фізичних осіб за ставкою 18 відс. та військовим збором за ставкою 5 відс."],
+      "supports": ["2025 gross-sales exemption threshold", "18 percent investment PIT", "5 percent military levy"]
+    },
+    {
+      "id": "DPS-2026-SALES",
+      "url": "https://kyiv.tax.gov.ua/media-ark/news-ark/996092.html",
+      "quotes": ["4660 грн"],
+      "supports": ["2026 gross-sales exemption threshold; not the 2025 threshold"]
+    },
+    {
+      "id": "DPS-FOREIGN-DOCUMENTS",
+      "url": "https://tr.tax.gov.ua/deklaratsiyna-kampaniya-2026/informatsiyni-povidomlennya/1004888.html",
+      "quotes": ["Документальним підтвердженням операцій, зокрема укладених через фондову біржу, є звіт брокера, сформований на підставі біржових даних і договору на брокерське обслуговування."],
+      "supports": ["Investment acquisition costs and broker records require documentary support; fee eligibility is not blanket-approved by this source"]
+    },
+    {
+      "id": "DPS-DIVIDENDS",
+      "url": "https://lv.tax.gov.ua/media-ark/news-ark/970915.html",
+      "quotes": ["у вигляді дивідендів по акціях та корпоративних правах, нарахованих нерезидентами, які оподатковуються за ставкою 9 відсотків", "за ставкою 5 відсотків"],
+      "supports": ["9 percent ordinary nonresident-dividend PIT", "5 percent military levy on 2025 foreign income"]
+    },
+    {
+      "id": "DPS-FOREIGN-CREDIT",
+      "url": "https://tax.gov.ua/media-tsentr/novini/971991.html",
+      "quotes": ["Сума зарахованого податку з іноземного доходу не може перевищувати суму податку, яку потрібно сплатити в Україні."],
+      "supports": ["Treaty and documentary verification is required separately from broker withholding", "Foreign credit cannot exceed the corresponding Ukrainian tax"]
+    },
+    {
+      "id": "DPS-LOSS-CARRY",
+      "url": "https://if.tax.gov.ua/media-ark/news-ark/1057791.html",
+      "quotes": ["його сума переноситься у зменшення загального фінансового результату операцій з інвестиційними активами наступних років до його повного погашення"],
+      "supports": ["Documented negative annual investment result can carry forward", "This excerpt alone does not settle all military-levy carryforward controls"]
+    },
+    {
+      "id": "DPS-HISTORICAL-FX",
+      "url": "https://lv.tax.gov.ua/media-ark/news-ark/818203.html",
+      "quotes": ["за валютним курсом Національного банку України, що діє на момент нарахування (отримання) таких доходів (п. 164.4 ст. 164 ПКУ)"],
+      "supports": ["Use the applicable historical NBU rate, never the current market rate"]
+    }
+  ]
+}

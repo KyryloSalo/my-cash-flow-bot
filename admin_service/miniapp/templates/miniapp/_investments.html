@@ -1,0 +1,80 @@
+<section class="screen inv-screen" data-screen="investments" id="investmentsApp"
+  data-tax-enabled="{{ investments_tax_internal_enabled|yesno:'true,false' }}"
+  data-state-url="{% url 'miniapp:investment-state' %}"
+  data-binance-search-url="/app/api/investments/binance/search/"
+  data-binance-price-url="{% url 'miniapp:investment-binance-price' %}"
+  data-yahoo-suggest-url="{% url 'miniapp:investment-yahoo-suggest' %}"
+  data-yahoo-price-url="{% url 'miniapp:investment-yahoo-price' %}"
+  data-prepare-url="{% url 'miniapp:investment-prepare' %}"
+  data-commit-url="{% url 'miniapp:investment-commit' %}"
+  data-export-url="{% url 'miniapp:investment-export' %}"
+  data-import-url="{% url 'miniapp:investment-import-parse' %}"
+  data-report-url="{% url 'miniapp:investment-report' %}"
+  data-jobs-url="{% url 'miniapp:investment-report-jobs' %}"
+  data-tax-url="{% url 'miniapp:investment-tax' %}">
+  <header class="inv-heading">
+    <h1>Мої інвестиції</h1>
+
+  </header>
+
+  <nav class="inv-tabs" aria-label="Розділи інвестицій" hidden>
+    <button type="button" data-inv-tab="dashboard" aria-pressed="true">Дашборд</button>
+    <button type="button" data-inv-tab="portfolio" aria-pressed="false">Портфель</button>
+    <button type="button" data-inv-tab="operations" aria-pressed="false">Операції</button>
+    <button type="button" data-inv-tab="funding" aria-pressed="false">Поповнення</button>
+    <button type="button" data-inv-tab="tax" aria-pressed="false">Податки</button>
+  </nav>
+  <div id="invStatus" class="inv-notice" role="status" aria-live="polite" hidden></div>
+  <p class="inv-scope" id="invScopeLabel" role="status" hidden></p>
+  <div class="inv-toolbar">
+    <label class="inv-select"><span>Рахунок</span><select id="invAccountFilter"><option value="">Усі мої рахунки</option></select></label>
+    <div class="inv-toolbar-actions">
+      <button type="button" class="ghost-action" id="invToolsBtn">Керування</button>
+      <button class="inv-add" type="button" id="invAddBtn" aria-label="Додати інвестицію"><span aria-hidden="true">＋</span> Додати інвестицію</button>
+    </div>
+  </div>
+  <div id="invPortfolio" data-inv-panel="dashboard"><div class="inv-empty">Завантаження інвестицій…</div></div>
+  <div id="invPortfolioDetails" data-inv-panel="portfolio" hidden><div class="inv-empty">Завантаження портфеля…</div></div>
+  <div data-inv-panel="operations" hidden>
+    <label class="form-field"><span>Пошук активу</span><input id="invSearch" type="search" placeholder="Тикер або назва" autocomplete="off"></label>
+    <div class="inv-filterbar">
+      <label class="inv-select"><span>Тип</span><select id="invKindFilter"><option value="">Усі операції</option><option value="buy">Купівлі</option><option value="sell">Продажі</option><option value="dividend">Дивіденди</option><option value="transfer">Перекази</option></select></label>
+      <label class="inv-select"><span>Рік</span><select id="invYearFilter"><option value="">Усі роки</option></select></label>
+    </div>
+
+    <div class="inv-journal-heading"><h2 id="invOperationsHeading">Історія операцій</h2><button type="button" class="ghost-action" data-inv-tab="funding" id="invOpenFunding">Рух коштів</button></div>
+    <div id="invOperations" aria-labelledby="invOperationsHeading"></div><button type="button" class="ghost-action" id="invMore" hidden>Показати ще</button>
+  </div>
+  <div data-inv-panel="funding" class="page inv-funding-page" aria-labelledby="invFundingHeading" hidden>
+    <div class="page-title-row"><h1 class="page-title" id="invFundingHeading">Рух коштів</h1><button type="button" class="ghost-action" data-inv-tab="operations">До операцій</button></div>
+    <p class="inv-note">Поповнення й виведення коштів не є доходом.</p>
+    <div id="invFunding"></div>
+  </div>
+  <div data-inv-panel="tax" class="inv-tax-layout{% if not investments_tax_internal_enabled %} page{% endif %}" hidden>
+    {% if investments_tax_internal_enabled %}
+    <form id="invTaxForm" class="card inv-card inv-form">
+      <div class="inv-section-title"><h2>Річний розрахунок</h2><span class="inv-badge">Проєкт</span></div>
+      <p class="inv-note">Перед розрахунком підтвердьте резидентство та повноту історії.</p>
+      <label class="form-field"><span>Податковий рік</span><select name="year"><option value="2026">2026 · поточний</option><option value="2025">2025 · завершений</option></select></label>
+      <label class="inv-check"><input name="residency" type="checkbox"><span>Я — податковий резидент України у вибраному році.</span></label>
+      <label class="inv-check"><input name="history_confirmed" type="checkbox"><span>Додав усі свої рахунки, операції та первинну собівартість за цей рік і попередні роки, потрібні для лотів.</span></label>
+      <button class="primary-btn" type="submit">Перерахувати</button>
+      <button type="button" class="inv-secondary" data-inv-action="declaration">Підготувати проєкт декларації</button>
+      <button type="button" class="ghost-action" data-inv-action="help">Як працюють інвестиції та податки</button>
+    </form>
+    <div class="inv-tax-output">
+
+      <div id="invTaxResult" aria-live="polite"></div>
+      <div id="invReportJobs" aria-live="polite"></div>
+    </div>
+    {% else %}
+    <div class="page-title-row"><h1 class="page-title">Податки</h1></div>
+    <article class="card inv-card tax-coming-soon"><div class="tax-coming-icon" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg></div><div><h2>Скоро</h2><p>Розрахунок податків і підготовка декларації ще недоступні.</p></div></article>
+    {% endif %}
+  </div>
+
+  <dialog class="inv-dialog" id="invDialog" aria-labelledby="invDialogTitle">
+    <div class="inv-dialog-head"><h2 id="invDialogTitle">Додати інвестицію</h2><button class="icon-btn" type="button" id="invClose" data-inv-close aria-label="Закрити"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+    <div id="invDialogBody"></div>
+  </dialog>
+</section>

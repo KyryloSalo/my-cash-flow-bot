@@ -10,6 +10,18 @@ from django.db import models
 from users.models import TelegramUser
 
 
+class YahooQuoteCache(models.Model):
+    symbol = models.CharField(max_length=15, unique=True)
+    price = models.DecimalField(max_digits=24, decimal_places=8)
+    currency = models.CharField(max_length=3)
+    as_of = models.DateTimeField()
+    fetched_at = models.DateTimeField()
+
+    class Meta:
+        db_table = "miniapp_yahoo_quote_cache"
+        ordering = ("symbol",)
+
+
 class BrowserLoginTokenUse(models.Model):
     purpose = models.CharField(max_length=64, default="ordinary_browser_login", db_index=True)
     token_hash = models.CharField(max_length=64, unique=True)

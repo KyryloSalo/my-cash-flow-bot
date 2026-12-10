@@ -1,0 +1,715 @@
+/* Exact stylesheet from user supplied final mock, scoped to investment mode. */
+body:has(#investmentsApp.is-active) {
+
+:root{--bg:#f6f8f5;--paper:#fff;--surface:#f2f6f2;--line:#e3eae5;--ink:#182d2a;--ink2:#30423c;--muted:#5b7063;--green:#195d49;--green2:#2e8366;--softgreen:#e6f2e9;--red:#b85e58;--softred:#fff1ed;--gold:#a78d5a;--softgold:#fff7e8;--shadow:0 8px 28px rgba(24,55,44,.035);--radius:19px;--safe:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html{background:#eaf0eb}body{margin:0;color:var(--ink);font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #5dad8c;outline-offset:2px}input,select,textarea{min-width:0}a{color:var(--green)}.app{min-height:100vh;background:var(--bg);max-width:1260px;margin:auto}.app-header{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 22px;border-bottom:1px solid var(--line);background:rgba(250,252,249,.96);position:sticky;top:0;z-index:20;backdrop-filter:blur(16px)}.brand-button{display:flex;align-items:center;gap:9px;border:0;background:transparent;padding:5px 0;color:var(--ink)}.brand-logo{display:flex;align-items:end;gap:3px;height:23px;width:25px}.brand-logo i{display:block;width:6px;border-radius:3px 3px 1px 1px;background:var(--green)}.brand-logo i:nth-child(1){height:9px;opacity:.65}.brand-logo i:nth-child(2){height:16px;opacity:.82}.brand-logo i:nth-child(3){height:22px}.brand-name{font-weight:830;font-size:20px;letter-spacing:-.9px}.brand-name span{font-weight:650;color:var(--green2)}.header-actions{display:flex;gap:10px;align-items:center}.demo-mark{border:1px solid #efdfbb;background:#fff7e6;color:#9c7338;font-size:10px;letter-spacing:1.5px;font-weight:800;border-radius:6px;padding:5px 7px}.icon-button{width:35px;height:35px;border:1px solid var(--line);border-radius:10px;background:#fff;display:grid;place-items:center;color:#456658}.icon-button svg{width:17px;height:17px}.shell{display:grid;grid-template-columns:224px minmax(0,1fr)}.desktop-side{padding:21px 13px;min-height:calc(100vh - 64px);border-right:1px solid var(--line);position:relative}.side-foot{font-size:11px;color:#97a49a;line-height:1.8;margin:32px 14px}.side-item{display:flex;align-items:center;gap:13px;background:transparent;border:0;border-radius:13px;width:100%;padding:13px 15px;color:#7c8a82;font-weight:700;margin-bottom:4px;text-align:left}.side-item.active{background:var(--softgreen);color:var(--green)}.side-item svg{height:20px;width:20px}.bottom-nav{display:none}.page{max-width:1020px;margin:0 auto;padding:28px 31px 66px;animation:fadeIn .16s ease}.page-title-row{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:15px}.page-title{font-size:27px;letter-spacing:-.85px;font-weight:800;margin:0}.eyebrow{text-transform:uppercase;font-size:10px;letter-spacing:1.25px;color:var(--muted);font-weight:800;display:block}.subline{color:var(--muted);font-size:12px;margin-top:5px;line-height:1.5}.title-right{display:flex;gap:7px;align-items:center}.text-button{border:0;padding:5px 0;background:transparent;color:var(--green);font-weight:700;font-size:12px}.pill{font-size:11px;border:1px solid var(--line);border-radius:99px;padding:5px 9px;color:#61766b;background:#fff;font-weight:700;display:inline-flex;align-items:center;gap:5px}.pill.success{background:#e8f5eb;color:#207b55;border-color:#d8eadb}.pill.warning{background:#fff6e8;color:#a67c39;border-color:#f4e5c8}.pill.red{background:var(--softred);color:var(--red);border-color:#f3ddd7}.card{border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);box-shadow:var(--shadow);padding:20px;margin-bottom:13px}.card.tight{padding:16px}.card-title{font-size:15px;letter-spacing:-.2px;font-weight:780;margin:0}.card-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}.card-head .subline{margin-top:3px}.hero{padding:24px 24px 20px;position:relative;overflow:hidden;background:linear-gradient(144deg,#fff 0%,#fff 58%,#f2f8f3 100%)}.hero:after{content:"";position:absolute;width:240px;height:240px;border-radius:50%;border:40px solid rgba(210,230,218,.18);right:-160px;top:-130px;pointer-events:none}.hero-number{font-size:39px;line-height:1.19;letter-spacing:-1.75px;font-weight:840;margin:7px 0 9px;white-space:nowrap;font-variant-numeric:tabular-nums}.hero-number small{font-size:17px;letter-spacing:0;font-weight:760;margin-left:5px;color:#4c5a54}.hero-meta{display:flex;align-items:center;gap:8px;flex-wrap:wrap;color:#708076;font-size:12px}.divider{height:1px;background:var(--line);margin:17px 0}.hero-bottom{display:grid;grid-template-columns:1fr 1fr;gap:15px}.mini-label{font-size:11px;color:var(--muted);line-height:1.5}.mini-value{font-size:16px;font-weight:760;letter-spacing:-.45px;margin-top:4px;font-variant-numeric:tabular-nums}.green{color:#1f8b5b!important}.red{color:#c05f56!important}.muted{color:var(--muted)}.right{text-align:right}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:14px}.metric{border:1px solid var(--line);border-radius:16px;background:#fff;padding:15px 16px;min-width:0}.metric .label{color:var(--muted);font-size:11px;min-height:16px}.metric .value{font-weight:800;font-size:19px;letter-spacing:-.6px;margin-top:9px;font-variant-numeric:tabular-nums;white-space:nowrap}.metric .hint{font-size:10px;color:#91a098;margin-top:5px;white-space:normal}.grid-2{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:13px}.grid-2.equal{grid-template-columns:1fr 1fr}.section-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:22px 0 12px}.section-heading h2{font-size:17px;font-weight:790;letter-spacing:-.3px;margin:0}.section-heading button{color:var(--green);border:0;background:transparent;font-size:12px;font-weight:730}.notice{padding:12px 13px;border:1px solid #f0e5cc;background:#fff8eb;border-radius:12px;color:#886d3e;display:flex;align-items:flex-start;gap:10px;line-height:1.55;font-size:12px;margin-bottom:13px}.notice.neutral{color:#45695b;background:#edf6ee;border-color:#dbebe0}.notice svg{width:17px;min-width:17px;height:17px;margin-top:1px}.notice b{font-weight:790}.notice .action-inline{background:transparent;border:0;padding:0;text-decoration:underline;font-size:12px;font-weight:800;color:inherit}.allocation{height:12px;border-radius:10px;background:#e5eee8;display:flex;overflow:hidden;gap:2px;margin:17px 0 13px}.allocation .segment{height:100%;cursor:pointer;border:0;padding:0;min-width:3px}.alloc-legend{display:grid;gap:2px}.alloc-row{display:flex;align-items:center;gap:9px;padding:7px 0;border-bottom:1px solid #f1f4f0;cursor:pointer;background:transparent;text-align:left;border-left:0;border-right:0;border-top:0;width:100%;color:inherit}.alloc-row:last-child{border-bottom:0}.dot{width:9px;height:9px;border-radius:3px;flex:0 0 9px}.alloc-row .name{font-size:12px;font-weight:740;flex:1}.alloc-row .number{font-size:12px;font-weight:750;font-variant-numeric:tabular-nums}.alloc-row .percent{font-size:11px;color:var(--muted);width:44px;text-align:right}.chart-controls{display:flex;gap:3px;padding:3px;background:#f1f5f0;border-radius:9px}.chart-controls button{border:0;border-radius:7px;background:transparent;color:#72857a;padding:7px 10px;font-size:11px;font-weight:780}.chart-controls button.active{color:var(--green);background:#fff;box-shadow:0 1px 4px #153b3012}.chart-area{width:100%;height:185px;overflow:hidden;position:relative}.chart-area svg{width:100%;height:100%;overflow:visible}.chart-caption{display:flex;justify-content:space-between;gap:10px;color:#91a098;font-size:10px;margin-top:5px}.chart-legend{display:flex;gap:12px;color:#77887f;font-size:10px;margin-top:8px}.chart-legend i{display:inline-block;width:7px;height:7px;background:var(--green2);border-radius:100%;margin-right:4px}.chart-empty{height:175px;border:1px dashed var(--line);border-radius:13px;display:grid;place-items:center;text-align:center;padding:23px;color:var(--muted);font-size:12px}.asset-table{width:100%}.asset-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto 18px;align-items:center;gap:11px;width:100%;padding:14px 0;border:0;border-bottom:1px solid #edf0ed;background:transparent;color:inherit;text-align:left}.asset-row:last-child{border:0}.asset-logo{display:grid;place-items:center;width:38px;height:38px;border-radius:12px;font-size:12px;font-weight:850;letter-spacing:-.4px;color:#fff}.asset-logo.crypto{background:#f3a444!important;color:#fff}.asset-logo.fund{background:#658b9c!important;color:#fff}.asset-info strong{font-size:13px;font-weight:800;display:block}.asset-info .small{font-size:11px;color:#5b7063;line-height:1.8;display:block}.asset-amount{text-align:right}.asset-amount strong{font-size:13px;display:block;font-weight:800;font-variant-numeric:tabular-nums}.asset-amount .subamount{display:block;font-size:11px;margin-top:4px;font-weight:730}.arrow-icon{color:#afbbb1;width:16px;height:16px}.list-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:3px 0 8px}.select-soft{background:#fff;color:#5b7466;border:1px solid var(--line);border-radius:9px;padding:8px 9px;font-weight:670;font-size:11px;max-width:150px}.tabs-line{display:flex;gap:20px;border-bottom:1px solid var(--line);margin-bottom:5px}.tabs-line button{padding:0 2px 12px;border:0;border-bottom:2px solid transparent;background:transparent;color:#7a8b81;font-weight:760;font-size:13px}.tabs-line button.active{color:var(--green);border-bottom-color:var(--green)}.account-row{width:100%;border:0;border-bottom:1px solid #edf0ec;background:transparent;display:flex;gap:11px;align-items:center;padding:13px 0;color:inherit;text-align:left}.account-row:last-child{border:0}.account-icon{width:38px;height:38px;background:#eef4f0;display:grid;place-items:center;color:#2d6754;border-radius:12px}.account-icon svg{height:18px;width:18px}.account-info{flex:1}.account-info strong{display:block;font-size:13px}.account-info span{display:block;font-size:10px;color:#8a998f;margin-top:4px}.account-amount{text-align:right}.account-amount strong{display:block;font-size:13px}.account-amount span{display:block;font-size:10px;margin-top:4px}.info-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 0;border-bottom:1px solid #eef1ef}.info-row:last-child{border:0}.info-row .key{font-size:12px;color:#77877d}.info-row .val{font-size:12px;font-weight:780;text-align:right}.action-row{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}.btn{border:0;border-radius:12px;padding:13px 17px;font-weight:790;font-size:13px;color:#fff;background:var(--green);display:inline-flex;align-items:center;justify-content:center;gap:8px}.btn:active{transform:translateY(1px)}.btn svg{width:16px;height:16px}.btn.secondary{background:#eaf4ed;color:var(--green)}.btn.ghost{border:1px solid var(--line);background:#fff;color:var(--ink2)}.btn.danger{background:var(--softred);color:var(--red)}.btn.full{width:100%}.btn.small{font-size:11px;padding:8px 11px;border-radius:9px}.quick-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:9px}.quick-action{display:flex;flex-direction:column;align-items:center;gap:8px;border:1px solid var(--line);border-radius:12px;background:#fff;padding:15px 3px 13px;font-size:11px;font-weight:750;color:#475e52}.quick-action .quick-icon{background:#eaf4ed;color:var(--green);width:37px;height:37px;border-radius:11px;display:grid;place-items:center}.quick-icon svg{width:19px;height:19px}.activity-row{border-bottom:1px solid #ecf0eb;padding:13px 0;display:flex;align-items:center;gap:10px}.activity-row:last-child{border:0}.activity-icon{width:38px;height:38px;border-radius:12px;background:#f0f5f1;display:grid;place-items:center;color:#366f55}.activity-icon.negative{background:#fff0ed;color:#c76f61}.activity-icon svg{width:17px;height:17px}.activity-main{flex:1;min-width:0}.activity-main strong{font-size:12px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.activity-main span{display:block;color:#5b7063;font-size:10px;margin-top:3px}.activity-money{text-align:right}.activity-money strong{font-size:12px}.activity-money small{display:block;color:#5b7063;margin-top:3px;font-size:10px}.action-types{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:14px 0 18px}.type-btn{border:1px solid var(--line);border-radius:12px;background:#fff;display:flex;flex-direction:column;align-items:center;gap:7px;padding:12px 4px;color:#6b7e72;font-size:10px;font-weight:770;min-height:75px}.type-btn svg{height:20px;width:20px}.type-btn.active{color:var(--green);background:var(--softgreen);border-color:#bcd9c7}.form-card{padding:19px}.form-field{margin-bottom:15px}.form-field label{display:block;margin-bottom:7px;color:#61756a;font-size:11px;font-weight:750}.form-field input,.form-field select,.form-field textarea{width:100%;border:1px solid #dfe9e0;background:#fff;color:var(--ink);border-radius:11px;padding:13px 13px;font-size:14px;outline:0}.form-field input:focus,.form-field select:focus,.form-field textarea:focus{border-color:#6aaa8a;box-shadow:0 0 0 3px #e5f3e9}.form-field textarea{resize:vertical;min-height:70px}.field-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.form-help{color:#9ba79e;font-size:10px;line-height:1.5;margin-top:6px}.form-submit{margin-top:5px;width:100%}.filters{display:flex;align-items:center;gap:6px;overflow-x:auto;scrollbar-width:none;margin:14px 0}.filters::-webkit-scrollbar{display:none}.filters button{white-space:nowrap;border:1px solid var(--line);border-radius:22px;background:#fff;color:#5b7063;font-size:11px;font-weight:750;padding:9px 13px}.filters button.active{color:#fff;background:var(--green);border-color:var(--green)}.searchbox{border:1px solid var(--line);border-radius:12px;display:flex;align-items:center;padding:0 11px;gap:8px;background:#fff;color:#98a59d}.searchbox svg{width:17px;height:17px}.searchbox input{border:0;outline:0;background:transparent;width:100%;padding:13px 0;color:var(--ink);font-size:12px}.empty{padding:27px;text-align:center;color:#5b7063;font-size:12px;line-height:1.7}.empty strong{display:block;color:var(--ink2);font-size:14px;margin-bottom:5px}.empty svg{width:30px;height:30px;color:#85a18f;margin-bottom:7px}.tax-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.tax-row{display:flex;justify-content:space-between;gap:12px;border-bottom:1px solid #edf0ed;padding:12px 0;font-size:12px}.tax-row:last-child{border:0}.tax-row span{color:#7d8d82}.tax-row strong{font-size:12px;text-align:right}.progress{background:#e8eee9;height:7px;border-radius:10px;overflow:hidden;margin-top:11px}.progress span{display:block;height:100%;background:var(--green2);border-radius:10px}.modal-root.active{position:fixed;inset:0;z-index:40}.modal-scrim{position:absolute;inset:0;background:rgba(15,33,27,.45);backdrop-filter:blur(2px)}.modal{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(480px,calc(100% - 22px));max-height:calc(100vh - 35px);overflow:auto;border-radius:22px;background:#fff;box-shadow:0 25px 80px #14382744;padding:22px}.modal-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:16px}.modal-head h2{font-size:17px;letter-spacing:-.3px;margin:0}.close-btn{border:0;background:#eff4f0;border-radius:9px;width:29px;height:29px;font-size:18px;color:#6f8275}.toast{position:fixed;z-index:60;bottom:95px;left:50%;transform:translate(-50%,20px);padding:12px 16px;background:#183b2d;color:#fff;font-size:12px;font-weight:650;border-radius:12px;box-shadow:0 12px 30px #153f2e31;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;min-width:220px;max-width:calc(100vw - 25px);text-align:center}.toast.visible{opacity:1;transform:translate(-50%,0)}.stat-group{display:flex;flex-wrap:wrap;gap:6px}.step-label{font-size:10px;letter-spacing:1px;font-weight:800;color:var(--green2);text-transform:uppercase;margin-bottom:8px}.micro-footer{margin-top:18px;color:#9fac9f;font-size:10px;text-align:center;line-height:1.6}.nowrap{white-space:nowrap}.hidden{display:none!important}@keyframes fadeIn{from{opacity:.7;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:900px){.shell{display:block}.desktop-side{display:none}.page{padding:21px 18px 116px}.app{max-width:470px;box-shadow:0 0 0 1px #dce4dd}.app-header{padding:0 20px;height:61px}.bottom-nav{display:flex;position:fixed;z-index:22;bottom:0;left:50%;transform:translateX(-50%);width:min(470px,100%);background:rgba(255,255,255,.97);border:1px solid #e8eeea;border-bottom:0;border-radius:20px 20px 0 0;box-shadow:0 -7px 28px #254d3b09;padding:7px 6px calc(6px + var(--safe));justify-content:space-between}.bottom-item{display:flex;align-items:center;justify-content:center;flex:1;min-width:0;flex-direction:column;gap:5px;background:transparent;border:0;border-radius:13px;color:#83928a;padding:9px 2px 7px;font-size:9px;font-weight:750}.bottom-item svg{width:20px;height:20px;stroke-width:1.85}.bottom-item.active{color:var(--green);background:#e6f1e8}.hero-number{font-size:36px}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.grid-2,.grid-2.equal{display:block}.action-types{grid-template-columns:repeat(4,1fr)}.chart-area{height:175px}}
+@media(max-width:380px){.page{padding:17px 13px 112px}.app-header{padding:0 14px}.page-title{font-size:24px}.hero{padding:19px}.hero-number{font-size:32px}.metric{padding:13px 11px}.metric .value{font-size:17px}.action-types{grid-template-columns:repeat(3,1fr)}.quick-actions{grid-template-columns:repeat(4,1fr)}.card{padding:16px}.asset-row{gap:8px}.asset-amount strong{font-size:12px}}
+
+
+/* Mobile-only product. No desktop sidebar, no desktop columns at ANY viewport width. */
+html { background: #e9efeb; }
+body { min-width: 280px; background: #e9efeb; }
+.app {
+  max-width: 430px;
+  width: 100%;
+  min-height: 100dvh;
+  margin: 0 auto;
+  border-inline: 1px solid #dde6df;
+  background: #f7f9f6;
+  box-shadow: 0 0 45px rgba(13,55,33,.07);
+}
+.shell { display: block !important; min-width: 0; }
+.desktop-side, #side-nav { display: none !important; }
+.app-header { height: 57px; padding: 0 17px; border-bottom-color: #edf0ec; }
+.brand-name { font-size: 18px; }
+.brand-logo { transform:scale(.92); }
+.header-actions { gap: 7px; }
+.demo-mark { font-size: 9px; }
+.page { width: 100%; min-width: 0; max-width: none; padding: 18px 16px calc(115px + var(--safe)); }
+.page-title { font-size: 25px; }
+.page-title-row { margin-bottom: 13px; }
+.card { padding: 16px; border-radius: 18px; margin-bottom: 11px; }
+.card.tight { padding: 13px 16px; }
+.card-head { gap: 8px; }
+.hero { padding: 21px 18px 17px; }
+.hero-number { font-size: clamp(30px,8vw,36px); letter-spacing: -1.4px; white-space: normal; overflow-wrap: anywhere; }
+.hero-number small { font-size: 13px; white-space: nowrap; }
+.mini-value { font-size: 14px; }
+.hero-bottom { gap: 12px 15px; }
+.metric-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; margin-bottom: 11px; }
+.metric { padding: 13px 13px 12px; min-width: 0; border-radius: 14px; }
+.metric .label { font-size: 11px; }
+.metric .value { font-size: 17px; letter-spacing:-.4px; white-space: normal; overflow-wrap:anywhere; }
+.grid-2,.grid-2.equal { display: block; }
+.grid-2 > div { min-width: 0; }
+.section-heading { margin: 19px 0 10px; }
+.section-heading h2 { font-size: 16px; }
+.chart-controls { flex:0 0 auto; }
+.chart-controls button { padding: 7px 7px; min-width: 30px; }
+.chart-area { height: 170px; }
+.card-head:has(.chart-controls) { align-items:flex-start; flex-wrap: wrap; }
+.card-head:has(.chart-controls) .chart-controls { margin-left:auto; }
+.quick-actions { grid-template-columns: repeat(4,minmax(0,1fr)); gap:6px; }
+.quick-action { min-width:0; padding:12px 1px; font-size:10px; }
+.quick-action .quick-icon { width:35px;height:35px; }
+.action-types { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
+.type-btn { min-width:0; min-height:71px; }
+.asset-row { gap: 9px; grid-template-columns:36px minmax(0,1fr) auto 14px; padding:14px 0; }
+.asset-logo { width:36px;height:36px; border-radius:11px; }
+.asset-info strong {font-size:13px}
+.asset-info .small {font-size:10px}
+.asset-amount strong {font-size:12px}
+.asset-amount .subamount {font-size:10px}
+.bottom-nav {
+  display:flex !important;
+  position:fixed;
+  left:50%;transform:translateX(-50%);
+  bottom:0;z-index:22;
+  width:min(430px,100%);
+  justify-content:space-between;
+  padding: 7px 6px calc(6px + var(--safe));
+  border:1px solid #e4ebe5;border-bottom:0;
+  border-radius:20px 20px 0 0;
+  background:rgba(255,255,255,.98);
+  box-shadow:0 -5px 20px #173c2b0a;
+  backdrop-filter:blur(18px);
+}
+.bottom-item {
+  display:flex;flex:1;min-width:0;flex-direction:column;
+  align-items:center;justify-content:center;
+  gap:5px;padding:8px 0 7px;
+  min-height:55px;
+  background:transparent;border:0;border-radius:12px;
+  color:#83938a;font-size:10px;font-weight:750;
+}
+.bottom-item svg {width:20px;height:20px;stroke-width:1.9}
+.bottom-item.active {color:var(--green);background:#e7f3e9;}
+.modal { width:min(430px,calc(100vw - 18px)); padding:18px; }
+.toast {bottom:calc(87px + var(--safe));}
+@media(min-width:600px) {
+  .app {min-height: calc(100dvh - 28px); border-radius:20px 20px 0 0; margin-top:14px;}
+  .app-header {border-radius:20px 20px 0 0;}
+  .bottom-nav { bottom:0; box-shadow:0 -8px 20px #173c2b0f; }
+}
+@media(max-width:345px){
+ .page{padding:15px 11px calc(110px + var(--safe))}
+ .app-header{padding:0 12px}
+ .card{padding:13px}
+ .hero{padding:17px 13px}
+ .hero-number{font-size:28px}
+ .chart-controls button{min-width:28px;padding:7px 5px}
+ .bottom-item{font-size:9px}
+ .asset-row{gap:6px}
+}
+
+
+
+/* Investment-only mobile refinement; retains Vydno visual system */
+:root{--bg:#f7f9f6;--green:#1b634d;--ink:#18352e;--shadow:0 3px 16px #26422a07}
+.app{width:min(430px,100%);max-width:430px;min-height:100dvh;margin:0 auto;background:var(--bg)}
+.shell{display:block;grid-template-columns:none}.desktop-side{display:none}
+.page{padding:20px 15px calc(115px + var(--safe));max-width:430px}
+.app-header{height:60px;padding:0 17px}
+.bottom-nav{display:flex;width:min(430px,100%)}
+.page-title{font-size:26px}
+.card{padding:17px;margin-bottom:12px;border-radius:17px}
+.card.hero{padding:21px 19px 19px}
+.hero-number{font-size:35px;letter-spacing:-1.5px}
+.hero-number small{font-size:14px}
+.hero-meta{font-size:11px;line-height:1.4}
+.hero-meta .dot-spacer{opacity:.5}
+.metric-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-bottom:13px}
+.metric{padding:12px;min-height:85px;border-radius:14px}
+.metric .value{font-size:17px;margin-top:8px;white-space:normal;overflow-wrap:anywhere}
+.metric .hint{font-size:10px;line-height:1.3}
+.card-head{margin-bottom:12px}
+.card-title{font-size:14px}
+.graph-performance{display:flex;gap:10px;justify-content:space-between;align-items:flex-end;margin-bottom:15px}
+.graph-performance>div{display:flex;flex-direction:column;gap:3px}
+.graph-performance strong{font-size:22px;font-weight:800;letter-spacing:-.6px;white-space:nowrap}
+.graph-range-caption{color:#8f9c92;font-size:10px;text-align:right;max-width:140px}
+.chart-head{margin-bottom:12px}
+.graph-modes{display:flex;border:1px solid #e8eee8;background:#f4f7f3;border-radius:10px;padding:3px;gap:3px;margin-bottom:12px}
+.graph-modes button{background:none;border:0;color:#788980;flex:1;text-align:center;padding:8px 0;border-radius:8px;font-size:12px;font-weight:700}
+.graph-modes button.active{color:var(--green);background:#fff;box-shadow:0 1px 6px #17463014}
+.graph-shell{height:214px;width:100%;position:relative;margin:1px 0 0}
+.graph-svg{width:100%;height:100%;display:block}
+.graph-hit{position:absolute;inset:0;touch-action:pan-y;cursor:crosshair}
+.graph-readout{margin:8px 0 11px;background:#f4f8f4;border:1px solid #e5ede6;border-radius:11px;padding:10px}
+.graph-date{font-weight:780;font-size:11px;margin-bottom:8px;color:#547562}
+.graph-readout-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 10px}
+.graph-readout-grid span{display:flex;flex-direction:column;gap:3px;color:#74867a;font-size:10px;white-space:nowrap}
+.graph-readout-grid b{font-size:12px;font-weight:800;color:var(--ink)}
+.graph-readout-grid span:last-child{grid-column:1 / 3;display:flex;flex-direction:row;justify-content:space-between;align-items:center;border-top:1px solid #e2eae4;padding-top:7px}
+.chart-periods{margin-top:8px;justify-content:space-around}
+.chart-periods button{flex:1;min-width:0}
+.chart-caption-note{font-size:10px;color:#8e9c90;margin-top:9px;line-height:1.4}
+.asset-row{grid-template-columns:34px minmax(0,1fr) auto 14px;gap:9px;padding:12px 0}
+.asset-logo{width:34px;height:34px;border-radius:11px;font-size:11px}
+.asset-info strong{font-size:12px}.asset-info .small{font-size:10px}
+.asset-amount strong{font-size:11px}.asset-amount .subamount{font-size:10px}
+.account-row{gap:8px}
+.account-amount strong{font-size:12px}
+.alloc-row{padding:9px 0}
+.alloc-row .number{font-size:11px}
+.alloc-row .percent{font-size:10px}
+.action-types{grid-template-columns:repeat(3,1fr);gap:7px}
+.type-btn{min-height:69px;padding:9px 4px;font-size:10px}
+.form-field input,.form-field select,.form-field textarea{font-size:14px}
+.operation-calculation{background:#f0f6f1;border-radius:10px;border:1px solid #e2ebe3;padding:12px;margin-bottom:16px;display:flex;justify-content:space-between;gap:6px;color:#6c8275;font-size:12px}
+.operation-calculation strong{color:var(--ink);font-weight:780}
+.asset-detail-title{display:flex;align-items:center;gap:11px;margin-bottom:17px}
+.asset-detail-title h1{font-size:19px;margin:0}
+.info-row{align-items:center}
+.info-row .val{overflow-wrap:anywhere}
+.filters{margin-top:13px}
+.searchbox{margin-top:8px}
+.modal{max-height:calc(100dvh - 30px)}
+@media(max-width:355px){.page{padding:15px 10px calc(115px + var(--safe))}.card{padding:12px}.hero-number{font-size:30px}.metric .value{font-size:15px}.graph-performance strong{font-size:19px}.asset-amount strong{font-size:10px}}
+
+/* FINAL mobile visual QA, 320–430 px: text, spacing, axes, touch targets, keyboard. */
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+.app, .page, .card, .metric, .graph-performance, .card-head, .page-title-row { min-width: 0; }
+.app-header { z-index: 26; }
+.hero-number, .hero-bottom .mini-value, .metric .value,
+.graph-performance strong, .graph-readout-grid b, .activity-money,
+.asset-amount, .account-amount, .info-row .val { overflow-wrap: anywhere; }
+.hero-bottom > div { min-width: 0; }
+.card-head > div, .page-title-row > div { min-width: 0; }
+.graph-shell { height: 218px; overflow: hidden; }
+.graph-svg { width: 100%; height: 100%; }
+.graph-performance { align-items: center; gap: 9px; min-width: 0; }
+.graph-performance > div { min-width: 0; }
+.graph-performance strong { display: block; font-size: clamp(19px,5.5vw,22px); white-space: normal; line-height: 1.15; }
+.graph-range-caption { font-size: 11px; line-height: 1.35; max-width: 148px; min-width: 0; overflow-wrap: normal; }
+.graph-readout-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.graph-readout-grid span { min-width: 0; white-space: normal; }
+.graph-readout-grid b { line-height: 1.25; }
+.graph-modes button { min-height: 39px; }
+.chart-periods button { min-height: 35px; }
+.asset-row { grid-template-columns: 34px minmax(0,1fr) minmax(0,45%) 14px; }
+.asset-row .asset-info, .asset-amount { min-width: 0; }
+.asset-info .small { overflow: hidden; text-overflow: ellipsis; display: block; white-space: nowrap; }
+.asset-amount strong, .asset-amount .subamount { line-height: 1.3; }
+.activity-row > svg, .account-row > svg { flex: 0 0 15px; }
+.activity-icon, .account-icon { flex: 0 0 38px; }
+.activity-money { min-width: 0; max-width: 48%; }
+.activity-money strong, .account-amount strong { line-height: 1.35; }
+.activity-money small { overflow-wrap: anywhere; }
+.account-info { min-width: 0; }
+.account-info strong { overflow-wrap: anywhere; }
+.account-amount { min-width: 0; max-width: 49%; }
+.info-row > div { min-width: 0; }
+.tax-row strong, .info-row .val { max-width: 55%; }
+.alloc-row .name { min-width: 0; overflow-wrap: anywhere; }
+.alloc-row .number { min-width: 0; white-space: nowrap; }
+.form-field input, .form-field select, .form-field textarea { min-height: 44px; }
+.type-btn { min-width: 0; }
+.bottom-nav { isolation: isolate; }
+.bottom-item { min-height: 56px; }
+.close-btn { width: 36px; height: 36px; flex: 0 0 36px; }
+.modal-head h2 { min-width: 0; overflow-wrap: anywhere; }
+.modal .hero-number { overflow-wrap: anywhere; white-space: normal; }
+.modal { overscroll-behavior: contain; }
+@media (max-width: 355px) {
+ .chart-card { padding: 12px; }
+ .graph-performance { flex-wrap: wrap; align-items: flex-end; gap: 4px 8px; }
+ .graph-range-caption { max-width: none; text-align: left; flex: 1 1 auto; }
+ .graph-performance strong { font-size: 20px; }
+ .graph-readout { padding: 9px; }
+ .asset-row { grid-template-columns: 32px minmax(0,1fr) minmax(0,46%) 12px; gap: 6px; }
+ .asset-logo { width: 32px; height: 32px; }
+ .asset-amount strong { font-size: 10.5px; }
+ .asset-amount .subamount { font-size: 9.5px; }
+ .activity-icon { width: 35px; height: 35px; flex-basis: 35px; }
+ .activity-row { gap: 7px; }
+ .activity-money strong { font-size: 11px; }
+ .bottom-item { gap: 3px; }
+}
+@media (max-height: 540px) {
+ .modal { top: 10px; transform: translateX(-50%); max-height: calc(100dvh - 20px); }
+}
+@media (prefers-reduced-motion: reduce) {
+ .page { animation: none; }
+ .toast { transition: none; }
+}
+
+/* Correct chart-axis typography: labels are normal HTML instead of stretched SVG text. */
+.graph-labels { position:absolute;inset:0;pointer-events:none;z-index:1;color:#77877f;font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:11px;line-height:1;font-weight:500;font-variant-numeric:tabular-nums; }
+.graph-labels span { position:absolute;display:block;white-space:nowrap;letter-spacing:0; }
+.graph-axis-unit { top:0;left:2px;font-size:10.5px; }
+.graph-axis-y { transform:translate(-100%,-50%); }
+.graph-axis-date { font-size:10.5px; transform:translateY(-50%); }
+.graph-axis-date.mid { transform:translate(-50%,-50%); }
+.graph-axis-date.last { transform:translate(-100%,-50%); }
+
+}
+body:has(#investmentsApp.is-active){background:#e9efeb;color:#182d2a;font-family:Inter,ui-sans-serif,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;--bg:#f6f8f5;--paper:#fff;--surface:#f2f6f2;--line:#e3eae5;--ink:#182d2a;--ink2:#30423c;--muted:#5b7063;--green:#195d49;--green2:#2e8366;--softgreen:#e6f2e9;--red:#b85e58;--shadow:0 8px 28px rgba(24,55,44,.035);--safe:env(safe-area-inset-bottom,0px)}
+body:has(#investmentsApp.is-active) .app{border:0;max-width:430px!important;width:100%!important;padding:0!important;margin:auto!important;display:block!important;background:#f7f9f6!important}
+body:has(#investmentsApp.is-active) .topbar{padding:10px 16px;min-height:57px;border-bottom:1px solid #edf0ec;background:#fafcf9}
+body:has(#investmentsApp.is-active) .topbar-main{display:flex;align-items:center;justify-content:space-between;gap:4px}
+body:has(#investmentsApp.is-active) .brand-title{font-size:18px;letter-spacing:-.8px}
+body:has(#investmentsApp.is-active) .brand-mark{width:25px;height:25px}
+body:has(#investmentsApp.is-active) .topbar-utilities{gap:4px}
+body:has(#investmentsApp.is-active) .mode-switch{display:flex;font-size:9px}
+body:has(#investmentsApp.is-active) .topbar-context{display:none}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav{position:fixed;inset:auto auto 0 50%;margin:0;transform:translateX(-50%);width:min(430px,100%);display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr));height:calc(67px + env(safe-area-inset-bottom));min-height:0;padding:6px max(6px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(6px,env(safe-area-inset-left));gap:2px;border:1px solid #e4ebe5;border-bottom:0;border-radius:16px 16px 0 0;background:#fff}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn{width:100%;height:54px;min-height:54px;min-width:0;display:grid;grid-template-rows:21px 12px;place-content:center;align-items:center;justify-items:center;gap:4px;padding:0 2px;border:0;border-radius:10px;background:transparent;color:#52655c;box-shadow:none}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn span{font-size:10px;line-height:12px}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn svg{width:20px;height:20px}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn.is-active{background:#e6f1e8;color:#195d49}
+body.calm-fintech-v2:has(.mode-switch) .bottom-nav .nav-btn--add svg{color:#195d49}
+#investmentsApp{width:100%;max-width:430px;margin:auto;padding:0 0 100px;min-width:0}
+#investmentsApp .inv-shell-head{padding:12px 16px 0;gap:6px;flex-wrap:wrap}
+#investmentsApp .inv-shell-head h2,#investmentsApp .inv-tabs{display:none}
+#investmentsApp #invScopeLabel:not([hidden]){margin:10px 16px 0;color:var(--green);font-size:.8rem}
+#investmentsApp[data-inv-checking-scope] :is([data-inv-panel],.inv-toolbar,#invScopeLabel,#invDialogTitle,#invDialogBody){visibility:hidden}
+#investmentsApp .inv-tools{display:flex;gap:5px;flex-wrap:wrap}
+#investmentsApp .inv-tools>*{max-width:100%;min-width:0}
+#investmentsApp .inv-heading{display:none!important} #investmentsApp #invAddBtn{display:inline-flex!important}
+#investmentsApp .page{padding-bottom:20px}
+#investmentsApp .chart-empty{min-height:170px;display:flex;flex-direction:column;justify-content:center;text-align:center;gap:10px;color:#5b7063}
+#investmentsApp .activity-row{width:100%;border:0;border-bottom:1px solid #e3eae5;background:transparent;text-align:left}
+#investmentsApp details{font-size:11px;padding:10px 0;overflow-wrap:anywhere}
+#investmentsApp summary{cursor:pointer;color:#195d49}
+#investmentsApp .inv-form{min-width:0}
+#invDialog{max-width:430px;width:calc(100% - 16px);padding:18px;border:1px solid #e3eae5;border-radius:19px;background:#f7f9f6;color:#182d2a}
+#invDialog .action-types{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+#invDialog .type-btn{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;border:1px solid #e3eae5;background:white;border-radius:13px;min-height:71px;font-size:11px;color:#195d49}
+#invDialog input,#invDialog select,#invDialog textarea{max-width:100%;box-sizing:border-box}
+#investmentsApp .mobile-freshness{font-size:10px;line-height:1.5;overflow-wrap:anywhere;color:#5b7063;margin-top:7px}
+#investmentsApp .hero .mobile-freshness{color:inherit;opacity:.8}
+#investmentsApp .asset-row .mobile-freshness{white-space:normal;font-size:9px;line-height:1.35}
+#invDialog .type-btn.active{background:#e6f2e9;border-color:#195d49;box-shadow:inset 0 0 0 1px #195d49}
+#investmentsApp.mobile-add-page>[data-inv-panel],#investmentsApp.mobile-add-page .inv-toolbar{display:none!important}
+#investmentsApp.mobile-add-page #invDialog[open]{position:static;inset:auto;display:block;width:100%;max-width:460px;max-height:none;margin:0 auto;border:0;border-radius:0;overflow:visible;padding:12px clamp(12px,4vw,18px) 24px;background:#f7f9f6}
+#investmentsApp.mobile-add-page .inv-dialog-head h2{font-size:25px;letter-spacing:-.7px}
+#investmentsApp.mobile-add-page #invDialogBody>.inv-form{background:white;border:1px solid #e3eae5;border-radius:18px;padding:16px}
+#investmentsApp [data-inv-panel="tax"].page{display:block}
+#investmentsApp [data-inv-panel="tax"][hidden]{display:none}
+#investmentsApp .filters{display:flex;gap:6px;overflow-x:auto;margin:12px 0}
+#investmentsApp .filters button{flex-shrink:0;border:1px solid #e3eae5;border-radius:99px;padding:8px 10px;background:white;font-size:11px;color:#5b7063}
+#investmentsApp .filters button.active{background:#195d49;border-color:#195d49;color:white}
+#investmentsApp.mobile-add-page #invCommandForm.mobile-event-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+#investmentsApp .mobile-event-form>*,#investmentsApp .mobile-event-form>[data-for-kinds]>*{grid-column:1/-1;min-width:0}
+#investmentsApp .mobile-event-form>[data-for-kinds]:not([hidden]){display:contents}
+#investmentsApp .mobile-event-form>[data-for-kinds]>.mobile-half{grid-column:auto}
+#investmentsApp #invCommandForm.mobile-event-form .mobile-half{align-self:start}
+#investmentsApp #invCommandForm.mobile-event-form .mobile-half>span{height:17px;line-height:17px;white-space:nowrap;font-size:11px}
+#investmentsApp #invCommandForm.mobile-event-form .form-field{margin:0}
+#investmentsApp .mobile-event-form details{font-size:12px;color:#66786d}
+#investmentsApp .mobile-event-form details[open]>*:not(summary){margin-top:10px}
+#investmentsApp .mobile-event-form .mobile-other-kind{order:99}
+#investmentsApp .mobile-event-form textarea[name="note"]{min-height:44px;height:44px}
+#investmentsApp .mobile-event-form .inv-grid{display:contents}
+#investmentsApp .mobile-event-form .inv-grid>.form-field{grid-column:1/-1}
+#investmentsApp .mobile-event-form .inv-grid>.mobile-date,#investmentsApp .mobile-event-form>.mobile-note{grid-column:auto;order:50}
+#investmentsApp .mobile-event-form>[data-for-kinds]>.mobile-half{order:30}
+#investmentsApp .mobile-event-form .mobile-primary-fee>.form-field{order:40}
+#investmentsApp .mobile-event-form>details{order:70;margin:0;padding:0;border:0}
+#investmentsApp .mobile-event-form>details>summary{padding:8px 0;margin:0}
+#investmentsApp .mobile-event-form>.primary-btn{order:80}
+#investmentsApp .mobile-event-form .mobile-form-title{margin:0 0 4px;font-size:15px}
+#investmentsApp .mobile-event-form .mobile-pair-search{order:65}
+#investmentsApp #mobileAccountControls{font-size:11px;color:#66786d;margin:-4px 0 14px}
+#investmentsApp.mobile-add-page .inv-dialog-head{padding:0 0 16px;background:transparent}
+#investmentsApp.mobile-add-page .inv-dialog-head h2{font-size:28px}
+#investmentsApp .mobile-event-form .mobile-event-extra{border-top:1px solid #e3eae5;padding-top:12px}
+#investmentsApp #mobileTaxWorkflow{padding:14px;margin-top:16px}
+#investmentsApp #mobileTaxWorkflow>summary{font-size:12px;font-weight:700;color:#315c49;cursor:pointer}
+#investmentsApp #mobileTaxWorkflow .inv-card{border:0;box-shadow:none;padding:0}
+#investmentsApp #mobileTaxWorkflow .inv-tax-output{margin-top:14px}
+@media(max-width:380px){#investmentsApp .inv-shell-head{padding-inline:12px}.brand-title{font-size:16px}}
+
+/* Quiet portfolio presentation; real chart and readable journal rows. */
+#investmentsApp .inv-toolbar[hidden]{display:none!important}
+#investmentsApp .portfolio-history{display:block;width:100%;height:auto;color:var(--green,#205c49)}
+#investmentsApp .history-range{display:flex;justify-content:space-between;gap:12px;color:var(--muted);font-size:12px;margin-top:8px}
+#investmentsApp .hero-number{overflow-wrap:anywhere;font-size:clamp(25px,8vw,36px)}
+#investmentsApp #invOperations .inv-event{display:block;width:100%;padding:18px 14px;text-align:left;border:0;border-bottom:1px solid #e3eae5;background:transparent}
+#investmentsApp #invOperations .inv-row-top{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;line-height:1.5}
+#investmentsApp #invOperations .inv-row-top>strong{display:flex;flex:1;flex-direction:column;gap:6px;min-width:0;overflow-wrap:anywhere}
+#investmentsApp #invOperations .inv-kind{display:block;margin:0;font-size:12px;font-weight:400;color:var(--muted)}
+#investmentsApp #invOperations .inv-value{flex:0 1 48%;text-align:right;overflow-wrap:anywhere;white-space:normal}
+#investmentsApp #invOperations .inv-row-bottom{margin-top:12px;line-height:1.8;color:var(--muted);overflow-wrap:anywhere}
+#investmentsApp .inv-breakdown>div{gap:16px;padding:12px 0}
+#investmentsApp .inv-breakdown dd{overflow-wrap:anywhere;text-align:right}
+#investmentsApp .metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+/* Screenshot regressions: compact metrics, inline search, fully exposed tax flow. */
+#investmentsApp .metric{min-height:76px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+#investmentsApp .metric .label{font-size:10px;line-height:1.4;min-height:28px}
+#investmentsApp .metric .value{margin:0;line-height:1.3;font-variant-numeric:tabular-nums}
+#investmentsApp .metric .hint:empty{display:none}
+#invPortfolioDetails .metric:last-child{grid-column:1/-1;min-height:46px;flex-direction:row;align-items:center}
+#invPortfolioDetails .metric:last-child .label{min-height:0}
+#investmentsApp label.searchbox{display:flex;align-items:center;gap:10px;height:48px;min-height:48px;padding:0 13px;border:1px solid #dce6df;border-radius:12px;background:white}
+#investmentsApp label.searchbox>span{display:flex;align-items:center;flex:0 0 20px;margin:0;color:#5b7063}
+#investmentsApp label.searchbox #invSearch{flex:1;width:100%;height:46px;min-height:44px;margin:0;padding:0;border:0;border-radius:0;outline:none;box-shadow:none;background:transparent}
+#investmentsApp label.searchbox:focus-within{border-color:#195d49;box-shadow:0 0 0 2px #195d4920}
+#investmentsApp .filters button{min-height:40px}
+#investmentsApp .tax-workflow-title{font-size:18px;line-height:1.4;margin:0 0 8px}
+#investmentsApp #mobileTaxWorkflow{padding:16px;margin-top:18px}
+#investmentsApp #mobileTaxWorkflow .inv-form{margin-top:0}
+#investmentsApp .history-periods{display:flex;gap:6px;margin-bottom:8px}
+/* Keep compact controls comfortably tappable without changing the finance shell. */
+#investmentsApp .select-soft,
+#investmentsApp select[name="year"],
+#investmentsApp .filters button,
+#investmentsApp [data-mobile-csv]{min-height:44px;min-width:44px}
+#investmentsApp .history-periods button{flex:1;border:1px solid #e3eae5;background:#fff;color:#63796b;border-radius:9px;min-height:44px;font-size:11px}
+#investmentsApp .history-periods button[aria-pressed=true]{background:#e6f2e9;color:#195d49;border-color:#aecdb9}
+#investmentsApp .history-axis text{fill:#6b7f75;font-size:11px;font-family:Inter,system-ui,sans-serif}
+#investmentsApp .history-axis line{stroke:#e4ece6;stroke-width:1}
+#investmentsApp .history-marker{fill:#195d49;stroke:white;stroke-width:2}
+#investmentsApp .history-readout{display:block;padding:9px 10px;background:#f2f7f3;border-radius:8px;font-size:12px;font-variant-numeric:tabular-nums}
+/* A quiet statement: the total leads; color is reserved for movement and the chart. */
+#investmentsApp #invPortfolio .dashboard-composition{--dash-surface:#fff;--dash-chart:#f6faf7;--dash-ink:#182d2a;--dash-muted:#52665d;--dash-line:#e1e9e3;--dash-gain:#176242;--dash-loss:#982e37;padding:0;overflow:hidden;border:0;border-radius:20px;background:var(--dash-surface);color:var(--dash-ink);box-shadow:0 0 0 1px var(--dash-line)}
+#investmentsApp #invPortfolio .dashboard-value{padding:16px;background:transparent;color:inherit;border:0;border-radius:0;margin:0;box-shadow:none;position:relative}
+#investmentsApp #invPortfolio .dashboard-value:before,#investmentsApp #invPortfolio .dashboard-value:after{display:none}
+#investmentsApp #invPortfolio .dashboard-headline{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:"label" "number";row-gap:4px}
+#investmentsApp #invPortfolio .dashboard-headline:has(.dashboard-refresh){grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"label refresh" "number refresh";column-gap:8px}
+
+#investmentsApp #invPortfolio .portfolio-total-label{grid-area:label;font-size:13px;line-height:18px}
+#investmentsApp #invPortfolio .dashboard-value .hero-number{grid-area:number;min-width:0;margin:0;font-size:32px;line-height:38px;color:inherit;font-variant-numeric:tabular-nums;letter-spacing:-1px}
+#investmentsApp #invPortfolio .dashboard-money-value{overflow-wrap:anywhere}
+#investmentsApp #invPortfolio .dashboard-money-unit{display:inline-block;white-space:nowrap;letter-spacing:0}
+#investmentsApp #invPortfolio .hero-number .dashboard-money-unit{font-size:16px;line-height:20px;font-weight:600}
+#investmentsApp #invPortfolio .dashboard-pnl{margin-top:0;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:baseline;column-gap:12px;padding-top:8px;border-top:1px solid var(--dash-line)}
+#investmentsApp #invPortfolio .dashboard-pnl>span{font-size:12px;line-height:16px;color:var(--dash-muted)}
+#investmentsApp #invPortfolio .dashboard-pnl>div{max-width:100%;min-width:0;display:flex;align-items:baseline;justify-content:flex-end;flex-wrap:wrap;gap:2px 8px;text-align:right;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#investmentsApp #invPortfolio .dashboard-pnl strong{font-size:14px;font-weight:700;letter-spacing:-.2px}
+#investmentsApp #invPortfolio .pnl-percent{font-size:12px;font-weight:650;white-space:nowrap}
+#investmentsApp #invPortfolio .dashboard-pnl.positive{color:var(--dash-gain)}
+#investmentsApp #invPortfolio .dashboard-pnl.negative{color:var(--dash-loss)}
+#investmentsApp #invPortfolio .dashboard-pnl.unavailable{color:var(--dash-muted)}
+#investmentsApp #invPortfolio .dashboard-composition .chart-card{--chart-ink:#183a2e;--chart-muted:#526c60;--chart-grid:#e0ebe4;--chart-line:#217355;min-height:0;border:0;border-top:1px solid var(--dash-line);border-radius:0;background:var(--dash-chart);margin:0;padding:16px;color:var(--chart-line);box-shadow:none}
+#investmentsApp #invPortfolio .dashboard-chart-head{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+#investmentsApp #invPortfolio .dashboard-composition .card-title{font-size:14px;font-weight:700;color:var(--chart-ink)}
+#investmentsApp #invPortfolio .dashboard-chart-head .card-title{margin:0;line-height:18px}
+#investmentsApp #invPortfolio .history-periods{display:grid;grid-template-columns:repeat(4,minmax(44px,1fr)) minmax(58px,1.25fr);gap:3px;margin:0}
+#investmentsApp #invPortfolio .history-periods button{background:transparent;color:var(--chart-muted);border:1px solid transparent;height:44px;min-height:44px;min-width:44px;padding:0 1px;white-space:nowrap;border-radius:8px;font-size:11px}
+#investmentsApp #invPortfolio .history-periods button[aria-pressed=true]{background:#e9f4ec;color:#174c36;border-color:#d5e8d9}
+#investmentsApp #invPortfolio .portfolio-history{color:var(--chart-line);height:160px}
+#investmentsApp .history-line{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke}
+#investmentsApp :is(#mobileHistory,#assetPriceHistory) .history-area{stroke:none;pointer-events:none}
+#investmentsApp #invPortfolio .history-axis text{fill:var(--chart-muted)}
+#investmentsApp #invPortfolio .history-axis line{stroke:var(--chart-grid)}
+#investmentsApp #invPortfolio .history-marker{fill:var(--chart-line);stroke:#fbfdfb}
+#investmentsApp #invPortfolio .history-readout{display:flex;align-items:baseline;justify-content:space-between;gap:8px;background:transparent;padding:8px 0 0;font-size:12px;line-height:16px;color:var(--chart-muted);border-top:1px solid var(--chart-grid);border-radius:0;margin:12px 0 0}
+#investmentsApp #invPortfolio .history-readout strong{color:var(--chart-ink);font-weight:700}
+#investmentsApp :is(#invPortfolio,#assetPriceHistory) .history-cursor{stroke:#769283;stroke-width:1;stroke-dasharray:3 3;pointer-events:none}
+#investmentsApp #invPortfolio .portfolio-history{cursor:crosshair}
+#investmentsApp :is(#invPortfolio,#assetPriceHistory) .portfolio-history:focus-visible{outline:2px solid #217355;outline-offset:-2px;border-radius:4px}
+#investmentsApp #invPortfolio .dashboard-quote-status{margin:8px 0 0;font-size:12px;line-height:16px;color:var(--dash-muted)}
+#investmentsApp #invPortfolio .dashboard-refresh{grid-area:refresh;align-self:start;display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--dash-line);border-radius:12px;color:var(--dash-gain);background:var(--dash-chart);cursor:pointer}
+#investmentsApp #invPortfolio .dashboard-refresh:hover{border-color:var(--dash-gain)}
+#investmentsApp #invPortfolio .dashboard-refresh:disabled{opacity:.55;cursor:wait}
+#investmentsApp #invPortfolio .dashboard-refresh:focus-visible{outline:2px solid var(--dash-gain);outline-offset:2px}
+#investmentsApp #invPortfolio .history-trades-detail{padding:8px 0;font-size:12px;color:var(--chart-ink);line-height:1.6}
+#investmentsApp #invPortfolio .history-trades-detail>strong{display:block;margin-bottom:6px}
+#investmentsApp #invPortfolio .history-trades-detail>div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid var(--chart-grid)}
+#investmentsApp #invPortfolio .history-trades-detail span{text-align:right}
+#investmentsApp #invPortfolio .history-plot{touch-action:pan-y;margin-top:12px}
+body:has(#investmentsApp.is-active) .topbar-main{display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+body:has(#investmentsApp.is-active) .topbar-utilities{display:flex;width:100%;justify-content:space-between;gap:8px}
+body:has(#investmentsApp.is-active) .mode-switch{position:static;transform:none;flex:1;min-width:0;width:auto}
+body:has(#investmentsApp.is-active) .mode-switch-btn{min-height:44px;flex:1;font-size:11px;padding:8px}
+body:has(#investmentsApp.is-active) .brand-title{white-space:nowrap;font-size:18px}
+body:has(#investmentsApp.is-active) .topbar-utilities .icon-btn{min-width:44px;min-height:44px}
+body:has(#investmentsApp.is-active) #investmentsApp label.searchbox{display:flex;flex-direction:row;align-items:center}
+body:has(#investmentsApp.is-active) #investmentsApp label.searchbox>span{flex:0 0 20px;width:20px}
+body:has(#investmentsApp.is-active) #investmentsApp label.searchbox #invSearch{height:46px;min-height:44px}
+body:has(#investmentsApp.is-active) #invPortfolioDetails .metric:last-child{min-height:46px;height:46px}
+/* Shared chrome owns its geometry in both modes; finance context stays below it. */
+body.calm-fintech-v2:has(.mode-switch) .app{border:0;max-width:430px!important;width:100%!important;padding:0!important;margin:auto!important;display:block!important}
+/* Finance still uses the shared fixed nav; only the investment screen supplies its own bottom clearance. */
+body.calm-fintech-v2:has(.mode-switch):not(:has(#investmentsApp.is-active)) .app{padding-bottom:calc(var(--nav-height) + 40px)!important}
+/* The shared shell is edge-to-edge; legacy finance screens previously relied on
+   its padding. Keep their content on the same 16px rail as Overview, which
+   already owns its own inset. Do not alter overlays or investment page rails. */
+body.calm-fintech-v2:has(.mode-switch) .screen:not(#investmentsApp):not([data-screen="overview"]){padding:16px 16px 0;min-width:0}
+body.calm-fintech-v2:has(.mode-switch) .screen:not(#investmentsApp):not([data-screen="overview"])>.screen-title{margin:0 0 16px}
+body.calm-fintech-v2:has(.mode-switch) .topbar{margin:0;height:auto;min-height:0;padding:10px 16px;border:0;border-bottom:1px solid #edf0ec;background:#fafcf9;display:block}
+body.calm-fintech-v2:has(.mode-switch) .topbar-main{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;width:100%}
+body.calm-fintech-v2:has(.mode-switch) .brand{display:flex;grid-column:auto;grid-row:auto;align-items:center;gap:8px;width:100%;height:25px;min-width:0}
+body.calm-fintech-v2:has(.mode-switch) .brand-title{font-size:18px;line-height:25px;letter-spacing:-.8px;white-space:nowrap}
+body.calm-fintech-v2:has(.mode-switch) .brand-mark{width:25px;height:25px;flex:0 0 25px}
+body.calm-fintech-v2:has(.mode-switch) .topbar-utilities{display:flex;width:100%;align-items:center;justify-content:space-between;gap:8px}
+body.calm-fintech-v2:has(.mode-switch) .mode-switch{display:flex;position:static;transform:none;grid-column:auto;grid-row:auto;flex:1;min-width:0;width:auto;gap:2px;padding:3px;border:1px solid #dce3de}
+body.calm-fintech-v2:has(.mode-switch) .mode-switch-btn{min-height:44px;flex:1;font-size:11px;padding:8px;line-height:normal}
+body.calm-fintech-v2:has(.mode-switch) .topbar-utilities .icon-btn{grid-column:auto;grid-row:auto;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0}
+#investmentsApp .inv-shell-head{display:none}
+#investmentsApp #invPortfolio>.page{padding:16px 16px 20px}
+#investmentsApp #invPortfolio .history-readout[hidden]{display:none}
+#investmentsApp #invPortfolio .dashboard-assets{padding:0;margin-top:10px;border:0;border-radius:0;background:none;box-shadow:none}
+#investmentsApp .dashboard-assets .card-title{font-size:18px;margin:0 0 6px;color:var(--inv-text)}
+#investmentsApp .dashboard-positions-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+#investmentsApp .dashboard-positions-head>small{font-size:11px;color:var(--inv-muted);text-align:right}
+#investmentsApp .asset-bars{list-style:none;padding:0;margin:0}
+#investmentsApp .asset-bars>li+li{border-top:1px solid var(--inv-line)}
+#investmentsApp .asset-bar-label{display:grid;grid-template-columns:36px minmax(0,1fr) minmax(0,40%) 14px;align-items:center;gap:9px;min-width:0}
+#investmentsApp .dashboard-asset-name{display:grid;min-width:0;font-size:14px;line-height:1.3;overflow-wrap:anywhere}
+#investmentsApp .dashboard-asset-name small{color:var(--inv-muted);font-size:12px}
+#investmentsApp .dashboard-asset-value{text-align:right;overflow-wrap:anywhere;font-size:13px;font-weight:650;font-variant-numeric:tabular-nums;color:var(--inv-text)}
+#investmentsApp :is(.asset-bar-button,.mobile-asset-fold>summary){--position-up:#176242;--position-down:#982e37;--position-muted:#536c5f}
+#investmentsApp [data-position-direction="up"]>:is(.asset-bar-button,summary){background:#eff8f0}
+#investmentsApp [data-position-direction="down"]>:is(.asset-bar-button,summary){background:#fcf1f1}
+#investmentsApp .asset-bar-button{border-radius:10px;padding-inline:7px}
+#investmentsApp :is(.asset-bar-label,.mobile-asset-fold>summary) .position-pnl{display:block;margin-top:3px;font-size:11px;font-weight:550;line-height:1.35;color:var(--position-muted);overflow-wrap:anywhere}
+#investmentsApp :is(.asset-bar-label,.mobile-asset-fold>summary) .position-pnl strong{font-size:inherit;font-weight:700;line-height:inherit;color:inherit}
+#investmentsApp .position-pnl small{font-size:inherit;color:inherit}
+#investmentsApp .position-pnl-percent{white-space:nowrap}
+#investmentsApp :is(.asset-bar-label,.mobile-asset-fold>summary) .position-move{display:block;margin-top:2px;color:var(--position-muted);font-size:11px;line-height:1.3;font-weight:650;font-variant-numeric:tabular-nums}
+#investmentsApp :is(.asset-bar-label,.mobile-asset-fold>summary) :is([data-move-tone="up"],[data-position-pnl="positive"]){color:var(--position-up)}
+#investmentsApp :is(.asset-bar-label,.mobile-asset-fold>summary) :is([data-move-tone="down"],[data-position-pnl="negative"]){color:var(--position-down)}
+#investmentsApp .asset-bar-label>svg{color:var(--inv-muted)}
+#investmentsApp .portfolio-total-label{font-size:13px;color:var(--dash-muted);font-weight:600}
+#investmentsApp #invPortfolio .portfolio-cash-summary{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:16px 0 0}
+#investmentsApp #invPortfolio .portfolio-cash-summary.dashboard-cash-stack{grid-template-columns:minmax(0,1fr);gap:0}
+#investmentsApp #invPortfolio .portfolio-cash-summary>div{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);align-items:baseline;column-gap:12px;min-height:38px;padding:8px 0;border-top:1px solid var(--dash-line)}
+#investmentsApp .portfolio-cash-summary dt,#investmentsApp .portfolio-cash-warning{font-size:12px;color:var(--dash-muted)}
+#investmentsApp #invPortfolio .portfolio-cash-summary dt{font-size:12px;line-height:16px}
+#investmentsApp #invPortfolio .portfolio-cash-summary dd{margin:0;min-width:0;text-align:right;font-size:15px;line-height:20px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#investmentsApp .portfolio-cash-warning{margin:8px 0 0}
+#investmentsApp #invPortfolio .dashboard-composition .chart-card.chart-unavailable{padding:16px;min-height:0}
+
+#investmentsApp .chart-unavailable #mobileHistory{min-height:0;height:auto;margin:0;font-size:12px;color:var(--chart-muted)}
+#investmentsApp .asset-bar-button{display:block;width:100%;min-height:52px;padding-block:8px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit}
+#investmentsApp .asset-bar-button:focus-visible{outline:2px solid #205c49;outline-offset:4px;border-radius:4px}
+#investmentsApp .dashboard-assets-more{padding:0;border-top:1px solid var(--inv-line)}
+#investmentsApp .dashboard-assets-more>summary{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--inv-primary);font-size:13px;font-weight:650;cursor:pointer;list-style:none}
+#investmentsApp .dashboard-assets-more>summary::-webkit-details-marker{display:none}
+#investmentsApp .dashboard-assets-more>summary::after{content:'';width:7px;height:7px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg);margin-bottom:3px}
+#investmentsApp .dashboard-assets-more[open]>summary::after{transform:rotate(225deg);margin-bottom:0}
+#investmentsApp .dashboard-assets-more:not([open]) .show-less,#investmentsApp .dashboard-assets-more[open] .show-more{display:none}
+#investmentsApp #mobileAssetCount:empty{margin:0;padding:0}
+#investmentsApp #assetPriceHistory{min-width:0;margin:12px 0 20px;padding:12px;color:#217355;border:1px solid #deebe2;border-radius:14px;background:#fbfdfb}
+#investmentsApp #assetPriceHistory .asset-chart-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:7px}
+#investmentsApp #assetPriceHistory h3{font-size:15px;margin:0;color:#183a2e}
+#investmentsApp #assetPriceHistory .history-periods{margin:0;min-width:0;flex:1 1 100%}
+#investmentsApp #assetPriceHistory .history-periods button{min-height:44px;min-width:44px;padding-inline:6px;white-space:nowrap;font-size:11px}
+#investmentsApp #assetPriceHistory h3 span{font-weight:500;font-size:12px;color:#536f60}
+#investmentsApp #assetPriceHistory svg{display:block;width:100%;height:auto;overflow:visible}
+#investmentsApp #assetPriceHistory .history-axis text{font-size:11px;fill:#526c60}
+#investmentsApp #assetPriceHistory .history-axis line{stroke:#e7eee8;stroke-width:1}
+#investmentsApp #assetPriceHistory .history-plot{touch-action:pan-y}
+#investmentsApp #assetPriceHistory .history-readout{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:12px;margin-top:8px;color:#526c60;background:#f0f7f1}
+#investmentsApp #assetPriceHistory .history-readout strong{color:#183a2e;text-align:right;overflow-wrap:anywhere}
+#investmentsApp #assetPriceHistory [hidden]{display:none}
+#investmentsApp #assetPriceHistory .trade-hit{fill:transparent;pointer-events:all}
+#investmentsApp #assetPriceHistory [data-asset-trade]{cursor:pointer}
+#investmentsApp #assetPriceHistory .trade-tick{stroke-width:2;stroke-linecap:round;pointer-events:none}
+#investmentsApp #assetPriceHistory .trade-tick.buy{stroke:#217355}
+#investmentsApp #assetPriceHistory .trade-tick.sell{stroke:#a74246}
+#investmentsApp #assetPriceHistory [data-asset-trade]:focus-visible .trade-tick{stroke:#18352e;stroke-width:4}
+#investmentsApp #assetPriceHistory .history-trades-detail{padding-top:10px;font-size:11px;line-height:1.6}
+#investmentsApp #assetPriceHistory .history-trades-detail>div{display:flex;justify-content:space-between;gap:10px;padding:4px 0;border-top:1px solid #e7eee8}
+/* The portfolio summary is one aligned ledger, not five cramped, uneven cards. */
+#investmentsApp #invPortfolioDetails .metric-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:16px 0 22px;padding:4px 16px;border:1px solid #e3eae5;border-radius:16px;background:#fff}
+#investmentsApp #invPortfolioDetails .metric-grid .metric{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,46%);align-items:center;gap:12px;min-height:0;height:auto;padding:14px 0;border:0;border-bottom:1px solid #e7eee8;border-radius:0;background:transparent;box-shadow:none}
+#investmentsApp #invPortfolioDetails .metric-grid .metric:last-child{grid-column:auto;min-height:0;height:auto;border-bottom:0}
+#investmentsApp #invPortfolioDetails .metric-grid .metric .label{min-height:0;margin:0;color:#596d62;font-size:13px;line-height:1.35;letter-spacing:0;text-transform:none;overflow-wrap:normal}
+#investmentsApp #invPortfolioDetails .metric-grid .metric .value{min-width:0;max-width:100%;margin:0;text-align:right;font-size:clamp(13px,3.6vw,16px);line-height:1.35;letter-spacing:-.3px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#investmentsApp #mobileTaxSummary .activity-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);align-items:center;gap:12px;min-height:62px;padding:12px 0}
+#investmentsApp #mobileTaxSummary .activity-row>span{display:block;min-width:0;overflow-wrap:anywhere;line-height:1.35}
+#investmentsApp #mobileTaxSummary .activity-row .subline{display:block;margin-top:4px;white-space:normal;line-height:1.45}
+#investmentsApp #mobileTaxSummary .activity-row>strong{min-width:0;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#investmentsApp #mobileTaxSummary .metric-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin:14px 0 22px;padding:4px 16px;border:1px solid #e3eae5;border-radius:16px;background:#fff}
+#investmentsApp #mobileTaxSummary .metric-grid .metric{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,46%);align-items:center;gap:12px;min-height:0;height:auto;padding:14px 0;border:0;border-bottom:1px solid #e7eee8;border-radius:0;background:transparent;box-shadow:none}
+#investmentsApp #mobileTaxSummary .metric-grid .metric:last-child{border-bottom:0}
+#investmentsApp #mobileTaxSummary .metric-grid .metric .label{min-height:0;margin:0;color:#596d62;font-size:13px;line-height:1.35;letter-spacing:0;text-transform:none}
+#investmentsApp #mobileTaxSummary .metric-grid .metric .value{min-width:0;max-width:100%;margin:0;text-align:right;font-size:clamp(13px,3.6vw,16px);line-height:1.35;letter-spacing:-.3px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#investmentsApp #invDeclarationForm{gap:14px}
+#investmentsApp #invDeclarationForm .inv-wizard-progress{margin:0;color:#536f60;font-size:12px;font-weight:650;line-height:1.4}
+#investmentsApp #invDialog .inv-form .form-field{margin-bottom:0}
+#investmentsApp #invAssetPicker .inv-account-money{padding:12px;border:1px solid #e3eae5;border-radius:12px;background:#f7faf7}
+#investmentsApp #invAssetPicker .inv-account-money h4{margin:0;font-size:13px;line-height:1.4}
+#investmentsApp #invAssetPicker .inv-account-money>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+#investmentsApp #invAssetPicker .inv-account-money>div>button{min-width:0;min-height:44px;padding:8px;white-space:normal}
+#investmentsApp #invAssetPicker .inv-account-money>div>button:last-child{grid-column:1/-1}
+/* Native overlays share a centered, stationary frame. Only their contents scroll. */
+#investmentsApp #invDialog:modal{--inv-dialog-pad:clamp(12px,4vw,20px);position:fixed;inset:0;margin:auto;display:grid;grid-template-rows:auto minmax(0,1fr);width:min(calc(100% - 24px),460px);max-width:none;max-height:calc(100vh - 24px);max-height:calc(100dvh - 24px);padding:0;overflow:hidden;box-sizing:border-box}
+#investmentsApp #invDialog:modal .inv-dialog-head{position:static;display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0;padding:10px var(--inv-dialog-pad);background:#fff}
+#investmentsApp #invDialog:modal .inv-dialog-head h2{min-width:0;margin:0;font-size:20px;line-height:1.2;overflow-wrap:anywhere}
+#investmentsApp #invDialog:modal #invDialogBody{min-width:0;min-height:0;padding:var(--inv-dialog-pad);overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#bccdc0 transparent}
+#investmentsApp .inv-position-identity{display:flex;align-items:center;gap:10px;min-width:0}
+#investmentsApp .inv-position-identity-copy{display:grid;gap:2px;min-width:0}
+#investmentsApp .inv-position-identity-copy small{color:#526b5d;font-size:12px;font-weight:550;line-height:1.3}
+#investmentsApp .inv-position-detail{display:grid;gap:12px;min-width:0}
+#investmentsApp .inv-position-overview{min-width:0;padding:14px;border:1px solid #dce8df;border-radius:14px;background:#edf5ee}
+#investmentsApp .inv-position-account{margin:0 0 9px;font-size:12px;color:#4b6657;overflow-wrap:anywhere}
+#investmentsApp .inv-position-metrics{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:10px;margin:0}
+#investmentsApp .inv-position-metrics>div{min-width:0}
+#investmentsApp .inv-position-metrics>div:last-child{text-align:right}
+#investmentsApp .inv-position-total{grid-column:1/-1;padding-bottom:10px;border-bottom:1px solid #d5e4d8}
+#investmentsApp .inv-position-metrics dt{color:#4b6657;font-size:12px;line-height:1.35}
+#investmentsApp .inv-position-metrics dd{margin:3px 0 0;color:#182d2a;font-size:clamp(13px,4vw,16px);font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#investmentsApp .inv-position-metrics .inv-position-total dd{font-size:clamp(22px,6vw,30px);letter-spacing:-.5px}
+#investmentsApp .inv-position-metrics [data-tone="positive"]{color:#217355}
+#investmentsApp .inv-position-metrics [data-tone="negative"]{color:#a43f44}
+#investmentsApp .inv-position-detail #assetPriceHistory{margin:0;background:#fff}
+#investmentsApp .inv-position-detail #assetPriceHistory .history-readout{border-radius:8px;padding:7px 9px}
+#investmentsApp .inv-position-detail #invPositionLots{display:grid;gap:8px;min-width:0}
+#investmentsApp .inv-position-detail #invPositionLots .inv-note{margin:0}
+#investmentsApp .inv-position-detail .inv-position-history{margin:0;gap:6px}
+#investmentsApp .inv-position-detail :is(.inv-position-history,#invPositionLots)>h3{margin:0;font-size:14px;line-height:1.35}
+#investmentsApp .inv-position-history>[data-event]{display:grid;grid-template-columns:minmax(0,1fr) auto 9px;gap:10px;align-items:center;min-width:0;width:100%;padding:8px 10px;border-color:#dce8df}
+#investmentsApp .inv-position-history>[data-event]>span:first-child{display:grid;gap:2px;min-width:0}
+#investmentsApp .inv-position-history>[data-event] small{color:#526b5d;line-height:1.35}
+#investmentsApp .inv-position-history-qty{max-width:10ch;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#investmentsApp .inv-position-chevron{width:7px;height:7px;border:solid #527867;border-width:1.5px 1.5px 0 0;transform:rotate(45deg)}
+#investmentsApp #mobileTaxWorkflow .inv-tax-placeholder{padding:0 0 8px}
+#investmentsApp.mobile-add-page #invCommandForm .inv-back{justify-content:flex-start;justify-self:start;min-height:44px;padding:4px 0;margin:0;color:#195d49}
+@media(max-width:359px){#investmentsApp.mobile-add-page #invDialog .inv-dialog-head h2{font-size:22px;letter-spacing:-.4px;line-height:1.25}}
+
+/* One inset for the investment screens and the tax placeholder. */
+#investmentsApp{padding-bottom:calc(90px + env(safe-area-inset-bottom,0px))}
+#investmentsApp :is(#invPortfolio,#invPortfolioDetails)>.page,
+body:has(#investmentsApp.is-active) #investmentsApp :is([data-inv-panel="tax"],[data-inv-panel="funding"]).page{padding:16px max(16px,env(safe-area-inset-right,0px)) 20px max(16px,env(safe-area-inset-left,0px))}
+#investmentsApp .portfolio-heading-tools{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:4px;min-width:0}
+#investmentsApp .inv-funding-page .page-title-row{margin:0 0 12px;gap:8px}
+#investmentsApp .inv-funding-page .page-title{font-size:24px;line-height:28px;margin:0}
+#investmentsApp .inv-funding-page [data-inv-tab="operations"]{min-height:44px;white-space:nowrap}
+#investmentsApp .inv-funding-page > .inv-note{margin:0 0 12px}
+#investmentsApp #invPortfolioDetails .page-title-row,body:has(#investmentsApp.is-active) #investmentsApp [data-inv-panel="tax"] .page-title-row{min-height:28px;margin:0 0 16px;gap:8px}
+#investmentsApp #invPortfolioDetails .page-title,body:has(#investmentsApp.is-active) #investmentsApp [data-inv-panel="tax"] .page-title{margin:0;font-size:24px;line-height:28px}
+#investmentsApp #invPortfolioDetails .section-heading{align-items:center;gap:8px;margin:14px 0 8px}
+#investmentsApp #invPortfolioDetails .section-heading h2{min-width:0;line-height:1.3}
+#investmentsApp #mobileBrokers .mobile-broker-content{padding:0 8px 8px}
+#investmentsApp #mobileBrokers .mobile-account-single>span{padding:10px;border-top:0}
+#investmentsApp #mobileBrokers .mobile-account-fold>summary{padding-inline:10px}
+#investmentsApp #mobileBrokers .mobile-asset-fold>summary{grid-template-columns:34px minmax(58px,1fr) minmax(0,max-content);align-items:center;gap:6px;min-height:70px;padding:7px 9px;border-radius:9px}
+#investmentsApp #mobileBrokers .mobile-asset-fold>summary .asset-info{display:grid;gap:2px;overflow:visible;line-height:1.3;overflow-wrap:anywhere}
+#investmentsApp #mobileBrokers .mobile-asset-fold>summary .asset-info>strong{font-size:14px}
+#investmentsApp #mobileBrokers .mobile-asset-fold>summary .asset-meta{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 6px;min-width:0}
+#investmentsApp #mobileBrokers .mobile-asset-fold>summary .asset-meta .subamount{font-size:11px;line-height:1.3;color:var(--inv-muted)}
+#investmentsApp #mobileBrokers .mobile-asset-fold>summary .asset-meta .position-move{margin:0}
+#investmentsApp #mobileBrokers .mobile-asset-fold>summary .asset-amount>strong{display:block;font-size:13px}
+#investmentsApp #mobileBrokers .mobile-asset-fold>summary .asset-amount .position-pnl{margin-top:2px}
+#investmentsApp #mobileBrokers .mobile-asset-fold>summary .asset-amount .position-pnl strong{display:inline}
+#investmentsApp #mobileBrokers .mobile-asset-open{padding:9px 10px 13px 52px}
+body:has(#investmentsApp.is-active) #investmentsApp [data-inv-panel="tax"] .tax-coming-soon{display:grid;grid-template-columns:36px minmax(0,1fr);gap:12px;margin:0;padding:16px;min-width:0;align-items:start}
+#investmentsApp .tax-coming-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:10px;background:var(--softgreen);color:var(--green)}
+#investmentsApp .tax-coming-soon h2{margin:0 0 4px;font-size:17px;line-height:22px;color:var(--inv-text)}
+#investmentsApp .tax-coming-soon p{margin:0;color:var(--inv-muted);font-size:13px;line-height:1.5}
+#investmentsApp [data-inv-panel="tax"] #mobileTaxWorkflow{margin:0;padding:16px;min-width:0}
+
+/* Journal: search, filters, then chronological records; no changes to other panels. */
+body:has(#investmentsApp.is-active) #investmentsApp [data-inv-panel="operations"].page{padding:16px 16px 112px}
+#investmentsApp [data-inv-panel="operations"] .page-title-row{margin:0 0 16px;gap:12px;align-items:center}
+#investmentsApp [data-inv-panel="operations"] .page-title{margin:0;font-size:24px;line-height:28px}
+#investmentsApp [data-inv-panel="operations"] .page-title-row button{min-height:44px;padding:8px 12px;white-space:nowrap}
+#investmentsApp [data-inv-panel="operations"] .searchbox{margin:0 0 12px}
+#investmentsApp [data-inv-panel="operations"] .inv-toolbar{margin:0 0 12px;padding:0}
+#investmentsApp [data-inv-panel="operations"] .inv-filterbar{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:0}
+#investmentsApp [data-inv-panel="operations"] .inv-select{display:grid;gap:6px;min-width:0;margin:0}
+#investmentsApp [data-inv-panel="operations"] .inv-select>span{font-size:12px;line-height:16px;color:var(--muted)}
+#investmentsApp [data-inv-panel="operations"] select{width:100%;min-height:44px;margin:0}
+#investmentsApp [data-inv-panel="operations"] .inv-journal-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:16px 0 4px}
+#investmentsApp [data-inv-panel="operations"] .inv-journal-heading h2{margin:0;font-size:16px;line-height:22px;font-weight:650}
+#investmentsApp [data-inv-panel="operations"] #invOpenFunding{min-height:44px;padding:8px 0 8px 8px;font-size:12px;white-space:nowrap;background:transparent;border:0;box-shadow:none}
+#investmentsApp [data-inv-panel="operations"] .inv-year{margin:16px 0 8px;font-size:13px;line-height:18px;color:var(--muted);font-weight:600}
+body:has(#investmentsApp.is-active) #investmentsApp [data-inv-panel="operations"] #invOperations .inv-card{padding:0 14px;border-radius:14px;box-shadow:none}
+#investmentsApp [data-inv-panel="operations"] #invOperations .inv-event{padding:16px 0}
+#investmentsApp [data-inv-panel="operations"] #invOperations .inv-row-top{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,48%);gap:10px;align-items:center;line-height:1.4}
+#investmentsApp [data-inv-panel="operations"] #invOperations .inv-row-top:not(:has([data-asset-logo-type])){grid-template-columns:minmax(0,1fr) minmax(0,48%)}
+#investmentsApp [data-inv-panel="operations"] #invOperations .inv-row-top>strong{gap:3px;font-size:14px}
+#investmentsApp [data-inv-panel="operations"] #invOperations .inv-kind{background:transparent;padding:0;border:0;font-size:12px;line-height:16px}
+#investmentsApp [data-inv-panel="operations"] #invOperations .inv-value{max-width:none;width:100%;font-size:14px;line-height:20px;font-weight:650;font-variant-numeric:tabular-nums}
+#investmentsApp [data-inv-panel="operations"] #invOperations .inv-row-bottom{margin-top:10px;line-height:1.6;font-size:12px}
+#investmentsApp [data-inv-panel="operations"] #invOperations .inv-event:last-child{border-bottom:0}
+#investmentsApp [data-inv-panel="operations"] #invMore{min-height:44px;width:100%;margin-top:12px}
+@media(min-width:760px){#investmentsApp [data-inv-panel="operations"] .inv-filterbar{max-width:480px}}
+
+#investmentsApp .inv-trade-options{display:flex;gap:10px}
+#investmentsApp .inv-trade-options button{flex:1;min-height:48px;border:0;border-radius:12px;font:inherit;font-weight:700;color:white}
+#investmentsApp .inv-trade-buy{background:#146348}
+#investmentsApp .inv-trade-sell{background:#ab2e3b}
+#investmentsApp .inv-trade-asset,#investmentsApp .inv-trade-review{min-width:0;overflow-wrap:anywhere}
+#investmentsApp .inv-trade-asset{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;background:#f0f5f0;border:1px solid #dce7dd;border-radius:14px;padding:13px 12px;align-items:start}
+#investmentsApp .inv-trade-identity{display:flex;align-items:center;gap:9px;min-width:0}
+#investmentsApp .inv-trade-identity>span:last-child{display:grid;min-width:0;gap:3px}
+#investmentsApp .inv-trade-identity strong{color:#152c22;font-size:16px;line-height:1.2}
+#investmentsApp .inv-trade-asset small,#investmentsApp .inv-trade-review small{font-size:12px;line-height:1.35;color:#4d6658}
+#investmentsApp .inv-trade-quote{text-align:right;color:#4d6658;font-size:11px;line-height:1.3}
+#investmentsApp [data-trade-quote]{display:grid;gap:3px;margin-top:3px}
+#investmentsApp [data-trade-quote]>strong{font-size:clamp(14px,4vw,21px);color:#173b2b;font-variant-numeric:tabular-nums}
+#investmentsApp [data-trade-quote]>small{font-size:10px}
+#investmentsApp [data-trade-quote] .down{color:#9b3040}
+#investmentsApp [data-trade-quote] .up{color:#146348}
+#investmentsApp [data-trade-position]{grid-column:1/-1;border-top:1px solid #dce7dd;padding-top:8px}
+#investmentsApp [data-trade-position]:empty{display:none}
+#investmentsApp #invCommandForm[data-simple-trade]{display:grid;gap:10px}
+#investmentsApp #invCommandForm[data-simple-trade] [hidden]{display:none!important}
+#investmentsApp #invCommandForm[data-simple-trade]>[data-for-kinds]:not([hidden]){display:none}
+#investmentsApp .inv-trade-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#investmentsApp .inv-trade-fields .form-field>span{font-size:12px}
+#investmentsApp .inv-trade-fields .form-field input{min-height:42px;min-width:0;margin-top:0}
+#investmentsApp #invCommandForm[data-simple-trade] .inv-back{justify-self:start}
+#investmentsApp #invCommandForm[data-simple-trade] .inv-trade-fee-choice{margin:0;border:0;padding:0;color:#4d6658}
+#investmentsApp .inv-trade-fee-choice summary{cursor:pointer;min-height:40px;padding:8px 0;margin:0;color:#33624d;font-size:12px;font-weight:600}
+#investmentsApp .inv-trade-fee-choice p{font-size:12px;line-height:1.45;margin:0 0 6px}
+#investmentsApp #invCommandForm[data-simple-trade] textarea{min-height:44px}
+#investmentsApp #invCommandForm[data-simple-trade]>[type=submit]{min-height:46px}
+#investmentsApp .inv-trade-review{display:grid;gap:14px;padding:16px;border:1px solid #dfe8e0;border-radius:16px;background:#fff;color:#183024}
+#investmentsApp .inv-trade-total{display:grid;gap:4px;padding:13px 14px;border-radius:11px;background:#eaf4ec;color:#164a36}
+#investmentsApp .inv-trade-total>span{font-size:12px;font-weight:650}
+#investmentsApp .inv-trade-total>strong{font-size:clamp(21px,6vw,30px);line-height:1.15;font-variant-numeric:tabular-nums}
+#investmentsApp .inv-trade-review .inv-breakdown>div{border-bottom:1px solid #eaf0eb;gap:8px;padding:8px 0;font-size:12px}
+#investmentsApp .inv-trade-review .inv-breakdown dd{font-weight:650}
+#investmentsApp .inv-trade-review-note{margin:0;color:#4d6658;font-size:12px;white-space:pre-wrap}
+#investmentsApp .inv-trade-review-actions{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr);gap:8px}
+#investmentsApp .inv-trade-review-actions button{width:100%;min-height:46px;padding:8px;font-size:13px;line-height:1.25}
+@media(max-width:359px){#investmentsApp .inv-trade-review{padding:12px}#investmentsApp .inv-trade-asset{grid-template-columns:minmax(0,1fr)}#investmentsApp .inv-trade-quote{text-align:left}}
+
+body:has(#investmentsApp.mobile-add-page #invDialog[open]){overflow-y:auto}
+#investmentsApp.mobile-add-page #invDialog:has(.inv-asset-sheet,.inv-trade-review,[data-simple-trade],.inv-funding-form) .inv-dialog-head{position:static;padding:0 0 10px;margin-bottom:6px}
+#investmentsApp .inv-asset-sheet{gap:10px}
+#investmentsApp .inv-asset-market{padding:12px;background:#fff;border:1px solid #dce7dd;border-radius:16px;min-width:0;overflow-wrap:anywhere}
+#investmentsApp .inv-asset-market .inv-trade-identity strong{font-size:23px}
+#investmentsApp .inv-asset-market .inv-trade-identity small{font-size:13px;color:#4d6658}
+#investmentsApp .inv-asset-price{display:grid;gap:4px;margin:8px 0;color:#173b2b}
+#investmentsApp .inv-asset-price>strong{font-size:clamp(22px,6vw,32px);line-height:1.1;font-variant-numeric:tabular-nums}
+#investmentsApp .inv-asset-price>small{color:#4d6658}
+#investmentsApp [data-chosen-chart] .history-periods{margin:0}
+#investmentsApp [data-chosen-chart] .history-periods button{min-width:0;padding:4px}
+#investmentsApp [data-chosen-chart] .asset-chart-head h3{font-size:13px;margin:0 0 6px}
+#investmentsApp [data-chosen-chart] .history-plot{touch-action:pan-y;color:#217355}
+#investmentsApp [data-chosen-chart] svg{max-height:155px;overflow:visible}
+#investmentsApp [data-chosen-chart] .history-readout{display:flex;justify-content:space-between;gap:8px;align-items:baseline;padding:6px 8px;color:#526c60}
+#investmentsApp [data-chosen-chart] .history-readout strong{color:#183a2e;text-align:right}
+#investmentsApp [data-chosen-chart] .trade-hit{fill:transparent;pointer-events:all}
+#investmentsApp [data-chosen-chart] .trade-tick{stroke-width:2;stroke-linecap:round;pointer-events:none}
+#investmentsApp [data-chosen-chart] .trade-tick.buy{stroke:#217355}
+#investmentsApp [data-chosen-chart] .trade-tick.sell{stroke:#a74246}
+#investmentsApp [data-chosen-chart] .history-trades-detail{display:grid;gap:4px;padding:6px 0;font-size:12px}
+#investmentsApp [data-chosen-chart] .history-trades-detail[hidden]{display:none}
+#investmentsApp [data-chosen-chart] .history-trades-detail>div{display:flex;justify-content:space-between;gap:10px}
+#investmentsApp .inv-asset-wallet,#investmentsApp .inv-trade-cash{display:grid;gap:8px;border:1px solid #dce7dd;background:#f0f5f0;border-radius:12px;padding:10px 12px;font-size:12px;color:#4d6658;min-width:0;overflow-wrap:anywhere}
+#investmentsApp .inv-asset-wallet>span{font-weight:700;color:#173b2b}
+#investmentsApp .inv-asset-wallet>div,#investmentsApp .inv-trade-cash{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:center}
+#investmentsApp .inv-asset-wallet strong,#investmentsApp .inv-trade-cash strong{display:block;color:#173b2b;margin-top:2px}
+#investmentsApp .inv-asset-secondary{display:grid;gap:8px}
+#investmentsApp .inv-broker-fund{min-height:44px;border-color:#c9dacf;font-size:13px;white-space:normal;padding:6px 8px;line-height:1.3}
+#investmentsApp #invCommandForm[data-simple-trade] .inv-trade-fee-choice summary{border:1px solid #dce7dd;border-radius:9px;padding:10px;margin:3px 0 0}
+#investmentsApp #invCommandForm[data-simple-trade] .inv-trade-fee-choice summary:focus-visible{outline-offset:0}
+#investmentsApp #invCommandForm[data-simple-trade] .inv-trade-fee-choice[open] p{margin-top:8px}
+#investmentsApp #invCommandForm[data-simple-trade] textarea{resize:vertical}
+#investmentsApp .inv-cash-context{border-top:1px solid #cfe2d1;padding-top:8px;margin-top:4px}
+#investmentsApp .inv-funding-form{gap:12px}
+#investmentsApp .inv-funding-target{display:grid;gap:4px;overflow-wrap:anywhere;color:#173b2b}
+#investmentsApp .inv-funding-target>span{font-size:12px;color:#4d6658}
+#investmentsApp .inv-funding-target>strong{font-size:17px}
+#investmentsApp .inv-funding-grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:10px}
+#investmentsApp .inv-funding-grid[hidden]{display:none}
+#investmentsApp .inv-funding-grid .form-field{gap:5px}
+#investmentsApp .inv-funding-grid .form-field>span{font-size:12px;line-height:1.3;min-height:2.6em}
+#investmentsApp .inv-funding-grid [data-funding-rate-unit]{grid-column:1/-1}
+#investmentsApp .inv-funding-form .inv-note{margin:0}
+#investmentsApp .inv-funding-form [data-funding-difference]:not([hidden]){padding:9px 10px;background:#eaf4ec;border-radius:8px}
+#investmentsApp .inv-funding-form [data-funding-difference] p{margin:0 0 4px}
+#investmentsApp .inv-funding-form [data-funding-difference] .inv-check{margin:0;min-height:44px}
+
+
+

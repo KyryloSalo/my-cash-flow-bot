@@ -1,10 +1,13 @@
 from django.urls import include, path
 
 from miniapp import account_deletion_views, capture_views, funnel_views, views
+from miniapp import investments_canary_boundary
 
 
 urlpatterns = [
     path("", views.index, name="index"),
+    path("investments/", investments_canary_boundary.shell, name="investments-canary"),
+    path("api/investments/", include(investments_canary_boundary.api_urlpatterns())),
     path("api/gamification/", include(("gamification.urls", "gamification"), namespace="gamification")),
     path("r/<slug:code>", funnel_views.partner_link_redirect, name="partner-link-redirect"),
     path("operator/", views.operator_index, name="operator-index"),

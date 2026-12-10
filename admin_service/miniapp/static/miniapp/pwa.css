@@ -1,0 +1,5 @@
+.calm-fintech-v2 .calm-overview-title,
+.calm-fintech-v2 .calm-overview-stack {
+  margin-inline-start: max(16px, env(safe-area-inset-left, 0px));
+  margin-inline-end: max(16px, env(safe-area-inset-right, 0px));
+}

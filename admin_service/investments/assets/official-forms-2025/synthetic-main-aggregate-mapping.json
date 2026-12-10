@@ -1,0 +1,1350 @@
+{
+  "source_sha256": "d52d71dc2887e5477c133e20d7f87fcc21435175164ed3611f73d3ed63a12f10",
+  "scope": "Observed archived PDF markers only; formulas printed in sections II-V; not 2026 applicability or production certification",
+  "fields": [
+    {
+      "field": "R010G3",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            323.52,
+            293.05693999999994,
+            347.88,
+            300.01694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R010G4",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            376.44,
+            293.05693999999994,
+            400.8,
+            300.01694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R010G5",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            418.200168,
+            293.05653200000006,
+            442.56016800000003,
+            300.016532
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R010G6",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            462.48,
+            293.05693999999994,
+            486.84000000000003,
+            300.01694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R010G7",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            524.760168,
+            293.05693999999994,
+            549.120168,
+            300.01694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0101G3",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            321.72,
+            258.37694,
+            349.56000000000006,
+            265.3369399999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0101G4",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            374.759856,
+            258.3766519999999,
+            402.59985600000005,
+            265.33665199999996
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0101G5",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            416.52002400000003,
+            258.37694,
+            444.36002400000007,
+            265.3369399999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0101G6",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            460.67983200000003,
+            258.37694,
+            488.51983200000006,
+            265.3369399999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0101G7",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            522.96,
+            258.37694,
+            550.8000000000001,
+            265.3369399999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0102G3",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            321.720144,
+            237.25722799999994,
+            349.56014400000004,
+            244.21722799999998
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0102G4",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            374.76,
+            237.25694,
+            402.6,
+            244.21694000000002
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0102G5",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            416.52002400000003,
+            237.25713199999996,
+            444.36002400000007,
+            244.217132
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0102G6",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            460.67983200000003,
+            237.25682000000006,
+            488.51983200000006,
+            244.21681999999998
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0102G7",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            522.96,
+            237.25682000000006,
+            550.8000000000001,
+            244.21681999999998
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0103G3",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            321.72,
+            211.81694000000005,
+            349.56000000000006,
+            218.77693999999997
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0103G4",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            374.76,
+            211.81674799999996,
+            402.6,
+            218.776748
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0103G5",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            416.52002400000003,
+            211.81662800000004,
+            444.36002400000007,
+            218.77662799999996
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0103G6",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            460.68014400000004,
+            211.81703600000003,
+            488.5201440000001,
+            218.77703599999995
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0103G7",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            522.96,
+            211.81694000000005,
+            550.8000000000001,
+            218.77693999999997
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0104G3",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            321.71995200000003,
+            178.45696399999997,
+            349.55995200000007,
+            185.416964
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0104G4",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            374.76002400000004,
+            178.45696399999997,
+            402.6000240000001,
+            185.416964
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0104G5",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            416.52002400000003,
+            178.45696399999997,
+            444.36002400000007,
+            185.416964
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0104G6",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            460.67983200000003,
+            178.45665199999996,
+            488.51983200000006,
+            185.416652
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0104G7",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            522.96,
+            178.45694000000003,
+            550.8000000000001,
+            185.41693999999995
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0105G3",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            321.72,
+            148.57704,
+            349.56000000000006,
+            155.53703999999993
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0105G4",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            374.76,
+            148.57704,
+            402.6,
+            155.53703999999993
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0105G5",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            416.52002400000003,
+            148.57698800000003,
+            444.36002400000007,
+            155.53698800000006
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0105G6",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            460.67983200000003,
+            148.57698800000003,
+            488.51983200000006,
+            155.53698800000006
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0105G7",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            522.96,
+            148.57698800000003,
+            550.8000000000001,
+            155.53698800000006
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0106G3",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            321.72,
+            125.41693999999995,
+            349.56000000000006,
+            132.37694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0106G4",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            374.76007200000004,
+            125.41693999999995,
+            402.60007200000007,
+            132.37694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0106G5",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            416.52,
+            125.41693999999995,
+            444.36,
+            132.37694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0106G6",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            460.68,
+            125.41693999999995,
+            488.52000000000004,
+            132.37694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0106G7",
+      "observed_pdf_markers": [
+        {
+          "page": 1,
+          "marker_bbox_pdf_points": [
+            522.960168,
+            125.41693999999995,
+            550.800168,
+            132.37694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01061G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            320.04,
+            783.97694,
+            351.36,
+            790.93694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01061G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            458.99988,
+            783.9767479999999,
+            490.31988,
+            790.936748
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01061G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            521.28,
+            783.976628,
+            552.6,
+            790.936628
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0107G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            321.71995200000003,
+            748.4571319999999,
+            349.55995200000007,
+            755.4171319999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0107G4",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            374.75952,
+            748.4570839999999,
+            402.59952000000004,
+            755.4170839999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0107G5",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            416.52002400000003,
+            748.4571319999999,
+            444.36002400000007,
+            755.4171319999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0107G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            460.68,
+            748.4569399999999,
+            488.52000000000004,
+            755.41694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0107G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            522.96,
+            748.4569399999999,
+            550.8000000000001,
+            755.41694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0108G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            321.720816,
+            721.4563159999999,
+            349.56081600000005,
+            728.4163159999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0108G4",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            374.76,
+            721.4569399999999,
+            402.6,
+            728.41694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0108G5",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            416.520888,
+            721.4563159999999,
+            444.36088800000005,
+            728.4163159999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0108G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            460.679976,
+            721.4563400000001,
+            488.51997600000004,
+            728.4163400000001
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0108G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            522.96,
+            721.4569399999999,
+            550.8000000000001,
+            728.41694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0109G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            321.72,
+            712.5769399999999,
+            349.56000000000006,
+            719.53694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0109G4",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            374.760192,
+            712.576748,
+            402.60019200000005,
+            719.536748
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0109G5",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            416.52,
+            712.5766759999999,
+            444.36,
+            719.5366759999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0109G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            460.679808,
+            712.5766759999999,
+            488.519808,
+            719.5366759999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0109G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            522.96,
+            712.5769399999999,
+            550.8000000000001,
+            719.53694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01010G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            320.04,
+            693.01694,
+            351.36,
+            699.97694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01010G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            459.000552,
+            693.016364,
+            490.320552,
+            699.976364
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01010G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            521.279856,
+            693.0172519999999,
+            552.599856,
+            699.9772519999999
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01011G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            320.04,
+            663.25694,
+            351.36,
+            670.21694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01011G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            459.000552,
+            663.2561,
+            490.320552,
+            670.2161
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01011G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            521.28,
+            663.25682,
+            552.6,
+            670.21682
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01012G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            320.03995199999997,
+            639.13694,
+            351.35995199999996,
+            646.09694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01012G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            458.99983199999997,
+            639.13694,
+            490.31983199999996,
+            646.09694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01012G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            521.28,
+            639.13694,
+            552.6,
+            646.09694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01013G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            320.03995199999997,
+            622.577012,
+            351.35995199999996,
+            629.537012
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01013G4",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            372.959616,
+            622.577012,
+            404.279616,
+            629.537012
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01013G5",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            414.71944800000006,
+            622.577564,
+            446.03944800000005,
+            629.5375640000001
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01013G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            458.99983199999997,
+            622.577012,
+            490.319832,
+            629.537012
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01013G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            521.28,
+            622.5769399999999,
+            552.6,
+            629.53694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R010131G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            318.24,
+            606.01694,
+            353.04,
+            612.97694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R010131G4",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            371.28,
+            606.01694,
+            406.08,
+            612.97694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R010131G5",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            413.04,
+            606.01694,
+            447.84000000000003,
+            612.97694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R010131G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            457.2,
+            606.01694,
+            492.0,
+            612.97694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R010131G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            519.4801679999999,
+            606.01694,
+            554.280168,
+            612.97694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01014G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            320.03978400000005,
+            589.3373,
+            351.35978400000005,
+            596.2973000000001
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01014G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            459.0,
+            589.3369399999999,
+            490.32,
+            596.29694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01014G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            521.280024,
+            589.3373,
+            552.6000240000001,
+            596.2973000000001
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01015G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            320.039784,
+            556.577276,
+            351.359784,
+            563.537276
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01015G6",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            458.999856,
+            556.577276,
+            490.319856,
+            563.537276
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R01015G7",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            521.28,
+            556.5769399999999,
+            552.6,
+            563.53694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R011G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            500.28,
+            474.13694000000004,
+            524.64,
+            481.09694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0111G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            498.599856,
+            454.69696400000004,
+            526.439856,
+            461.656964
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0112G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            498.599976,
+            438.857228,
+            526.439976,
+            445.817228
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0113G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            498.60016800000005,
+            426.0174200000001,
+            526.4401680000001,
+            432.97742000000005
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R012G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            500.28,
+            389.6567280000001,
+            524.64,
+            396.6167280000001
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R013G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            500.28,
+            335.29704000000004,
+            524.64,
+            342.25704
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0131G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            498.599856,
+            317.297228,
+            526.439856,
+            324.25722799999994
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R014G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            500.28,
+            294.01703999999995,
+            524.64,
+            300.97704
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R015G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            500.28,
+            269.53687200000013,
+            524.64,
+            276.49687200000005
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R016G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            500.28,
+            245.05694000000005,
+            524.64,
+            252.01693999999998
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R017G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            500.28,
+            225.61694,
+            524.64,
+            232.57693999999992
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R018G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            500.28,
+            206.05694000000005,
+            524.64,
+            213.01693999999998
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R019G3",
+      "observed_pdf_markers": [
+        {
+          "page": 2,
+          "marker_bbox_pdf_points": [
+            500.28,
+            183.2565360000001,
+            524.64,
+            190.21653600000013
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0201G3",
+      "observed_pdf_markers": [
+        {
+          "page": 3,
+          "marker_bbox_pdf_points": [
+            498.6,
+            793.337108,
+            526.44,
+            800.297108
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0202G3",
+      "observed_pdf_markers": [
+        {
+          "page": 3,
+          "marker_bbox_pdf_points": [
+            498.6,
+            772.937204,
+            526.44,
+            779.897204
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0203G3",
+      "observed_pdf_markers": [
+        {
+          "page": 3,
+          "marker_bbox_pdf_points": [
+            498.6,
+            751.9369399999999,
+            526.44,
+            758.89694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0211G3",
+      "observed_pdf_markers": [
+        {
+          "page": 3,
+          "marker_bbox_pdf_points": [
+            498.6,
+            718.8169399999999,
+            526.44,
+            725.77694
+          ]
+        }
+      ]
+    },
+    {
+      "field": "R0221G3",
+      "observed_pdf_markers": [
+        {
+          "page": 3,
+          "marker_bbox_pdf_points": [
+            498.6,
+            685.8169399999999,
+            526.44,
+            692.77694
+          ]
+        }
+      ]
+    }
+  ]
+}

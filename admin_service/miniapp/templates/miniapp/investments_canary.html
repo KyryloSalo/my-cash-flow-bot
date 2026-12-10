@@ -1,0 +1,67 @@
+{% load static %}
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <title>Vydno.CAPITAL — інвестиційне демо</title>
+  <link rel="manifest" href="/app/manifest.webmanifest">
+  <link rel="icon" href="{% static 'miniapp/favicon-32.png' %}">
+  <link rel="stylesheet" href="{% static 'miniapp/app.css' %}">
+  <link rel="stylesheet" href="{% static 'miniapp/pwa.css' %}">
+  <link rel="stylesheet" href="{% static 'miniapp/investments.css' %}">
+  <link rel="stylesheet" href="{% static 'miniapp/pwa-loading.css' %}">
+  <link rel="stylesheet" href="{% static 'miniapp/vydno-mobile.css' %}">
+  <link rel="stylesheet" href="{% static 'miniapp/vydno-folio.css' %}">
+  <script defer src="{% static 'miniapp/asset-logos.js' %}"></script>
+  <script defer src="{% static 'miniapp/pwa-loading.js' %}"></script>
+  <script defer src="{% static 'miniapp/investments.js' %}"></script>
+  <script defer src="{% static 'miniapp/investment-tools.js' %}"></script>
+  <script defer src="{% static 'miniapp/vendor/lightweight-charts/lightweight-charts-5.3.0.js' %}"></script>
+  <script defer src="{% static 'miniapp/portfolio-area.js' %}"></script>
+  <script defer src="{% static 'miniapp/vydno-mobile.js' %}"></script>
+</head>
+<body class="calm-fintech-v2">
+  <main class="app" id="investmentCanary" data-investments-demo>
+    <header class="topbar">
+      <div class="topbar-main">
+        <strong class="brand-title">Vydno.CAPITAL</strong>
+        <span>Демонстраційний портфель</span>
+      </div>
+      <a class="secondary-action" href="{% url 'miniapp:index' %}">До кабінету</a>
+    </header>
+    {% include "miniapp/_investments.html" %}
+    <nav class="bottom-nav" aria-label="Інвестиції">
+      <button class="nav-btn is-active" type="button" data-inv-nav="dashboard" aria-current="page"><span>Дашборд</span></button>
+      <button class="nav-btn" type="button" data-inv-nav="portfolio"><span>Портфель</span></button>
+      <button class="nav-btn" type="button" data-inv-nav="add"><span>Додати</span></button>
+      <button class="nav-btn" type="button" data-inv-nav="operations"><span>Операції</span></button>
+    </nav>
+  </main>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const root = document.getElementById('investmentsApp');
+      const nav = document.querySelector('.bottom-nav');
+      nav.addEventListener('click', event => {
+        const button = event.target.closest('[data-inv-nav]');
+        if (!button) return;
+        const tab = button.dataset.invNav;
+        if (tab === 'add') {
+          document.getElementById('invAddBtn').click();
+          return;
+        }
+        root.querySelector(`[data-inv-tab="${tab}"]`).click();
+        for (const item of nav.querySelectorAll('[data-inv-nav]')) {
+          item.classList.toggle('is-active', item === button);
+          if (item === button) item.setAttribute('aria-current', 'page');
+          else item.removeAttribute('aria-current');
+        }
+        window.scrollTo(0, 0);
+      });
+      root.querySelector('[data-inv-tab="dashboard"]').click();
+      root.classList.add('is-active');
+    });
+  </script>
+</body>
+</html>

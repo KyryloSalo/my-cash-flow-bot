@@ -1,0 +1,1082 @@
+{
+  "kind": "source_bound_static_field_identity_mapping",
+  "mapping_verified": false,
+  "filing_ready": false,
+  "year_applicability_verified": false,
+  "runtime_value_binding_verified": false,
+  "acroform_fields": 0,
+  "pdf_header_revision": "Мінфін 26.02.2025 №119; базовий наказ 02.10.2015 №859",
+  "archive_sha256": "ff972b8edb9286528ee0439f9d97fe1f52063073ac0662c8f5cfe52b3ee42659",
+  "forms": {
+    "F0100215": {
+      "pdf_sha256": "d52d71dc2887e5477c133e20d7f87fcc21435175164ed3611f73d3ed63a12f10",
+      "xsd_sha256": "911613c8664b4f6efc4a4b7d6f24cd8562a0a9ce1a4a827f5e994f6571165c24",
+      "field_identity_mapping_verified_for_these_bytes": true,
+      "fields": [
+        {
+          "field": "HTIN",
+          "meaning_observed": "Ідентифікатор платника",
+          "xsd": {
+            "name": "HTIN",
+            "type": "DGHTINF"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                405.8510437011719,
+                623.7529296875,
+                421.5259094238281,
+                628.0335693359375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HNAME",
+          "meaning_observed": "Ім’я платника",
+          "xsd": {
+            "name": "HNAME",
+            "type": "DGHNAME"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                391.6759033203125,
+                637.2030029296875,
+                412.4697570800781,
+                641.0670166015625
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HZY",
+          "meaning_observed": "Звітний рік",
+          "xsd": {
+            "name": "HZY",
+            "type": "DGYear"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                258.23590087890625,
+                698.8402709960938,
+                270.0211181640625,
+                702.5496826171875
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HZ",
+          "meaning_observed": "Звітна",
+          "xsd": {
+            "name": "HZ",
+            "type": "DGchk"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                53.39591979980469,
+                698.4802856445312,
+                61.157039642333984,
+                702.189697265625
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HZN",
+          "meaning_observed": "Звітна нова",
+          "xsd": {
+            "name": "HZN",
+            "type": "DGchk"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                93.11592102050781,
+                698.4030151367188,
+                104.8338851928711,
+                702.189697265625
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HZU",
+          "meaning_observed": "Уточнююча",
+          "xsd": {
+            "name": "HZU",
+            "type": "DGchk"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                148.43592834472656,
+                698.9974975585938,
+                160.18800354003906,
+                702.7897338867188
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0104G3",
+          "meaning_observed": "Дивіденди з явними винятками в назві рядка 10.4: дохід",
+          "xsd": {
+            "name": "R0104G3",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                321.8522033691406,
+                179.85592651367188,
+                349.1562805175781,
+                184.74880981445312
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0104G4",
+          "meaning_observed": "Дивіденди з явними винятками в назві рядка 10.4: ПДФО податкового агента",
+          "xsd": {
+            "name": "R0104G4",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                374.89227294921875,
+                179.85592651367188,
+                402.314697265625,
+                184.74880981445312
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0104G5",
+          "meaning_observed": "Дивіденди з явними винятками в назві рядка 10.4: військовий збір податкового агента",
+          "xsd": {
+            "name": "R0104G5",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                416.65228271484375,
+                179.85592651367188,
+                444.0955810546875,
+                184.74880981445312
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0104G6",
+          "meaning_observed": "Дивіденди з явними винятками в назві рядка 10.4: ПДФО до самостійної сплати",
+          "xsd": {
+            "name": "R0104G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                460.81207275390625,
+                179.85562133789062,
+                488.31103515625,
+                184.74850463867188
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0104G7",
+          "meaning_observed": "Дивіденди з явними винятками в назві рядка 10.4: військовий збір до самостійної сплати",
+          "xsd": {
+            "name": "R0104G7",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                523.09228515625,
+                179.85589599609375,
+                550.6329956054688,
+                184.748779296875
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0108G3",
+          "meaning_observed": "Інвестиційний прибуток, рядок 10.8, додаток Ф1: дохід",
+          "xsd": {
+            "name": "R0108G3",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 2,
+              "marker_bbox_pdf_points": [
+                321.8530578613281,
+                722.8553466796875,
+                349.1571350097656,
+                727.7481689453125
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0108G4",
+          "meaning_observed": "Інвестиційний прибуток, рядок 10.8, додаток Ф1: ПДФО податкового агента",
+          "xsd": {
+            "name": "R0108G4",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 2,
+              "marker_bbox_pdf_points": [
+                374.8922424316406,
+                722.85595703125,
+                402.31463623046875,
+                727.748779296875
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0108G5",
+          "meaning_observed": "Інвестиційний прибуток, рядок 10.8, додаток Ф1: військовий збір податкового агента",
+          "xsd": {
+            "name": "R0108G5",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 2,
+              "marker_bbox_pdf_points": [
+                416.6531066894531,
+                722.8553466796875,
+                444.0964050292969,
+                727.7481689453125
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0108G6",
+          "meaning_observed": "Інвестиційний прибуток, рядок 10.8, додаток Ф1: ПДФО до самостійної сплати",
+          "xsd": {
+            "name": "R0108G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 2,
+              "marker_bbox_pdf_points": [
+                460.8122253417969,
+                722.8553466796875,
+                488.3111877441406,
+                727.7481689453125
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R0108G7",
+          "meaning_observed": "Інвестиційний прибуток, рядок 10.8, додаток Ф1: військовий збір до самостійної сплати",
+          "xsd": {
+            "name": "R0108G7",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 2,
+              "marker_bbox_pdf_points": [
+                523.09228515625,
+                722.85595703125,
+                550.6329956054688,
+                727.748779296875
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R01010G3",
+          "meaning_observed": "Іноземні доходи, рядок 10.10: дохід",
+          "xsd": {
+            "name": "R01010G3",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 2,
+              "marker_bbox_pdf_points": [
+                320.1722412109375,
+                694.4159545898438,
+                350.9563293457031,
+                699.3087768554688
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R01010G6",
+          "meaning_observed": "Іноземні доходи, рядок 10.10: ПДФО до самостійної сплати",
+          "xsd": {
+            "name": "R01010G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 2,
+              "marker_bbox_pdf_points": [
+                459.1327819824219,
+                694.4154052734375,
+                490.11175537109375,
+                699.3082275390625
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R01010G7",
+          "meaning_observed": "Іноземні доходи, рядок 10.10: військовий збір до самостійної сплати",
+          "xsd": {
+            "name": "R01010G7",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 2,
+              "marker_bbox_pdf_points": [
+                521.4121704101562,
+                694.416259765625,
+                552.432861328125,
+                699.30908203125
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R01010G2S",
+          "meaning_observed": "Рядок 10.10: назва країни й валюти, не правило класифікації доходу",
+          "xsd": {
+            "name": "R01010G2S",
+            "type": "DGstring",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 2,
+              "matching": "substring_in_printed_underscores",
+              "source_context": "________R01010G2S________",
+              "marker_bbox_pdf_points": [
+                122.75841522216797,
+                696.4666748046875,
+                153.939697265625,
+                700.8533935546875
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        }
+      ]
+    },
+    "F0121215": {
+      "pdf_sha256": "1ba9fb5b532c746c1468b0c2238ee6b33861198759401fba03c68b2af654f51c",
+      "xsd_sha256": "59a226daf57e9ec251af404a86edc94711b76a97c66309540739d21feac7bc39",
+      "field_identity_mapping_verified_for_these_bytes": true,
+      "fields": [
+        {
+          "field": "HTIN",
+          "meaning_observed": "Ідентифікатор платника",
+          "xsd": {
+            "name": "HTIN",
+            "type": "DGHTINF"
+          },
+          "source_comments": "HEAD",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                406.1162414550781,
+                702.6959228515625,
+                424.8055114746094,
+                707.7998046875
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HZ",
+          "meaning_observed": "Звітна",
+          "xsd": {
+            "name": "HZ",
+            "type": "DGchk"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                66.1237564086914,
+                638.7202758789062,
+                74.39103698730469,
+                642.671630859375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HZN",
+          "meaning_observed": "Звітна нова",
+          "xsd": {
+            "name": "HZN",
+            "type": "DGchk"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                104.76321411132812,
+                638.637939453125,
+                117.24645233154297,
+                642.671630859375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HZU",
+          "meaning_observed": "Уточнююча",
+          "xsd": {
+            "name": "HZU",
+            "type": "DGchk"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                156.4834747314453,
+                638.632080078125,
+                169.0019989013672,
+                642.671630859375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HZY",
+          "meaning_observed": "Звітний рік",
+          "xsd": {
+            "name": "HZY",
+            "type": "DGYear"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                285.9639892578125,
+                638.7202758789062,
+                298.5177917480469,
+                642.671630859375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HZYP",
+          "meaning_observed": "Рік, що уточнюється",
+          "xsd": {
+            "name": "HZYP",
+            "type": "DGYear",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                419.88397216796875,
+                638.7202758789062,
+                435.9187316894531,
+                642.671630859375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "HBOS",
+          "meaning_observed": "Ім’я та прізвище підписанта",
+          "xsd": {
+            "name": "HBOS",
+            "type": "DGHBOS"
+          },
+          "source_comments": "FOOTER",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                458.0762634277344,
+                62.24869918823242,
+                478.2981872558594,
+                67.4715805053711
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "T1RXXXXG2",
+          "meaning_observed": "Таблиця 1, графа 2: вид активу",
+          "xsd": {
+            "name": "T1RXXXXG2",
+            "type": "IntColumn",
+            "nillable": "true",
+            "minOccurs": "0",
+            "maxOccurs": "9999"
+          },
+          "source_comments": "BODY\nTABLE №1",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                85.70758056640625,
+                478.8869323730469,
+                130.1243896484375,
+                484.11724853515625
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "T1RXXXXG3S",
+          "meaning_observed": "Таблиця 1, графа 3: найменування та характеристика",
+          "xsd": {
+            "name": "T1RXXXXG3S",
+            "type": "StrColumn",
+            "nillable": "true",
+            "minOccurs": "0",
+            "maxOccurs": "9999"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                180.8629608154297,
+                478.8869323730469,
+                229.4833526611328,
+                484.11724853515625
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "T1RXXXXG4",
+          "meaning_observed": "Таблиця 1, графа 4: дохід від продажу",
+          "xsd": {
+            "name": "T1RXXXXG4",
+            "type": "Decimal2Column",
+            "nillable": "true",
+            "minOccurs": "0",
+            "maxOccurs": "9999"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                287.42828369140625,
+                478.8891906738281,
+                331.90460205078125,
+                484.1195068359375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "T1RXXXXG5",
+          "meaning_observed": "Таблиця 1, графа 5: витрати на придбання",
+          "xsd": {
+            "name": "T1RXXXXG5",
+            "type": "Decimal2Column",
+            "nillable": "true",
+            "minOccurs": "0",
+            "maxOccurs": "9999"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                374.543212890625,
+                478.8891906738281,
+                419.0418701171875,
+                484.1195068359375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "T1RXXXXG6",
+          "meaning_observed": "Таблиця 1, графа 6: фінансовий результат зі знаком",
+          "xsd": {
+            "name": "T1RXXXXG6",
+            "type": "Decimal2Column",
+            "nillable": "true",
+            "minOccurs": "0",
+            "maxOccurs": "9999"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                460.1076965332031,
+                478.8891906738281,
+                504.66583251953125,
+                484.1195068359375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R001G4",
+          "meaning_observed": "Усього доходів від продажу",
+          "xsd": {
+            "name": "R001G4",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "/TABLE №1",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                296.66131591796875,
+                443.12957763671875,
+                322.2549133300781,
+                448.3598937988281
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R001G5",
+          "meaning_observed": "Усього витрат на придбання",
+          "xsd": {
+            "name": "R001G5",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                383.6617126464844,
+                443.12957763671875,
+                409.2776184082031,
+                448.3598937988281
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R001G6",
+          "meaning_observed": "Усього фінансового результату",
+          "xsd": {
+            "name": "R001G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.34149169921875,
+                443.12957763671875,
+                495.0169372558594,
+                448.3598937988281
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R002G6",
+          "meaning_observed": "Рядок 2: збиток попереднього звітного періоду",
+          "xsd": {
+            "name": "R002G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.34149169921875,
+                423.0899353027344,
+                495.0169372558594,
+                428.32025146484375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R003G6",
+          "meaning_observed": "Рядок 3: результат після рядка 2",
+          "xsd": {
+            "name": "R003G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.34149169921875,
+                403.049560546875,
+                495.0169372558594,
+                408.2798767089844
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R031G6",
+          "meaning_observed": "Рядок 3.1: додатний результат",
+          "xsd": {
+            "name": "R031G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.34149169921875,
+                386.2492980957031,
+                495.0169372558594,
+                391.4796142578125
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R032G6",
+          "meaning_observed": "Рядок 3.2: від’ємний результат без мінуса",
+          "xsd": {
+            "name": "R032G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.34149169921875,
+                363.68896484375,
+                495.0169372558594,
+                368.9192810058594
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R004G6",
+          "meaning_observed": "Рядок 4: ПДФО разом",
+          "xsd": {
+            "name": "R004G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.3415222167969,
+                287.00860595703125,
+                495.0169677734375,
+                292.2389221191406
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R041G6",
+          "meaning_observed": "Рядок 4.1: ПДФО податкового агента",
+          "xsd": {
+            "name": "R041G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.3415222167969,
+                272.368896484375,
+                495.0169677734375,
+                277.5992126464844
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R042G6",
+          "meaning_observed": "Рядок 4.2: ПДФО до самостійної сплати",
+          "xsd": {
+            "name": "R042G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.3419189453125,
+                252.08847045898438,
+                495.0173645019531,
+                257.31878662109375
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R005G6",
+          "meaning_observed": "Рядок 5: військовий збір разом",
+          "xsd": {
+            "name": "R005G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.3419189453125,
+                217.76849365234375,
+                495.0173645019531,
+                222.99880981445312
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R051G6",
+          "meaning_observed": "Рядок 5.1: військовий збір податкового агента",
+          "xsd": {
+            "name": "R051G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.3410339355469,
+                205.88861083984375,
+                495.0164794921875,
+                211.11892700195312
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        },
+        {
+          "field": "R052G6",
+          "meaning_observed": "Рядок 5.2: військовий збір до самостійної сплати",
+          "xsd": {
+            "name": "R052G6",
+            "type": "DGdecimal2",
+            "nillable": "true",
+            "minOccurs": "0"
+          },
+          "source_comments": "",
+          "observed_pdf_markers": [
+            {
+              "page": 1,
+              "marker_bbox_pdf_points": [
+                469.3410339355469,
+                185.36834716796875,
+                495.0164794921875,
+                190.59866333007812
+              ]
+            }
+          ],
+          "marker_and_declaration_crosscheck": "pass"
+        }
+      ]
+    }
+  },
+  "limits": [
+    "common_types.xsd is absent; schema type names are observed, not resolved or instance-validated",
+    "Coordinates identify printed blue markers, not validated value-fill rectangles",
+    "This is not a filled PDF, submitted XML, year-applicability or legal tax-policy certification",
+    "F1 physical sample has one blank data row; repeating XML columns permit 9999 rows but valid multi-row print rendering is not established",
+    "Nonresident dividend classification and prevention of double-counting between main rows need independent source/rule validation"
+  ],
+  "candidate_cross_form_connections": [
+    {
+      "main": "R0108G3",
+      "f1": "R031G6"
+    },
+    {
+      "main": "R0108G4",
+      "f1": "R041G6"
+    },
+    {
+      "main": "R0108G5",
+      "f1": "R051G6"
+    },
+    {
+      "main": "R0108G6",
+      "f1": "R042G6"
+    },
+    {
+      "main": "R0108G7",
+      "f1": "R052G6"
+    }
+  ],
+  "printed_f1_formula_observations": {
+    "R003G6": "R001G6 - R002G6",
+    "R031G6": "positive part of R003G6",
+    "R032G6": "absolute value of negative R003G6",
+    "R004G6": "R031G6 times the statutory PIT rate referred to in the form; no fixed rate is certified here",
+    "R042G6": "positive part of R004G6 - R041G6",
+    "R005G6": "R031G6 times the statutory levy rate referred to in the form; no fixed rate is certified here",
+    "R052G6": "positive part of R005G6 - R051G6"
+  }
+}
