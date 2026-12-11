@@ -18,7 +18,7 @@ from miniapp.auth import (
 )
 from miniapp.telegram_oidc import TELEGRAM_OIDC_AUTH_MODE
 from users.models import TelegramUser, UserAdminState, UserAuthIdentity, UserAuthSession
-from investments.canary_identity import identity_seal
+from investments.canary_identity import account_seal, identity_seal, ordinary_sessions
 
 
 def configured_canary_ids() -> tuple[int, ...]:
@@ -43,13 +43,12 @@ def authorized_canary_actor(request: HttpRequest) -> TelegramUser | None:
     except MiniAppSessionError:
         return None
     configured = actor_id in cohort
-    if not configured and auth_mode != TELEGRAM_OIDC_AUTH_MODE:
-        return None
     token = request.session.get(SESSION_RECORD_TOKEN_KEY)
     if not isinstance(token, str) or not token:
         return None
+    sessions = UserAuthSession.objects.all() if configured else ordinary_sessions()
     bound_sessions = (
-        UserAuthSession.objects.select_related('telegram_user', 'identity')
+        sessions.select_related('telegram_user', 'identity')
         .filter(
             token_hash=hashlib.sha256(token.encode('utf-8')).hexdigest(),
             telegram_user_id=actor_id,
@@ -73,10 +72,19 @@ def authorized_canary_actor(request: HttpRequest) -> TelegramUser | None:
     if not configured:
         from investments.models import InvestmentCanaryActivation
 
-        seal = InvestmentCanaryActivation.objects.filter(
-            identity_id=bound_session.identity_id, scope__owner_user_id=actor_id,
+        grant = InvestmentCanaryActivation.objects.filter(
+            scope__owner_user_id=actor_id,
             scope__is_demo=True, scope__family_id__isnull=True,
-        ).values_list('identity_seal', flat=True).first()
-        if not seal or not constant_time_compare(seal, identity_seal(bound_session.identity)):
+        ).values_list('identity_id', 'identity_seal').first()
+        if grant is None:
+            return None
+        identity_id, seal = grant
+        if identity_id is None:
+            expected = account_seal(bound_session.telegram_user)
+        elif auth_mode == TELEGRAM_OIDC_AUTH_MODE and identity_id == bound_session.identity_id:
+            expected = identity_seal(bound_session.identity)
+        else:
+            return None
+        if not constant_time_compare(seal, expected):
             return None
     return bound_session.telegram_user

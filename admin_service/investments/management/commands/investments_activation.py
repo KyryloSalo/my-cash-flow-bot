@@ -10,12 +10,12 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import IntegrityError, connection, transaction
 from django.utils.crypto import constant_time_compare
 
-from investments.canary_identity import activation_binding, identity_seal
+from investments.canary_identity import account_seal, activation_binding, ordinary_sessions
 from investments.models import InvestmentCanaryActivation, InvestmentScope
 from investments.money import DomainError
-from users.models import UserAuthIdentity
+from users.models import TelegramUser, UserAdminState, UserAuthIdentity
 from .provision_investments_demo import (
-    MAX_BUNDLE_BYTES, OIDC, _provision, _require, _validated_bundle, _verified_actors,
+    MAX_BUNDLE_BYTES, _provision, _require, _select, _validated_bundle,
 )
 
 
@@ -23,25 +23,33 @@ HANDLES = ('bimkas2', 'salesssales')
 SEED_PATH = Path(__file__).resolve().parents[2] / 'seeds' / 'cohort.json'
 
 
-def _identities(cohort, *, locked):
-    try:
-        _verified_actors(cohort, locked=locked)
-    except CommandError as error:
-        if str(error) == 'demo_identity_not_confirmed':
-            return None
-        raise
-    # This narrow check refuses inconsistent OIDC data instead of picking the
-    # newest owner of a handle. The handle never selects the numeric account.
-    identities = []
-    for uid, handle in cohort:
+def _verified_accounts(cohort, *, locked):
+    accounts = {}
+    for uid, handle in sorted(cohort):
+        user = _select(TelegramUser.objects.filter(pk=uid), locked).first()
+        policy = _select(UserAdminState.objects.filter(telegram_user_id=uid), locked).first()
+        _require(user and policy and not policy.is_blocked and policy.status not in (
+            UserAdminState.Status.BANNED, UserAdminState.Status.INACTIVE,
+        ), 'demo_identity_not_confirmed')
+        # The independently pinned ID selects the account. The saved handle only
+        # corroborates the pin, including for ordinary bot/browser sign-in.
         matches = list(UserAuthIdentity.objects.filter(
-            provider=OIDC, profile__preferred_username__iexact=handle,
-        ).exclude(subject='').order_by('pk')[:2])
-        if (len(matches) != 1 or matches[0].telegram_user_id != uid
-                or type(matches[0].profile.get('id')) is not int):
-            return None
-        identities.append(matches[0])
-    return identities
+            provider__in=(UserAuthIdentity.Provider.TELEGRAM_OIDC, UserAuthIdentity.Provider.TELEGRAM_MINIAPP),
+            profile__preferred_username__iexact=handle,
+        ).exclude(subject='').values_list('telegram_user_id', 'profile__id'))
+        _require(all(owner == uid and type(claim) is int and claim == uid for owner, claim in matches)
+                 and (matches or (user.username or '').casefold() == handle),
+                 'demo_identity_not_confirmed')
+        session = ordinary_sessions().filter(telegram_user_id=uid).order_by('pk')
+        if locked:
+            session = session.select_for_update(of=('self',))
+        _require(session.values_list('pk', flat=True).first() is not None, 'demo_identity_not_confirmed')
+        accounts[uid] = user
+    return accounts
+
+
+def _account_timestamps(cohort, *, locked):
+    return {uid: user.created_at.isoformat() for uid, user in _verified_accounts(cohort, locked=locked).items()}
 
 
 def _seed(ids, digest):
@@ -98,25 +106,27 @@ class Command(BaseCommand):
         ids = tuple(map(int, fields))
         _require(len(set(ids)) == len(ids) and all(uid < 2**63 for uid in ids), 'invalid_verified_telegram_id')
         cohort, packages, marks = _seed(ids, seed_sha256)
-        identities = _identities(cohort, locked=action == 'activate')
+        try:
+            accounts = _verified_accounts(cohort, locked=action == 'activate')
+        except CommandError as error:
+            if action != 'status' or str(error) != 'demo_identity_not_confirmed':
+                raise
+            return {'status': 'identity_not_verified', 'identity_verified': False,
+                    'enabled': None if grants.exists() else False}
         existing = list(grants.select_related('scope').order_by('pk'))
         if existing:
             _require(len(existing) == len(ids) and all(
                 grant.scope.owner_user_id == uid and grant.scope.is_demo and grant.scope.family_id is None
                 and grant.seed_sha256 == seed_sha256 for uid, grant in zip(ids, existing)), 'operator_grant_conflict')
-        enabled = bool(existing and identities and all(
-            grant.identity_id == identity.pk and constant_time_compare(grant.identity_seal, identity_seal(identity))
-            for grant, identity in zip(existing, identities, strict=True)))
-        if action == 'status' and identities is None:
-            return {'status': 'identity_not_verified', 'identity_verified': False,
-                    'enabled': None if existing else False}
-        _require(identities is not None, 'demo_identity_not_confirmed')
+        enabled = bool(existing and all(
+            grant.identity_id is None and constant_time_compare(grant.identity_seal, account_seal(accounts[uid]))
+            for uid, grant in zip(ids, existing, strict=True)))
         _require(not existing or enabled, 'operator_grant_conflict')
-        proof = activation_binding(identities, seed_sha256)
+        proof = activation_binding([accounts[uid] for uid in ids], seed_sha256)
         if action == 'status':
             _require(not binding, 'unexpected_activation_binding')
             if not existing:
-                _provision(cohort, packages, marks, seed_sha256, apply=False)
+                _provision(cohort, packages, marks, seed_sha256, apply=False, verify_actors=_account_timestamps)
             return {'status': 'active' if enabled else 'ready', 'identity_verified': True,
                     'enabled': enabled, 'binding': proof, 'seed_sha256': seed_sha256, 'testers': len(ids)}
 
@@ -124,12 +134,12 @@ class Command(BaseCommand):
                  'activation_binding_mismatch')
         if enabled:
             return {'status': 'already_active', 'enabled': True}
-        _provision(cohort, packages, marks, seed_sha256, apply=True)
-        for slot, (uid, identity) in enumerate(zip(ids, identities, strict=True), start=1):
+        _provision(cohort, packages, marks, seed_sha256, apply=True, verify_actors=_account_timestamps)
+        for slot, uid in enumerate(ids, start=1):
             scope = InvestmentScope.objects.get(owner_user_id=uid, is_demo=True, family_id__isnull=True)
-            seal = identity_seal(identity)
-            InvestmentCanaryActivation.objects.create(pk=slot, scope=scope, identity=identity, identity_seal=seal,
+            seal = account_seal(accounts[uid])
+            InvestmentCanaryActivation.objects.create(pk=slot, scope=scope, identity=None, identity_seal=seal,
                                                        seed_sha256=seed_sha256)
-            _require(grants.filter(pk=slot, scope=scope, identity=identity, identity_seal=seal,
+            _require(grants.filter(pk=slot, scope=scope, identity__isnull=True, identity_seal=seal,
                                    seed_sha256=seed_sha256).exists(), 'activation_readback_failed')
         return {'status': 'activated', 'enabled': True, 'testers': len(ids), 'trades_per_tester': 400}

@@ -24,7 +24,8 @@ class InvestmentCanaryActivation(models.Model):
 
     id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
     scope = models.OneToOneField(InvestmentScope, on_delete=models.CASCADE, related_name='+')
-    identity = models.OneToOneField('users.UserAuthIdentity', on_delete=models.CASCADE, related_name='+')
+    # Non-null grants from the first operator remain restricted to their OIDC identity.
+    identity = models.OneToOneField('users.UserAuthIdentity', on_delete=models.CASCADE, related_name='+', null=True)
     identity_seal = models.CharField(max_length=64)
     seed_sha256 = models.CharField(max_length=64)
 
