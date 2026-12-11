@@ -1,5 +1,6 @@
 import hashlib
 import json
+from datetime import timedelta
 from io import StringIO
 from unittest.mock import patch
 
@@ -13,7 +14,7 @@ from django.utils import timezone
 from accounts.models import Account
 from investments.models import InvestmentCanaryActivation, InvestmentScope
 from investments.tests.test_provision_demo import ProvisioningFixture
-from miniapp.auth import BROWSER_AUTH_MODE, login_session
+from miniapp.auth import BROWSER_AUTH_MODE, PRODUCTION_CANARY_AUTH_MODE, TELEGRAM_AUTH_MODE, login_session
 from miniapp.investments_canary_access import authorized_canary_actor
 from miniapp.telegram_oidc import TELEGRAM_OIDC_AUTH_MODE
 from transactions.models import Transaction
@@ -69,7 +70,7 @@ class ProtectedActivationTests(ProvisioningFixture, TestCase):
         self.assertEqual(self.call('activate', binding=preflight['binding'])['status'], 'already_active')
         self.assertEqual(authorized_canary_actor(own).pk, 881202)
         self.assertIsNone(authorized_canary_actor(partner))
-        self.assertIsNone(authorized_canary_actor(self.request(881202, BROWSER_AUTH_MODE)))
+        self.assertIsNone(authorized_canary_actor(self.request(881202, PRODUCTION_CANARY_AUTH_MODE)))
         with self.settings(INVESTMENTS_CANARY_ACTIVATION_DISABLED=True):
             self.assertIsNone(authorized_canary_actor(own))
         self.assertFalse(self.call('disable')['enabled'])
@@ -104,8 +105,7 @@ class ProtectedActivationTests(ProvisioningFixture, TestCase):
             self.call('activate', binding='a' * 64)
         with self.assertRaises(CommandError):
             self.call('activate', binding=approved, digest='0' * 64)
-        self.identity.subject = 'different-verified-subject'
-        self.identity.save(update_fields=['subject'])
+        TelegramUser.objects.filter(pk=881202).update(created_at=timezone.now() - timedelta(days=7))
         with self.assertRaises(CommandError):
             self.call('activate', binding=approved)
         current = self.call()['binding']
@@ -146,7 +146,7 @@ class ProtectedPairActivationTests(ProvisioningFixture, TestCase):
 
     def test_pair_activates_two_separate_demos_and_disable_preserves_ledgers(self):
         testers = [self.request(uid) for uid in (881201, 881202)]
-        outsider = self.request(881201, BROWSER_AUTH_MODE)
+        outsider = self.request(881201, PRODUCTION_CANARY_AUTH_MODE)
         wallets = list(Account.objects.order_by('pk').values())
         preflight = self.operate('status')
         self.assertEqual(preflight['status'], 'ready')
@@ -176,3 +176,36 @@ class ProtectedPairActivationTests(ProvisioningFixture, TestCase):
             self.operate('activate', phase['binding'])
         self.assertFalse(InvestmentScope.objects.filter(is_demo=True).exists())
         self.assertFalse(InvestmentCanaryActivation.objects.exists())
+
+    def test_existing_ordinary_sessions_without_oidc_open_both_demos(self):
+        UserAuthSession.objects.all().delete()
+        UserAuthIdentity.objects.all().delete()
+        for uid, username in ((881201, 'bimkas2'), (881202, 'salesssales')):
+            TelegramUser.objects.filter(pk=uid).update(username=username, created_at=timezone.now() - timedelta(days=7))
+        requests = [self.request(881201, TELEGRAM_AUTH_MODE), self.request(881202, BROWSER_AUTH_MODE)]
+        UserAuthSession.objects.update(created_at=timezone.now() - timedelta(days=3),
+                                       expires_at=timezone.now() + timedelta(days=1))
+        ready = self.operate('status')
+        self.assertEqual(ready['status'], 'ready')
+        self.assertTrue(self.operate('activate', ready['binding'])['enabled'])
+        self.assertEqual([authorized_canary_actor(req).pk for req in requests], [881201, 881202])
+        self.assertEqual(self.operate('status')['status'], 'active')
+        UserAuthSession.objects.filter(telegram_user_id=881202).update(revoked_at=timezone.now())
+        self.assertIsNone(authorized_canary_actor(requests[1]))
+        self.assertEqual(authorized_canary_actor(requests[0]).pk, 881201)
+        TelegramUser.objects.filter(pk=881201).update(created_at=timezone.now())
+        self.assertIsNone(authorized_canary_actor(requests[0]))
+
+    def test_second_grant_failure_rolls_back_both_new_demos(self):
+        ready = self.operate('status')
+        original = InvestmentCanaryActivation.objects.create
+
+        def fail_second(**kwargs):
+            if kwargs['pk'] == 2:
+                raise IntegrityError('fixture second write failure')
+            return original(**kwargs)
+
+        with patch.object(InvestmentCanaryActivation.objects, 'create', side_effect=fail_second), self.assertRaises(CommandError):
+            self.operate('activate', ready['binding'])
+        self.assertFalse(InvestmentCanaryActivation.objects.exists())
+        self.assertFalse(InvestmentScope.objects.filter(is_demo=True).exists())
