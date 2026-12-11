@@ -5,6 +5,7 @@ quantity, substitutes acquisition cost, or converts USDT to USD at parity.
 """
 from concurrent.futures import ThreadPoolExecutor
 from collections.abc import Mapping
+from contextvars import copy_context
 from datetime import date
 from decimal import Decimal, InvalidOperation
 import httpx
@@ -64,4 +65,5 @@ def asset_price_histories(projection, *, history_loader=provider_history):
                      'kind': 'unit_price', 'interpolated': False}
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        return dict(pool.map(load, requests))
+        return dict(pool.map(lambda context, request: context.run(load, request),
+                             [copy_context() for _ in requests], requests))

@@ -17,7 +17,8 @@ import zipfile
 
 ROOT_FILES = {'compose.yml', 'deploy_v0_on_vps.sh'}
 ROOT_DIRS = {'bot', 'admin_service', 'nginx', 'ops', 'runtime_schema', '.github'}
-EXTRA_FILES = {'admin_service/miniapp/static/miniapp/sounds/LICENSE.json'}
+EXTRA_FILES = {'admin_service/miniapp/static/miniapp/sounds/LICENSE.json',
+               'admin_service/investments/seeds/cohort.json'}
 BLOCKED_DIRS = {'__pycache__', '.git', '.venv', 'venv', '.venv-admin', 'node_modules', 'staticfiles', 'www', 'Archive', 'local_artifacts', 'certs', 'letsencrypt', 'secrets'}
 SUFFIXES = {'.service', '.timer', '.ps1', '.py', '.txt', '.lock', '.sh', '.yml', '.yaml', '.html', '.css', '.js', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.mp3', '.webmanifest', '.po', '.mo', '.template', '.md'}
 REQUIRED = {

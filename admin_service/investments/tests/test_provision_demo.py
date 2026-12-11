@@ -75,6 +75,25 @@ class ProvisioningFixture:
 
 @override_settings(INVESTMENTS_CANARY_ENABLED=False, INVESTMENTS_CANARY_TELEGRAM_IDS=(881201, 881202))
 class ProvisionDemoTests(ProvisioningFixture, TestCase):
+    @override_settings(INVESTMENTS_CANARY_TELEGRAM_IDS=(881202,))
+    def test_single_stage_creates_only_its_verified_demo_and_preserves_real_wallets(self):
+        self.bundle['cohort'] = self.cohort[1:]
+        self.bundle['plans'] = self.bundle['plans'][1:]
+        UserAuthSession.objects.filter(telegram_user_id=881201).update(revoked_at=timezone.now())
+        accounts_before = list(Account.objects.order_by('pk').values())
+        real_before = list(InvestmentScope.objects.filter(is_demo=False).order_by('pk').values())
+        self.assertEqual(self.invoke()['status'], 'ready')
+        self.assertFalse(InvestmentScope.objects.filter(is_demo=True).exists())
+        receipt = self.invoke(apply=True)
+        self.assertEqual((receipt['status'], receipt['portfolios']), ('seeded', 1))
+        scope = InvestmentScope.objects.get(is_demo=True)
+        self.assertEqual(scope.owner_user_id, 881202)
+        self.assertEqual(scope.events.count(), 400)
+        self.assertEqual(self.invoke(apply=True)['status'], 'already_seeded')
+        self.assertEqual(accounts_before, list(Account.objects.order_by('pk').values()))
+        self.assertEqual(real_before, list(InvestmentScope.objects.filter(is_demo=False).order_by('pk').values()))
+        self.assertFalse(Transaction.all_objects.exists())
+
     def test_read_only_preflight_atomic_import_and_identical_retry(self):
         real_before = list(InvestmentScope.objects.filter(is_demo=False).order_by('pk').values())
         cash_before = list(Account.objects.order_by('pk').values())

@@ -19,6 +19,19 @@ class InvestmentScope(models.Model):
         ]
 
 
+class InvestmentCanaryActivation(models.Model):
+    """Protected operator grant for one of the two fixed demo slots."""
+
+    id = models.PositiveSmallIntegerField(primary_key=True, default=1, editable=False)
+    scope = models.OneToOneField(InvestmentScope, on_delete=models.CASCADE, related_name='+')
+    identity = models.OneToOneField('users.UserAuthIdentity', on_delete=models.CASCADE, related_name='+')
+    identity_seal = models.CharField(max_length=64)
+    seed_sha256 = models.CharField(max_length=64)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(id__in=(1, 2)), name='investments_canary_activation_slots')]
+
+
 class InvestmentAccount(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     scope = models.ForeignKey(InvestmentScope, on_delete=models.CASCADE, related_name="accounts")

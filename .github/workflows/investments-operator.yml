@@ -1,0 +1,91 @@
+name: Operate protected Investments access for two testers
+
+on:
+  workflow_dispatch:
+    inputs:
+      deployed_sha:
+        description: Exact current main SHA already deployed to production
+        required: true
+        type: string
+      action:
+        description: Fixed operation for the approved two-person demo cohort
+        required: true
+        type: choice
+        options: [status, activate, disable]
+        default: status
+      confirm:
+        description: Type investments-ACTION-cohort (replace ACTION with the selected action)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: production
+  cancel-in-progress: false
+
+jobs:
+  operate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    environment: production
+    env:
+      EXPECTED_SHA: ${{ inputs.deployed_sha }}
+      OPERATOR_ACTION: ${{ inputs.action }}
+      OPERATOR_CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - name: Verify the approved release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          [[ "$EXPECTED_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$OPERATOR_ACTION" =~ ^(status|activate|disable)$ ]]
+          [[ "$OPERATOR_CONFIRM" == "investments-$OPERATOR_ACTION-cohort" ]]
+          main_sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq '.object.sha')
+          [[ "$main_sha" == "$EXPECTED_SHA" ]]
+          validated=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/deploy.yml/runs" \
+            -f head_sha="$EXPECTED_SHA" -f status=completed \
+            --jq '[.workflow_runs[] | select(.event == "push" and .conclusion == "success")] | first | .id // empty')
+          deployed=$(gh api -X GET "repos/$GITHUB_REPOSITORY/actions/workflows/production.yml/runs" \
+            -f head_sha="$EXPECTED_SHA" -f status=completed \
+            --jq '[.workflow_runs[] | select(.event == "workflow_dispatch" and .conclusion == "success")] | first | .id // empty')
+          [[ "$validated" =~ ^[0-9]+$ && "$deployed" =~ ^[0-9]+$ ]] || { echo 'Validated production release not found' >&2; exit 2; }
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Run the bounded Investments operation
+        env:
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          EXPECTED_FIRST_ID: ${{ secrets.VYDNO_BIMKAS2_TELEGRAM_ID }}
+          EXPECTED_SECOND_ID: ${{ secrets.VYDNO_SALESSSALES_TELEGRAM_ID }}
+        run: |
+          set -euo pipefail
+          [[ "$SSH_USER" =~ ^[a-zA-Z0-9_-]+$ ]]
+          if [[ "$OPERATOR_ACTION" == disable ]]; then
+            approved_ids=0
+          else
+            [[ "$EXPECTED_FIRST_ID" =~ ^[1-9][0-9]{0,18}$ && "$EXPECTED_SECOND_ID" =~ ^[1-9][0-9]{0,18}$ && "$EXPECTED_FIRST_ID" != "$EXPECTED_SECOND_ID" ]] || {
+              echo 'The two distinct verified Telegram IDs are not configured' >&2; exit 2;
+            }
+            approved_ids="$EXPECTED_FIRST_ID,$EXPECTED_SECOND_ID"
+          fi
+          seed_sha=$(sha256sum admin_service/investments/seeds/cohort.json)
+          seed_sha=${seed_sha%% *}
+          [[ "$seed_sha" =~ ^[0-9a-f]{64}$ ]]
+          install -m 600 ops/known_hosts.production "$RUNNER_TEMP/investments_known_hosts"
+          eval "$(ssh-agent -s)" >/dev/null
+          trap 'ssh-agent -k >/dev/null; rm -f "$RUNNER_TEMP/investments_known_hosts"' EXIT
+          printf '%s\n' "$SSH_KEY" | tr -d '\r' | ssh-add - >/dev/null 2>&1
+          unset SSH_KEY
+          ssh -p 22 \
+            -o BatchMode=yes -o ConnectTimeout=10 \
+            -o StrictHostKeyChecking=yes \
+            -o "UserKnownHostsFile=$RUNNER_TEMP/investments_known_hosts" -o GlobalKnownHostsFile=none \
+            "$SSH_USER@31.131.31.117" bash -s -- "$EXPECTED_SHA" "$OPERATOR_ACTION" "$approved_ids" "$seed_sha" \
+            < ops/investments_operator.sh

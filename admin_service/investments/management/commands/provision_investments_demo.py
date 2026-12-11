@@ -1,4 +1,4 @@
-"""Import exactly two approved synthetic ledgers while the canary flag is off."""
+"""Import the explicit one- or two-actor demo bundle with the flag off."""
 import hashlib
 import json
 import re
@@ -18,6 +18,7 @@ from investments.demo import demo_context
 from investments.importing import import_identity, import_payload
 from investments.models import InvestmentScope
 from investments.money import DomainError
+from miniapp.investments_canary_access import configured_canary_ids
 from users.models import TelegramUser, UserAdminState, UserAuthIdentity, UserAuthSession
 
 
@@ -52,14 +53,17 @@ def _close(quote, trade_day):
     return _money(quote['price'])
 
 
-def _validated_bundle(bundle, digest):
-    _require(bundle['version'] == 1 and len(bundle['cohort']) == len(bundle['plans']) == 2)
+def _validated_bundle(bundle, digest, *, approved_ids=None):
+    size = len(bundle['cohort'])
+    _require(bundle['version'] == 1 and size == len(bundle['plans']) and size in (1, 2))
     cohort = [(binding['telegram_id'], binding['handle']) for binding in bundle['cohort']]
     ids = tuple(uid for uid, _ in cohort)
-    _require(all(type(uid) is int and 0 < uid < 2**63 for uid in ids) and ids[0] != ids[1]
-             and ids == tuple(settings.INVESTMENTS_CANARY_TELEGRAM_IDS), 'demo_cohort_mismatch')
+    if approved_ids is None:
+        approved_ids = configured_canary_ids()
+    _require(all(type(uid) is int and 0 < uid < 2**63 for uid in ids)
+             and len(set(ids)) == size and ids == approved_ids, 'demo_cohort_mismatch')
     _require(all(isinstance(handle, str) and re.fullmatch(r'[a-z0-9_]{5,32}', handle) for _, handle in cohort)
-             and cohort[0][1] != cohort[1][1])
+             and len({handle for _, handle in cohort}) == size)
     valuation = _day(bundle['valuation_date'])
     _require(valuation <= timezone.localdate())
     feed = bundle['observations']
@@ -74,7 +78,8 @@ def _validated_bundle(bundle, digest):
     signatures = []
     for index, ((uid, _), plan) in enumerate(zip(cohort, bundle['plans'], strict=True), 1):
         start = _day(plan['opening_date'])
-        _require(plan['tester'] == index and plan['synthetic'] is True
+        slot = plan['tester']
+        _require(type(slot) is int and slot in ((1, 2) if size == 1 else (index,)) and plan['synthetic'] is True
                  and plan['valuation_date'] == bundle['valuation_date']
                  and 729 <= (valuation - start).days <= 732 and len(plan['events']) == 400)
         opening = _money(plan['opening_cash'])
@@ -95,19 +100,19 @@ def _validated_bundle(bundle, digest):
             _require(price == _money(row['price']) and row['close_as_of'] == quote['as_of']
                      and row['close_source'] == quote['source'])
             signature.append((day, symbol, row['kind'], quantity, price))
-            events.append(dict(id=f'canary-tester-{index}-{sequence:04d}', account_id=broker,
+            events.append(dict(id=f'canary-tester-{slot}-{sequence:04d}', account_id=broker,
                                instrument_id=instruments[symbol], kind=row['kind'], trade_date=day.isoformat(),
                                sequence=sequence, quantity=row['quantity'], price=row['price'], currency='USD',
                                raw_source={'synthetic': True, 'close_as_of': quote['as_of'], 'close_source': quote['source']}))
         _require(Counter(row['kind'] for row in events) == {'buy': 320, 'sell': 80}
                  and set(row['instrument_id'] for row in events) == set(instruments.values()))
-        packages.append(dict(scope='personal', accounts=[dict(id=broker, name=f'ДЕМО · Портфель {index}',
+        packages.append(dict(scope='personal', accounts=[dict(id=broker, name=f'ДЕМО · Портфель {slot}',
             broker='DEMO USD', cash_mode='complete',
             opening_cash=[dict(date=start.isoformat(), currency='USD', amount=format(opening, '.24f'), sequence=0)])],
             instruments=[dict(id=instruments[s], name=s, asset_type=kind,
                 listings=[dict(ticker=s, exchange='yahoo', currency='USD')]) for s, kind in SYMBOLS.items()], events=events))
         signatures.append(signature)
-    _require(signatures[0] != signatures[1])
+    _require(size == 1 or signatures[0] != signatures[1])
     return cohort, packages, marks
 
 
@@ -213,7 +218,7 @@ def _provision(cohort, packages, marks, digest, *, apply):
 
 
 class Command(BaseCommand):
-    help = 'Preflight or provision the approved two-user demo bundle. Does not enable the canary.'
+    help = 'Preflight or provision the approved demo bundle. Does not enable the canary.'
 
     def add_arguments(self, parser):
         parser.add_argument('--bundle', type=Path, required=True)
@@ -236,4 +241,4 @@ class Command(BaseCommand):
                 result = _provision(cohort, packages, marks, digest, apply=options['apply'])
         except (OSError, KeyError, TypeError, ValueError, ArithmeticError, DomainError, IntegrityError):
             raise CommandError('demo_provisioning_refused') from None
-        self.stdout.write(json.dumps({'status': result, 'bundle_sha256': digest, 'portfolios': 2, 'trades_per_portfolio': 400}))
+        self.stdout.write(json.dumps({'status': result, 'bundle_sha256': digest, 'portfolios': len(cohort), 'trades_per_portfolio': 400}))

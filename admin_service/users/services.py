@@ -1009,6 +1009,13 @@ def _validate_private_investment_ownership(*, user_id: int, existing_tables: set
 
 def _delete_private_investment_rows(*, user_id: int, stats: HardDeleteStats, existing_tables: set[str]) -> None:
     _validate_private_investment_ownership(user_id=user_id, existing_tables=existing_tables)
+    if {'investments_investmentscope', 'user_auth_identities'}.issubset(existing_tables):
+        _delete_rows(
+            table_name='investments_investmentcanaryactivation',
+            where_sql=(f'scope_id {_PRIVATE_INVESTMENT_SCOPE_SELECTION} OR identity_id IN '
+                       '(SELECT id FROM user_auth_identities WHERE telegram_user_id = %s)'),
+            params=[user_id, user_id], existing_tables=existing_tables,
+        )
     for table, field in (
         ("investments_investmentreportjob", "deleted_investment_report_jobs"),
         ("investments_investmentartifact", "deleted_investment_artifacts"),

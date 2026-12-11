@@ -81,14 +81,12 @@ def _unavailable():
 def shell(request):
     if request.method != 'GET':
         return _private_response(HttpResponseNotAllowed(['GET']))
-    if getattr(settings, 'INVESTMENTS_CANARY_ENABLED', False) is not True:
-        return _private_response(redirect('miniapp:index'))
     actor = authorized_canary_actor(request)
     if actor is not None:
         with _demo_context(actor.pk) as ready:
             if ready:
                 return _private_response(_shell(request))
-    else:
+    elif getattr(settings, 'INVESTMENTS_CANARY_ENABLED', False) is True:
         try:
             get_session_user(request)
         except MiniAppSessionError:
