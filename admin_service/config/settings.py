@@ -386,13 +386,14 @@ PRODUCTION_CANARY_ALLOWED_SCENARIOS = env_list(
 )
 # Investments preview is independent of synthetic billing canaries.
 INVESTMENTS_CANARY_ENABLED = env_bool("INVESTMENTS_CANARY_ENABLED", False)
+INVESTMENTS_CANARY_ACTIVATION_DISABLED = env_bool("INVESTMENTS_CANARY_ACTIVATION_DISABLED", False)
 # The demo charts cover the same two years as the seeded trade history.
 INVESTMENTS_MARKET_PREVIEW = INVESTMENTS_CANARY_ENABLED
 INVESTMENTS_TAX_INTERNAL_ENABLED = False
 _investments_canary_ids = [item.strip() for item in (env("INVESTMENTS_CANARY_TELEGRAM_IDS", "") or "").split(",")]
 INVESTMENTS_CANARY_TELEGRAM_IDS = (
     tuple(int(item) for item in _investments_canary_ids)
-    if len(_investments_canary_ids) == 2
+    if len(_investments_canary_ids) in (1, 2)
     and all(0 < len(item) <= 19 and item.isascii() and item.isdecimal() for item in _investments_canary_ids)
     else ()
 )

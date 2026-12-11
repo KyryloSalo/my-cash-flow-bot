@@ -5,6 +5,7 @@ its actual timestamp. Missing price/FX and unknown broker cash remain explicit.
 No acquisition price, interpolation, or current FX is used as historical data.
 """
 from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import re
@@ -23,7 +24,8 @@ def provider_listings(instrument):
 def preview_two_year_history():
     # Opt-in only: preserve the isolated one-year portfolio fixture/cache contract.
     from django.conf import settings
-    return settings.configured and getattr(settings, 'INVESTMENTS_MARKET_PREVIEW', False)
+    from .demo import demo_selected
+    return demo_selected() or (settings.configured and getattr(settings, 'INVESTMENTS_MARKET_PREVIEW', False))
 
 
 def provider_history(provider, symbol):
@@ -122,7 +124,8 @@ def historical_portfolio(projection, *, today=None, start=None, history_loader=p
         except (ValueError, OSError, httpx.HTTPError, KeyError, TypeError, IndexError) as error:
             return key, {}, None, type(error).__name__
     with ThreadPoolExecutor(max_workers=6) as pool:
-        for key, values, unit, error in pool.map(load, sorted(requests)):
+        for key, values, unit, error in pool.map(lambda context, key: context.run(load, key),
+                                                [copy_context() for _ in requests], sorted(requests)):
             histories[key] = values
             if unit is not None:
                 binance_units[key] = unit

@@ -45,6 +45,13 @@ class InvestmentsCanaryAccessTests(TestCase):
             self.assertEqual(self.actor(self.request(user, identity)), user)
         self.assertIsNone(self.actor(self.request(self.testers[2], self.identities[2])))
 
+    @override_settings(INVESTMENTS_CANARY_TELEGRAM_IDS=(90102,))
+    def test_individual_stage_admits_only_configured_tracked_actor(self):
+        self.assertEqual(self.actor(self.request(self.testers[1], self.identities[1])), self.testers[1])
+        self.assertIsNone(self.actor(self.request(self.testers[1])))
+        self.assertIsNone(self.actor(self.request(self.testers[0], self.identities[0])))
+        self.assertIsNone(self.actor(self.request(self.testers[2], self.identities[2])))
+
     def test_ordinary_tracked_browser_and_telegram_sessions_are_admitted(self):
         from miniapp.auth import TELEGRAM_AUTH_MODE
         for mode in (BROWSER_AUTH_MODE, TELEGRAM_AUTH_MODE):
@@ -100,6 +107,6 @@ class InvestmentsCanaryAccessTests(TestCase):
         request = self.request(self.testers[0], self.identities[0])
         with override_settings(INVESTMENTS_CANARY_ENABLED=False):
             self.assertIsNone(self.actor(request))
-        for invalid in ([], [90101], [90101, 90101], [90101, 0], ['90101', '90102'], [90101, 90102, 90103]):
+        for invalid in ([], [0], [True], ['90101'], [90101, 90101], [90101, 0], ['90101', '90102'], [90101, 90102, 90103]):
             with self.subTest(invalid=invalid), override_settings(INVESTMENTS_CANARY_TELEGRAM_IDS=invalid):
                 self.assertIsNone(self.actor(request))
