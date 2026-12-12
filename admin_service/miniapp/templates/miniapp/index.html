@@ -36,6 +36,7 @@
   data-onboarding-draft-url="{% url 'miniapp:onboarding-draft' %}"
   data-onboarding-confirm-url="{% url 'miniapp:onboarding-confirm' %}"
   data-bootstrap-url="{% url 'miniapp:bootstrap' %}"
+  data-dashboard-entry-url="{% url 'miniapp:dashboard-entry' %}"
   data-flow-url="{% url 'miniapp:flow' %}"
   data-categories-url="{% url 'miniapp:categories' %}"
   data-category-catalog-url="{% url 'miniapp:category-catalog' %}"
@@ -455,6 +456,7 @@
         </div>
 
         <div class="stack calm-overview-stack">
+          <a class="secondary-action" id="overviewInvestmentsEntryLink" hidden>Інвестиції · Демопортфель</a>
           <article class="card card-pad achievement-overview" id="achievementsOverviewWidget" hidden>
             <button class="achievement-overview-link" id="achievementsOverviewOpen" type="button">
               <img id="achievementsOverviewMascot" width="72" height="72" alt="" loading="lazy">
@@ -1813,6 +1815,7 @@
       const onboardingDraftUrl = root.dataset.onboardingDraftUrl;
       const onboardingConfirmUrl = root.dataset.onboardingConfirmUrl;
       const bootstrapUrl = root.dataset.bootstrapUrl;
+      const dashboardEntryUrl = root.dataset.dashboardEntryUrl;
       const flowUrl = root.dataset.flowUrl;
       const categoriesUrl = root.dataset.categoriesUrl;
       const categoryCatalogUrl = root.dataset.categoryCatalogUrl;
@@ -2601,6 +2604,7 @@
         activeLocale = normalizeLocale(locale);
         document.documentElement.lang = activeLocale;
         setSelectorText("#investmentsEntryLink", activeLocale === "uk" ? "Відкрити інвестиції" : "Open investments");
+        setSelectorText("#overviewInvestmentsEntryLink", activeLocale === "uk" ? "Інвестиції · Демопортфель" : "Investments · Demo portfolio");
         renderRegistrationPartnerOffer();
         setSelectorText("#loadingState h2", activeLocale === "uk" ? "Завантажуємо дані…" : "Loading data…");
         setSelectorText("#loadingState .loading-card p:last-child", activeLocale === "uk" ? "Готуємо вашу актуальну фінансову картину." : "Preparing your latest financial picture.");
@@ -8977,6 +8981,7 @@
         if (topbarContext) topbarContext.hidden = !["overview", "analytics"].includes(target);
         const requests = [];
         if (target === "overview") requests.push(loadGoalOptions(false));
+        if (target === "status" || target === "overview") requests.push(refreshInvestmentsEntry());
         if (target === "add") requests.push(loadTransactionOptions(true));
         if (target === "money") {
           requests.push(loadMoneyOptions(false), loadFamily(false), loadSavingTasks(false));
@@ -9016,6 +9021,7 @@
           achievementsTab.tabIndex = showAchievements ? 0 : -1;
           financePane.hidden = showAchievements;
           achievementsPane.hidden = !showAchievements;
+          if (!showAchievements) refreshInvestmentsEntry();
         }
 
         tabs.forEach(function (tab, index) {
@@ -9896,12 +9902,36 @@
       }
 
       function setInvestmentsEntry(url) {
-        const link = document.getElementById("investmentsEntryLink");
-        if (!link) return;
-        link.hidden = url !== "/app/investments/";
-        if (link.hidden) link.removeAttribute("href");
-        else link.setAttribute("href", url);
+        ++entryGeneration;
+        ["investmentsEntryLink", "overviewInvestmentsEntryLink"].forEach(function (id) {
+          const link = document.getElementById(id);
+          if (!link) return;
+          link.hidden = url !== "/app/investments/";
+          if (link.hidden) link.removeAttribute("href");
+          else link.setAttribute("href", url);
+        });
       }
+
+      // A grant can change while the installed dashboard stays open. Never let
+      // a delayed read overwrite a newer decision, dashboard load or logout.
+      let entryGeneration = 0;
+      function refreshInvestmentsEntry() {
+        if (!sessionEstablished || document.hidden || document.getElementById("dashboardApp").hidden) return;
+        const generation = ++entryGeneration;
+        return getJson(dashboardEntryUrl, false).then(function (payload) {
+          if (generation === entryGeneration) setInvestmentsEntry(payload.investments_entry_url);
+        }).catch(function () {
+          if (generation === entryGeneration) setInvestmentsEntry(null);
+        });
+      }
+
+      document.addEventListener("visibilitychange", function () {
+        if (document.hidden) setInvestmentsEntry(null);
+        else refreshInvestmentsEntry();
+      });
+      window.addEventListener("pageshow", function (event) {
+        if (event.persisted) refreshInvestmentsEntry();
+      });
 
       function loadLiveDashboard() {
         invalidateAccountOptions();

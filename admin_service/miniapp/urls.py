@@ -110,6 +110,7 @@ urlpatterns = [
     path("api/debts/confirm", views.debt_confirm, name="debt-confirm"),
     path("api/debts/cancel", views.debt_cancel, name="debt-cancel"),
     path("api/bootstrap", views.bootstrap, name="bootstrap"),
+    path("api/dashboard-entry", views.dashboard_entry, name="dashboard-entry"),
     path("api/flow", views.flow, name="flow"),
     path("api/categories", views.categories, name="categories"),
     path("api/category-catalog", views.category_catalog, name="category-catalog"),
