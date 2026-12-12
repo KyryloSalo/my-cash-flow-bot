@@ -3067,6 +3067,22 @@ def debt_cancel(request: HttpRequest) -> JsonResponse:
     return _json_ok({"ok": True})
 
 
+@never_cache
+@require_GET
+def dashboard_entry(request: HttpRequest) -> JsonResponse:
+    """Recheck navigation on resume without rebuilding or resetting the dashboard."""
+    from miniapp.investments_canary_boundary import dashboard_entry_url
+
+    authorized = _authorized_user_or_blocked(request)
+    if isinstance(authorized, JsonResponse):
+        return authorized
+    user, _access = authorized
+    url = dashboard_entry_url(request, user)
+    response = _json_ok({"investments_entry_url": url} if url else {})
+    patch_vary_headers(response, ["Cookie"])
+    return response
+
+
 @require_GET
 def bootstrap(request: HttpRequest) -> JsonResponse:
     authorized = _authorized_user_or_blocked(request)

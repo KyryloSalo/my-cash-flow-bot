@@ -135,6 +135,37 @@ class InvestmentsCanaryBoundaryTests(TestCase):
                     else:
                         self.assertNotIn('investments_entry_url', payload)
 
+    def test_entry_refresh_tracks_protected_grant_without_reloading_finance(self):
+        from investments.canary_identity import identity_seal
+        from investments.models import InvestmentCanaryActivation, InvestmentScope
+        from users.models import UserAdminState
+
+        url = '/app/api/dashboard-entry'
+        with override_settings(INVESTMENTS_CANARY_ENABLED=False), patch(
+            'miniapp.views.resolve_access', return_value={'mode': 'active'},
+        ), patch('miniapp.views.build_bootstrap', side_effect=AssertionError('unexpected finance reload')):
+            user = self.login(0, TELEGRAM_OIDC_AUTH_MODE)
+            UserAdminState.objects.create(telegram_user=user, status='active')
+            identity = UserAuthIdentity.objects.get(telegram_user=user)
+            scope = InvestmentScope.objects.create(owner_user_id=user.pk, is_demo=True)
+            self.assertEqual(self.client.get(url).status_code, 200)
+            self.assertEqual(self.client.get(url).json(), {})
+            grant = InvestmentCanaryActivation.objects.create(
+                id=1, identity=identity, scope=scope, identity_seal=identity_seal(identity), seed_sha256='0' * 64,
+            )
+            response = self.client.get(url)
+            self.assertEqual(response.json(), {'investments_entry_url': '/app/investments/'})
+            self.assertIn('no-store', response['Cache-Control'])
+            self.assertIn('Cookie', response['Vary'])
+            with override_settings(INVESTMENTS_CANARY_ACTIVATION_DISABLED=True):
+                self.assertEqual(self.client.get(url).json(), {})
+            grant.delete()
+            denied = self.client.get(url, {'canary': 'true', 'user_id': user.pk})
+            self.assertEqual(denied.json(), {})
+            self.assertIn('no-store', denied['Cache-Control'])
+            self.assertIn('Cookie', denied['Vary'])
+            self.assertEqual(self.client.post(url).status_code, 405)
+
     def test_dashboard_entry_is_absent_without_demo_or_when_disabled(self):
         from investments.models import InvestmentScope
         from miniapp import views
