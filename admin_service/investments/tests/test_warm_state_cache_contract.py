@@ -23,6 +23,19 @@ class WarmStateCacheTests(unittest.TestCase):
         spec.loader.exec_module(module)
         return module, module.WarmStateCache(**kwargs)
 
+    def test_large_compressible_state_reuses_serialized_json(self):
+        import json
+        from decimal import Decimal
+        from django.core.serializers.json import DjangoJSONEncoder
+        module, cache = self.cache()
+        state = {"blob": "x" * (5 * 1024 * 1024), "amount": Decimal("1.2300"), "warnings": []}
+        calls = []
+        build = lambda: calls.append(1) or state
+        first = cache.get("large", build, lambda: None)
+        second = cache.get("large", build, lambda: None)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(json.dumps(first, cls=DjangoJSONEncoder), json.dumps(second, cls=DjangoJSONEncoder))
+
     def test_ttl_expiry_and_slow_build_use_start_time(self):
         now = [0]
         module, cache = self.cache(clock=lambda: now[0])
@@ -44,7 +57,7 @@ class WarmStateCacheTests(unittest.TestCase):
         for key in range(module.MAX_ENTRIES + 3):
             cache.get(key, lambda: {"ok": True}, lambda: None)
         self.assertEqual(len(cache.entries), module.MAX_ENTRIES)
-        cache.get("oversize", lambda: {"blob": "x" * module.MAX_PAYLOAD_BYTES}, lambda: None)
+        cache.get("oversize", lambda: {"blob": "x" * module.MAX_RAW_BYTES}, lambda: None)
         self.assertNotIn("oversize", cache.entries)
         cache.get("pending", lambda: {"warnings": [{"code": "missing_rate"}]}, lambda: None)
         self.assertNotIn("pending", cache.entries)
@@ -113,3 +126,47 @@ class WarmStateCacheTests(unittest.TestCase):
         with self.assertRaises(OSError):
             cache.get("key", failed, lambda: None)
         self.assertEqual(cache.get("key", lambda: {"ok": True}, lambda: None), {"ok": True})
+
+    def test_incompressible_state_rejected_within_decoded_cap(self):
+        import base64
+        import random
+        import json
+        import zlib
+        module, cache = self.cache()
+        state = {"blob": base64.b64encode(random.Random(17).randbytes(5 * 1024 * 1024)).decode()}
+        raw = json.dumps(state, separators=(",", ":")).encode()
+        self.assertLess(len(raw), module.MAX_RAW_BYTES)
+        self.assertGreater(len(zlib.compress(raw, 1)), module.MAX_PAYLOAD_BYTES)
+        cache.get("large", lambda: state, lambda: None)
+        self.assertNotIn("large", cache.entries)
+
+    def test_corrupt_streams_rebuild_without_exposing_entry(self):
+        import zlib
+        module, cache = self.cache(clock=lambda: 0)
+        valid = zlib.compress(b'{"private":true}', 1)
+        variants = [b"invalid", valid[:-1], valid + b"trailing", valid + valid,
+                    zlib.compress(b'{"blob":"' + b'x' * module.MAX_RAW_BYTES + b'"}'),
+                    zlib.compress(b"not-json"), zlib.compress(b'"scalar"'),
+
+                    zlib.compress(b'"\xff"'), b'x' * (module.MAX_PAYLOAD_BYTES + 1)]
+        for payload in variants:
+            with self.subTest(size=len(payload)):
+                cache.entries["key"] = (30, payload)
+                self.assertEqual(cache.get("key", lambda: {"rebuilt": True}, lambda: None), {"rebuilt": True})
+
+    def test_authorization_surrounds_decoding_and_rejects_revoked_hit(self):
+        module, cache = self.cache()
+        cache.get("key", lambda: {"private": True}, lambda: None)
+        original = cache._read
+        steps = []
+        def read(key):
+            steps.append("decode")
+            return original(key)
+        cache._read = read
+        def validate():
+            steps.append("auth")
+            if len(steps) == 3:
+                raise PermissionError("revoked during decode")
+        with self.assertRaises(PermissionError):
+            cache.get("key", lambda: self.fail("warm builder"), validate)
+        self.assertEqual(steps, ["auth", "decode", "auth"])

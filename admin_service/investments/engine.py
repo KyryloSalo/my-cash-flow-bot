@@ -430,14 +430,7 @@ class _Replay:
                           affects_tax=False, currency=currency, account_id=account)
         return dict(balances), ordered
 
-    def result(self, *, include_audit=True, audit_event_ids=None, cash_event_ids=None):
-        for row in self.rows:
-            self.process(row)
-        if cash_event_ids is not None:
-            for event_id in cash_event_ids:
-                if event_id in self.events:
-                    self.events[event_id].pop("cash_at_event", None)
-        cash, movements = self.cash_result(cash_event_ids)
+    def position_result(self, *, include_audit=False):
         positions, lots = [], []
         for key in sorted(self.pools):
             pool = self.pools[key]
@@ -454,6 +447,17 @@ class _Replay:
                               "fee_costs": dict(fee_costs),
                               "cost_currency_excludes_foreign_fees": any(currency != key[2] and amount
                                                                          for currency, amount in fee_costs.items())})
+        return positions, lots
+
+    def result(self, *, include_audit=True, audit_event_ids=None, cash_event_ids=None):
+        for row in self.rows:
+            self.process(row)
+        if cash_event_ids is not None:
+            for event_id in cash_event_ids:
+                if event_id in self.events:
+                    self.events[event_id].pop("cash_at_event", None)
+        cash, movements = self.cash_result(cash_event_ids)
+        positions, lots = self.position_result(include_audit=include_audit)
         if include_audit:
             result = {"engine_version": ENGINE_VERSION, "cash_mode": self.cash_mode,
                       "events": self.events, "positions": positions, "lots": lots,
@@ -483,3 +487,24 @@ def replay(events, rates, *, cash_mode="partial", cash_modes=None, include_audit
     with localcontext() as context:
         context.prec = PRECISION
         return _Replay(events, rates, cash_mode, cash_modes).result(include_audit=include_audit, audit_event_ids=audit_event_ids, cash_event_ids=cash_event_ids)
+
+
+def daily_position_snapshots(events, rates, days, *, cash_modes=None):
+    """Detached position-only cuts of an already fully validated cash ledger.
+
+    Use the same FIFO processor and precision as replay, in one ordered pass.
+    Cash validation/audit belongs to the caller's full replay; settlement dates
+    must never be filtered using the position trade-date cutoffs.
+    """
+    state = _Replay(events, rates, "partial", cash_modes)
+    index = 0
+    for day in days:
+        with localcontext() as context:
+            context.prec = PRECISION
+            while index < len(state.rows) and state.rows[index]["trade_date"] <= day:
+                state.process(state.rows[index])
+                index += 1
+            positions, _ = state.position_result()
+            snapshot = wire(positions)
+        # Do not leave a Decimal context active across a generator suspension.
+        yield snapshot

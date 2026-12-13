@@ -4,6 +4,70 @@ from investments import portfolio_history
 from investments.portfolio_history import historical_portfolio
 
 
+class IncrementalHistoryTests(unittest.TestCase):
+    def test_every_daily_field_matches_prefix_replay_bytes(self):
+        import json
+        from copy import deepcopy
+        from datetime import date, timedelta
+        from decimal import localcontext
+        from investments.engine import replay
+        def event(identifier, kind, day, **fields):
+            return dict(id=identifier, kind=kind, trade_date=day, account_id='a',
+                        currency='USD', sequence=fields.pop('sequence', 1), **fields)
+        events = [
+            event('opening', 'opening_position', '2025-12-31', instrument_id='i',
+                  acquired_date='2025-12-01', quantity='7.1234567890123456789', cost_known=False),
+            event('buy', 'buy', '2026-01-02', instrument_id='i', quantity='3.7', price='13.17',
+                  fees=[dict(currency='EUR', amount='0.19', category='broker', paid_date='2026-01-01')]),
+            event('sell', 'sell', '2026-01-02', sequence=2, instrument_id='i', quantity='1.2', price='15'),
+            event('split', 'split', '2026-01-03', instrument_id='i', ratio='3'),
+            event('transfer', 'position_transfer', '2026-01-04', instrument_id='i', quantity='2.3', destination_account_id='archived'),
+            event('reverse', 'reverse_split', '2026-01-05', instrument_id='i', ratio='0.333333333333333333'),
+            event('unsupported', 'unsupported_corporate_action', '2026-01-06'),
+            event('fx', 'fx', '2026-01-07', amount='2', to_currency='EUR', to_amount='1.8'),
+            event('cash', 'cash_transfer', '2026-01-08', amount='3', destination_account_id='archived'),
+            event('future', 'buy', '2026-02-01', instrument_id='i', quantity='1', price='18',
+                  fees=[dict(currency='USD', amount='0.1', paid_date='2026-01-09')]),
+        ]
+        projection = dict(accounts=[dict(id='a', cash_mode='partial'),
+                                    dict(id='archived', cash_mode='partial', archived=True)],
+                          instruments=[dict(id='i', listings=[dict(exchange='yahoo', ticker='SYN', currency='USD')])],
+                          events=list(reversed(events)), rates={})
+        before = deepcopy(projection)
+        bars = {(date(2025, 12, 30) + timedelta(days=i)).isoformat():
+                dict(price='19.1234', currency='USD', as_of='synthetic', source='synthetic') for i in range(14)}
+        def loader(provider, symbol):
+            return bars if symbol == 'SYN' else {}  # Missing historical FX stays explicit.
+        def reference(events, rates, days, *, cash_modes):
+            for day in days:
+                yield replay([r for r in events if r['trade_date'] <= day], rates,
+                             cash_modes=cash_modes, include_audit=False)['positions']
+        for start in ['2025-12-30', '2026-01-04']:
+            with self.subTest(start=start), localcontext() as context:
+                context.prec = 9  # Engine must restore its own precision for each cut.
+                actual = historical_portfolio(projection, start=start, today='2026-01-13', history_loader=loader)
+                with patch.object(portfolio_history, 'daily_position_snapshots', reference):
+                    expected = historical_portfolio(projection, start=start, today='2026-01-13', history_loader=loader)
+                self.assertEqual(json.dumps(actual, separators=(',', ':')), json.dumps(expected, separators=(',', ':')))
+        self.assertEqual(projection, before)
+
+    def test_daily_history_processes_each_event_at_most_twice(self):
+        from investments.engine import _Replay
+        from datetime import date, timedelta
+        events = [dict(id=str(i), kind='buy', account_id='a', instrument_id='i',
+                       trade_date=(date(2026, 1, 1) + timedelta(days=i)).isoformat(),
+                       quantity='1', price='10', currency='USD') for i in range(40)]
+        projection = dict(accounts=[dict(id='a', cash_mode='partial')], instruments=[], rates={}, events=events)
+        processed = []
+        original = _Replay.process
+        def process(state, row):
+            processed.append(row['id'])
+            return original(state, row)
+        with patch.object(_Replay, 'process', process):
+            historical_portfolio(projection, start='2026-01-01', today='2026-02-15', history_loader=lambda *_: {})
+        self.assertLessEqual(len(processed), 2 * len(events))
+
+
 class HistoryTests(unittest.TestCase):
     @staticmethod
     def binance_projection(currency):
@@ -66,7 +130,7 @@ class HistoryTests(unittest.TestCase):
         self.assertEqual([p['cash_total_usd'] for p in points],
                          ['50.00', '30.00', '30.00', '30.00', '29.00', '29.00', '29.00'])
         self.assertEqual([len(p['positions']) for p in points], [0, 1, 1, 1, 1, 1, 1])
-        self.assertEqual(replay.call_count, 2, 'One full audit and one earlier trade cutoff')
+        self.assertEqual(replay.call_count, 1, 'One full cash/audit replay; position cuts are incremental')
         self.assertEqual(cash.call_count, 3, 'Deposit, purchase and delayed fee each change the cash cutoff')
 
     def test_replays_quantity_by_date_and_keeps_unknown_cash_partial(self):

@@ -5,6 +5,7 @@ from datetime import datetime
 from django.conf import settings
 from django.http import HttpResponse, JsonResponse
 from django.views.decorators.cache import never_cache
+from django.views.decorators.gzip import gzip_page
 from django.views.decorators.http import require_GET, require_POST, require_http_methods
 
 from miniapp.models import YahooQuoteCache
@@ -161,6 +162,7 @@ def binance_price(request):
 
 @never_cache
 @require_GET
+@gzip_page
 def state(request):
     actor = _access(request)
     if isinstance(actor, HttpResponse):

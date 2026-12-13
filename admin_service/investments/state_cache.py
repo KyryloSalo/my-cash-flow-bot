@@ -10,6 +10,7 @@ from collections import OrderedDict
 from datetime import date
 import hashlib
 import json
+import zlib
 from threading import RLock
 from time import monotonic
 
@@ -17,7 +18,8 @@ from django.core.serializers.json import DjangoJSONEncoder
 
 TTL_SECONDS = 30
 MAX_ENTRIES = 8
-MAX_PAYLOAD_BYTES = 4 * 1024 * 1024
+MAX_PAYLOAD_BYTES = 4 * 1024 * 1024  # Stored compressed bytes per entry.
+MAX_RAW_BYTES = 8 * 1024 * 1024  # Bound decoded bytes on admission AND reads.
 
 
 class WarmStateCache:
@@ -34,7 +36,27 @@ class WarmStateCache:
             for expired in [k for k, (until, _) in self.entries.items() if until <= now]:
                 del self.entries[expired]
             entry = self.entries.get(key)
-        return json.loads(entry[1]) if entry is not None else None
+        if entry is None:
+            return None
+        try:
+            payload = entry[1]
+            if not isinstance(payload, bytes) or len(payload) > MAX_PAYLOAD_BYTES:
+                raise ValueError("invalid cache representation")
+            decoder = zlib.decompressobj()
+            raw = decoder.decompress(payload, MAX_RAW_BYTES + 1)
+            if len(raw) > MAX_RAW_BYTES or not decoder.eof or decoder.unused_data or decoder.unconsumed_tail:
+                raise ValueError("invalid cache stream")
+            result = json.loads(raw)
+            if not isinstance(result, dict):
+                raise ValueError("invalid cache state")
+            return result
+        except (ValueError, zlib.error, UnicodeError):
+            # A damaged disposable entry is a miss, never a private-data response.
+            # Do not remove a replacement admitted concurrently for this key.
+            with self.lock:
+                if self.entries.get(key) is entry:
+                    del self.entries[key]
+            return None
 
     def get(self, key, build, validate):
         validate()
@@ -53,12 +75,13 @@ class WarmStateCache:
             now = self.clock()
             result = build()
             validate()
-            encoded = json.dumps(result, cls=DjangoJSONEncoder, separators=(",", ":"))
+            encoded = json.dumps(result, cls=DjangoJSONEncoder, separators=(",", ":")).encode()
             pending = any(row.get("code") == "missing_rate" for row in result.get("warnings", []))
-            # Count provider time against freshness: slow builds never extend TTL.
-            if not pending and self.clock() < now + TTL_SECONDS and len(encoded.encode()) <= MAX_PAYLOAD_BYTES:
+            compressed = zlib.compress(encoded, level=1) if not pending and len(encoded) <= MAX_RAW_BYTES else None
+            # Count provider and compression time against freshness, never extend TTL.
+            if compressed is not None and len(compressed) <= MAX_PAYLOAD_BYTES and self.clock() < now + TTL_SECONDS:
                 with self.lock:
-                    self.entries[key] = (now + TTL_SECONDS, encoded)
+                    self.entries[key] = (now + TTL_SECONDS, compressed)
                     while len(self.entries) > MAX_ENTRIES:
                         self.entries.popitem(last=False)
             return result

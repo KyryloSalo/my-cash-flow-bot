@@ -1,9 +1,11 @@
 import hashlib, json
+from concurrent.futures import ThreadPoolExecutor
+from contextvars import copy_context
 from copy import deepcopy
 from datetime import date, timedelta
 from types import SimpleNamespace
 from decimal import Decimal, localcontext
-from django.db import IntegrityError, transaction, connection
+from django.db import IntegrityError, transaction, connection, close_old_connections, connections
 from django.utils import timezone
 from .demo import selected_scope_id
 from .engine import replay
@@ -263,36 +265,55 @@ def market_valuations(projection):
     # Copy valuation rows, which are edited below, but do not clone the full audit.
     result = {**projection, "valuations": deepcopy(projection.get("valuations", []))}
     instruments = {str(row["id"]): row for row in result.get("instruments", [])}
-    quotes = {}
+    selections = []
+    sources = {}
     for value in result.get("valuations", []):
         instrument = instruments.get(str(value["instrument_id"]), {})
         listings = instrument.get("listings", [])
-        if not isinstance(listings, list):
-            continue
         listing = next((row for row in listings
                         if isinstance(row, dict) and str(row.get("exchange", "")).lower() in {"binance", "yahoo"}
-                        and row.get("currency") == value["currency"] and row.get("ticker")), None)
+                        and row.get("currency") == value["currency"] and row.get("ticker")), None) if isinstance(listings, list) else None
         if listing is None:
+            selections.append(None)
             continue
-        symbol = listing["ticker"]
-        provider = str(listing["exchange"]).lower()
-        key = (provider, symbol)
-        if key not in quotes:
+        key = (str(listing["exchange"]).lower(), listing["ticker"])
+        selections.append(key)
+        # One public symbol may appear in several accounts; the shortest
+        # applicable quote freshness wins, independent of position order.
+        sources[key] = sources.get(key, False) or instrument.get("asset_type") == "crypto"
+
+    def fetch_quote(key, crypto):
+        provider, symbol = key
+        close_old_connections()
+        try:
             try:
                 if provider == "yahoo":
-                    # A crypto ticker moves through the weekend. Bound its
-                    # quote freshness separately from the stock default; all
-                    # refreshes still pass the shared Yahoo provider guard.
                     kwargs = {"cache_model": YahooQuoteCache}
-                    if instrument.get("asset_type") == "crypto":
+                    if crypto:
                         kwargs["ttl"] = timedelta(minutes=5)
                     fetched = get_cached_quote(symbol, **kwargs)
-                    quotes[key] = {"price": fetched.price, "quote_asset": fetched.currency,
-                                   "as_of": fetched.as_of.isoformat(), "stale": fetched.stale}
+                    quote = {"price": fetched.price, "quote_asset": fetched.currency,
+                             "as_of": fetched.as_of.isoformat(), "stale": fetched.stale}
                 else:
-                    quotes[key] = ticker(symbol)
+                    quote = ticker(symbol)
             except (ValueError, OSError):
-                quotes[key] = None
+                quote = None
+            return key, quote
+        finally:
+            # Django connections are thread-local; do not strand one when this
+            # short-lived request pool shuts down, or close the caller's DB.
+            connections.close_all()
+
+    quotes = {}
+    if sources:
+        tasks = [(copy_context(), key, crypto) for key, crypto in sources.items()]
+        with ThreadPoolExecutor(max_workers=min(4, len(tasks))) as pool:
+            for key, quote in pool.map(lambda task: task[0].run(fetch_quote, task[1], task[2]), tasks):
+                quotes[key] = quote
+    for value, key in zip(result.get("valuations", []), selections, strict=True):
+        if key is None:
+            continue
+        provider, symbol = key
         quote = quotes[key]
         if quote is None or quote.get("quote_asset") != value["currency"]:
             value["valuation_status"] = "missing" if value.get("market_value") is None else "stale"
