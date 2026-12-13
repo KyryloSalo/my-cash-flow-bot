@@ -198,6 +198,7 @@
   const metric = (label, value, hint, tone = '') => `<div class="metric"><div class="label">${label}</div><div class="value ${tone}">${value}</div><div class="hint">${hint}</div></div>`;
   function chart() {
     return `<div class="chart-card"><section id="mobileHistory" aria-label="Історія вартості портфеля">
+      <p class="portfolio-area-scale-note">Історія вартості · USD · Поповнення й виведення впливають на графік; це не відкритий P&amp;L.</p>
       <div class="portfolio-area-frame" hidden>
         <div class="portfolio-area-canvas" aria-hidden="true"></div>
         <div class="portfolio-area-gap-cursor" hidden aria-hidden="true"></div>
@@ -318,7 +319,7 @@
       // A trade can exist without a valuation. Keep its day on the axis, never invent a mark.
       for (const day of new Set(visibleTrades.map(tradeDay))) if (!dates.has(day)) series.push({date:day,value:null});
       series.sort((a,b)=>a.date.localeCompare(b.date));
-      area.update(series,amount,visibleTrades,events=>describeTrades(data,amount,esc,events,null,true),{emptyMessage:reason});
+      area.update(series,amount,visibleTrades,events=>describeTrades(data,amount,esc,events,null,true),{emptyMessage:reason,period:historyPeriod});
     };
     buttons.forEach(button=>button.addEventListener('click',()=>{
       if (historyPeriod===button.dataset.historyPeriod) return;

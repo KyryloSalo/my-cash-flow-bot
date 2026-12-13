@@ -196,7 +196,18 @@
     return {minValue:min-padding,maxValue:max+padding};
   }
 
-  if (typeof module !== 'undefined') module.exports = {seriesRuns,clusterPortfolioTrades,minimumPriceRange,chartTimestamp};
+  function absolutePriceRange(known) {
+    // Absolute portfolio value, not a return: include zero without inserting
+    // a synthetic observation. Signed and empty-value portfolios remain bounded.
+    let min = 0, max = 0;
+    for (const point of known) {
+      min = Math.min(min,Number(point.value));
+      max = Math.max(max,Number(point.value));
+    }
+    return {minValue:min,maxValue:max || (min===0 ? .01 : 0)};
+  }
+
+  if (typeof module !== 'undefined') module.exports = {seriesRuns,clusterPortfolioTrades,minimumPriceRange,absolutePriceRange,chartTimestamp};
   if (typeof window === 'undefined') return;
   window.renderVydnoTradeMarkers = renderTradeMarkers;
 
@@ -234,7 +245,7 @@
           fontFamily:styles.getPropertyValue('--vydno-folio-font').trim(),attributionLogo:false},
         localization:{locale:'uk-UA'},
         grid:{vertLines:{visible:false},horzLines:{visible:false}},
-        leftPriceScale:{visible:false},rightPriceScale:{visible:false,autoScale:true,scaleMargins:{top:.07,bottom:.07}},
+        leftPriceScale:{visible:false},rightPriceScale:{visible:true,borderVisible:false,autoScale:true,scaleMargins:{top:.07,bottom:.07}},
         timeScale:{visible:true,borderVisible:false,timeVisible:intraday,minBarSpacing:.01,
           tickMarkFormatter:(time,kind)=>{
             const date = new Date(time*1000);
@@ -406,7 +417,7 @@
     const observer = new ResizeObserver(resize);
     observer.observe(host);
     return {
-      update(rows, amount, operations, describe, {emptyMessage=null}={}) {
+      update(rows, amount, operations, describe, {emptyMessage=null,period=null}={}) {
         sheetOrigin = undefined;
         if (sheet.open) sheet.close();
         clear(true);
@@ -432,7 +443,7 @@
         chart.timeScale().applyOptions({timeVisible:intraday});
         for (const entry of series) chart.removeSeries(entry);
         series = [];
-        const priceRange = minimumPriceRange(known);
+        const priceRange = period==='all' ? absolutePriceRange(known) : minimumPriceRange(known);
         for (const run of seriesRuns(points)) {
           const observed = run.filter(p => 'value' in p);
           const entry = chart.addSeries(lw.AreaSeries, {
