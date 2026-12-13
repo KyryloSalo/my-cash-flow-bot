@@ -72,6 +72,34 @@ Use manual server access only for an explicitly approved incident. Any emergency
 
 ## Current verified release
 
+Current PATCH **0.46.2**, verified December 13, 2026 UTC.
+
+PR #110 (chart) and PR #111 (load/cache/service worker) shipped runtime `b0743ac501fb8933c3a1a6427349e22f398ee833` to `production` at `2026-12-13T18:55:45.280263Z`. Exact-main validation `49133496889` and approved production workflow `49148186414` succeeded; deployment artifact `16691431720` recorded exact-SHA readback and promotion succeeded. Encrypted off-host backup artifact `16690674428` was verified.
+
+First attempt `49135805925` timed out during SCP before installation; it was not a successful deployment and the previous runtime remained active. Only `49148186414` activated this release.
+
+PATCH repairs the existing private investment canary; no broader rollout or new public product surface. Access remains limited to the two approved testers. Financial confirmation, transfers, subscriptions, payments and tax filing behavior are unchanged; canonical portfolio provenance remains synthetic.
+
+The all-time USD historical value plot has a zero-inclusive right axis and visible caption, distinct from open-lot P&L. Short 1D zoom is labeled; missing observations are not fabricated. Conditional true 1D remains unavailable without valid observations/FX.
+
+Backend construction performs one history replay and bounds quote-worker concurrency to 4. Private state uses zlib with at most 4 MiB stored / 8 MiB raw and a 30-second TTL; authorization/session isolation remains enforced. `missing_rate` responses are not cached. Django HTB gzip compresses state. Shared market-history freshness and quote freshness remain separate.
+
+The service worker treats private HTML as network-only with neutral offline 503, while public static assets may be cached. This does not authorize caching private portfolio state as public data.
+
+Local combined matrix: 239 backend/browser tests, 67 Node tests, 24 chart-vendor tests, 30 service-worker tests and 3 UI tests passed; local spec/quality and protected PR/main CI passed. A populated synthetic authenticated fixture with 10 positions, 400 trades and valid dated FX measured cold 3.62 s to warm 0.91 s; the original `missing_rate` fixture was not cached. These are local fixture timings, not production latency.
+
+Parent-verified production evidence: exact server current-release and symlink matched b0743ac501fb8933c3a1a6427349e22f398ee833, six app containers were healthy, public `/app/` returned 200 with `no-store`, three chart JS/CSS blobs matched exact Git bytes, anonymous investments state returned 403, and release promotion succeeded. This documentation dry-run does not repeat production checks.
+
+Physical phones, authenticated production user sessions, production latency and live market quotes were not verified. Local synthetic browser tests and public asset readback do not establish those outcomes. Historical acceptance gaps remain unchanged.
+
+See `code/docs/releases/0.46.2-investment-chart-and-load.md`. Documentation-only synchronization requires reviewed PR/CI/merge and does not redeploy runtime.
+
+### Historical release 0.46.1
+
+Historical PATCH 0.46.1: PR #109 runtime `afa8885c917e3bfb17770ed12a7788191df27854` deployed at `2026-12-13T13:00:45.111171Z`; validation `49110677467`, successful production `49112152102`, deployment artifact `16675951271` and verified encrypted off-host backup. Visible demo wording was removed without changing synthetic provenance; true 1D is conditional or unavailable. Loading skeleton has a 2.8-second pulse cycle (not a fixed loading duration). Market-history caching and quote freshness remain separate. See `code/docs/releases/0.46.1-investment-ux-market-cache.md`.
+
+### Historical release 0.45.6
+
 As of November 19, 2026 UTC (November 20 UTC+03:00), production runtime is `6cf9edb1ef703e9f3623cf196e8e2ef7a8ea0cf4` (PR #93), recorded as PATCH `0.45.6`. Exact-main validation `44601512269` and human-approved production run `44603180478` passed, including immutable bundle verification, encrypted off-host backup, deployment/readback and release promotion. Deployment readback passed at `2026-11-19T23:21:34.215656+00:00`; promotion completed at `2026-11-19T23:21:50Z`. Separate public route readiness passed. The affected existing member resolves to `family_full` in PWA and bot without a personal card; PWA reports active with no payment recommendation/banner. Read-only probes forbade new network/provider calls and preserved financial row counts. Both changed source hashes matched exact Git bytes; all six app containers were healthy. See `docs/releases/0.45.6-family-subscription.md` for preserved expiry/revocation gates and verification boundaries, including the preexisting bot sponsor discrepancy follow-up. No production login impersonation, financial mutation or provider call was performed. The six-file canonical replacement manifest requires docs PR review/CI/merge before application. Historical unrelated acceptance gaps remain unchanged. This docs synchronization does not redeploy runtime.
 
 ### Historical release 0.45.5
