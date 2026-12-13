@@ -1,0 +1,95 @@
+{
+  "version": "0.46.0",
+  "runtime_sha": "558f51a2da1ce6932ea4c080c76cce884cc34fcf",
+  "production_run": "49050099892",
+  "production_deployed_at_utc": "2026-12-13T01:22:37.545666+00:00",
+  "apply_policy": "Apply only after docs PR review/CI/merge. Validate exact raw SHA256 baselines, unique anchors, stable top-level headings, BOM/newlines and preserved historical warnings. Compare rendered output and keep runtime SHA distinct. No runtime redeploy.",
+  "files": [
+    {
+      "path": "VERSION",
+      "base_sha256": "e58fd3128d1d1d00e749b124b24de051d6c0ae24928248422cbca9aa01d6b2a3",
+      "replacements": [
+        {
+          "old": "0.45.9",
+          "new": "0.46.0"
+        }
+      ]
+    },
+    {
+      "path": "docs/VERSIONING.md",
+      "base_sha256": "b9090220e0b6521ac2e1d42e6639dc55841d58a42656785f6923a4055f462b88",
+      "replacements": [
+        {
+          "old": "Last updated: 2026-12-10",
+          "new": "Last updated: 2026-12-13"
+        },
+        {
+          "old": "Current production version: `0.45.9`.",
+          "new": "Current production version: `0.46.0`. PR #107 deployed runtime `558f51a2da1ce6932ea4c080c76cce884cc34fcf` to `production` at `2026-12-13T01:22:37.545666+00:00`. Main validation `49048758566` and approved production run `49050099892` passed. The deployment receipt recorded `readback=passed`. MINOR: a new, backward-compatible demo mode for two testers. The server confirmed the approved pair and separate demos. The installed PWA on each phone remains unverified. See `code/docs/releases/0.46.0-pwa-investment-navigation.md`.\n\nPrevious production version (historical): `0.45.9`."
+        }
+      ]
+    },
+    {
+      "path": "docs/RELEASE_NOTES.md",
+      "base_sha256": "e0b2b65385e5969212e3d18d2d49329c1d26eb7c977ae3a2c7aa9239e1478f19",
+      "replacements": [
+        {
+          "old": "# Release Notes\n\n",
+          "new": "# Release Notes\n\n## 0.46.0 - 2026-12-13 UTC (deployed; private canary)\n\nPR #107 deployed runtime `558f51a2da1ce6932ea4c080c76cce884cc34fcf` to `production` at `2026-12-13T01:22:37.545666+00:00`. Main validation `49048758566` and approved production run `49050099892` passed. The deployment receipt recorded `readback=passed`.\n\nMINOR: The two approved testers can switch between Інвестиції and Фінанси in the PWA header. Each mode has five labeled controls. Other users keep finance navigation without the switch. Subscriptions and payments did not change. Податки shows Скоро.\n\nLocal tests covered switching, revocation and upgrade from the previous service worker. All eight production services were healthy and 45 public route checks passed. The server confirmed the approved pair and separate demos. The installed PWA on each phone remains unverified. See `code/docs/releases/0.46.0-pwa-investment-navigation.md`.\n\n"
+        }
+      ]
+    },
+    {
+      "path": "docs/CURRENT_STATE.md",
+      "base_sha256": "49531e1aae5daef3756052f431a5c91750a875cc68905c10cd4f3a5e0fa0828d",
+      "replacements": [
+        {
+          "old": "Last updated: 2026-12-10",
+          "new": "Last updated: 2026-12-13"
+        },
+        {
+          "old": "## Runtime delivery status — 2026-12-10 UTC (0.45.9)",
+          "new": "## Runtime delivery status — 2026-12-13 UTC (0.46.0)\n\nPR #107 deployed runtime `558f51a2da1ce6932ea4c080c76cce884cc34fcf` to `production` at `2026-12-13T01:22:37.545666+00:00`. Main validation `49048758566` and approved production run `49050099892` passed. The deployment receipt recorded `readback=passed`.\n\nThe two approved testers can switch between Інвестиції and Фінанси in the PWA header. Each mode has five labeled controls. Other users keep finance navigation without the switch. Subscriptions and payments did not change.\n\nThe server confirmed the approved pair and separate demos. The installed PWA on each phone remains unverified. Anonymous state access returned `403`; five public assets matched the shipped revision. See `code/docs/releases/0.46.0-pwa-investment-navigation.md`.\n\n## Previous runtime delivery status — 2026-12-10 UTC (0.45.9)"
+        }
+      ]
+    },
+    {
+      "path": "README.md",
+      "base_sha256": "13aeb5c488fc1f5f1f24decd499f81e3ecaf929204a65df3141bdfa4a71424c2",
+      "replacements": [
+        {
+          "old": "## Current Mini App Delivery\n\nCurrent production release: **0.45.9**.",
+          "new": "## Current Mini App Delivery\n\nCurrent production release: **0.46.0**. PR #107 deployed `558f51a2da1ce6932ea4c080c76cce884cc34fcf` on **2026-12-13 UTC**. The two approved testers can switch between Інвестиції and Фінанси in the PWA header. Each mode has five labeled controls. Other users keep finance navigation without the switch. Subscriptions and payments did not change. The server confirmed the approved pair and separate demos. The installed PWA on each phone remains unverified. See `code/docs/releases/0.46.0-pwa-investment-navigation.md`.\n\n## Previous Mini App Delivery (0.45.9)\n\nPrevious production release: **0.45.9**."
+        }
+      ]
+    },
+    {
+      "path": "docs/MINI_APP_API_SPEC.md",
+      "base_sha256": "528da3cd96caae1444e9135560521803bfedfdea16765d7cb0d66a831532ecea",
+      "replacements": [
+        {
+          "old": "Updated: 2026-11-15",
+          "new": "Updated: 2026-12-13"
+        },
+        {
+          "old": "Main first-screen payload. Must be enough to render dashboard with one request after auth.",
+          "new": "Main first-screen payload. Must be enough to render dashboard with one request after auth.\n\n**Private investment entry (0.46.0).** For the two approved testers, an eligible session with a ready personal demo receives `investments_entry_url: \"/app/investments/\"` in bootstrap. Otherwise a successful bootstrap omits the field. `GET /app/api/dashboard-entry` rechecks eligibility without fetching the dashboard. Its successful response contains that field or `{}`. Responses containing the entry are private, `no-store` and vary by cookie. Authentication and access errors are not empty success responses. Neither the URL nor the switch authorizes the shell or the state API; the server checks access again."
+        }
+      ]
+    },
+    {
+      "path": "docs/SAVINGS_AND_INVESTMENTS_SPEC.md",
+      "base_sha256": "b1a4083600685e82f358d814ee4a4e378fc3ca91e07566479fd77ce8384d42aa",
+      "replacements": [
+        {
+          "old": "Updated: 2026-05-03",
+          "new": "Updated: 2026-12-13"
+        },
+        {
+          "old": "## Canonical UX Note",
+          "new": "## Private investment demo (0.46.0)\n\nOnly the two approved testers with an eligible session and a ready personal demo can switch modes in the PWA header. `/app/investments/` opens a protected demo, not a real investment account. Other users keep the usual financial controls without the switch.\n\n- **Фінанси:** Огляд, Гроші, Додати, Аналітика, Статус.\n- **Інвестиції:** Дашборд, Портфель, Додати, Операції, Податки. Додати opens the demo dialog. Податки displays Скоро; it does not enable filing.\n\nSwitching modes does not create a transaction or change a subscription. See `code/docs/releases/0.46.0-pwa-investment-navigation.md`.\n\n## Canonical UX Note"
+        }
+      ]
+    }
+  ]
+}
