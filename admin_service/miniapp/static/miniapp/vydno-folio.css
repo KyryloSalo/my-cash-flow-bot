@@ -330,6 +330,7 @@ body.calm-fintech-v2 #investmentsApp .page { max-width: none; }
   position: relative; isolation: isolate;
   height: calc(clamp(174px, 47vw, 200px) + var(--portfolio-event-footer));
 }
+#investmentsApp .portfolio-area-scale-note { margin: 0 0 8px; color: var(--vydno-folio-muted); font-size: 11px; line-height: 1.4; }
 #investmentsApp .portfolio-area-canvas, #investmentsApp .portfolio-area-scrub { position: absolute; inset: 0; }
 #investmentsApp .portfolio-area-canvas { z-index: 0; inset-block-end: var(--portfolio-event-footer); pointer-events: none; }
 #investmentsApp .portfolio-area-scrub { z-index: 1; inset-block-end: var(--portfolio-plot-end); cursor: crosshair; touch-action: pan-y; }
