@@ -125,7 +125,7 @@ def intraday_portfolio(projection, *, now=None, history_loader=None):
     now = now or datetime.now(timezone.utc)
     start = now - timedelta(hours=24)
     result = {'currency': 'USD', 'source': 'provider_intraday_close', 'points': [],
-              'start': start.isoformat(), 'end': now.isoformat(), 'interpolated': False,
+              'start': None, 'end': None, 'interpolated': False,
               'status': 'unavailable', 'reason': 'intraday_history_unavailable'}
     # Bound work and serialized output before any provider/cache IO. Reject,
     # never truncate a financial portfolio into a plausible partial total.
@@ -298,6 +298,7 @@ def intraday_portfolio(projection, *, now=None, history_loader=None):
                 point['gap_before'] = True
             points.append(point)
         answer = {**result, 'status': 'available', 'reason': None, 'points': points,
+                  'start': start.isoformat(), 'end': now.isoformat(),
                   'position_baselines': baselines}
         if len(json.dumps(answer, separators=(',', ':'), ensure_ascii=True).encode('utf-8')) > 4 * 1024 * 1024:
             return {**result, 'reason': 'intraday_resource_limit'}

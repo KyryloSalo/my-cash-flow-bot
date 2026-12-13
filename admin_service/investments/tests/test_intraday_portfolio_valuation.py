@@ -24,6 +24,14 @@ def bars(provider, symbol, **kwargs):
             'closed_weekend': symbol == 'SPY'}
 
 class PortfolioValuationTests(unittest.TestCase):
+    def test_unavailable_day_has_no_fake_moving_window_metadata(self):
+        p = projection(); p['cash']['a']['USDT'] = '1'
+        first = intraday_portfolio(p, now=NOW)
+        second = intraday_portfolio(p, now=NOW + timedelta(seconds=1))
+        self.assertEqual(first, second)
+        self.assertIsNone(first['start'])
+        self.assertIsNone(first['end'])
+
     def test_monday_full_session_is_real_1d_without_24h_continuity(self):
         now = datetime(2026, 12, 14, 21, 6, tzinfo=timezone.utc)
         p = projection()
