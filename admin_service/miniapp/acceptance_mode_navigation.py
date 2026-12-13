@@ -1,8 +1,9 @@
 """Real-browser canary mode navigation with isolated synthetic identity."""
 from pathlib import Path
-from datetime import timedelta
+from datetime import timedelta, timezone as utc_timezone
 from decimal import Decimal
 import os
+from unittest.mock import patch
 
 from django.conf import settings
 from django.contrib.sessions.middleware import SessionMiddleware
@@ -54,7 +55,8 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
             for demo in (True, False):
                 scope = InvestmentScope.objects.create(owner_user_id=user.pk, is_demo=demo)
                 InvestmentAccount.objects.create(scope=scope, owner_user_id=user.pk, cash_mode='incomplete',
-                    name=('Портфель ' if demo else 'Real ') + str(len(self.users) + 1))
+                    name=('ДЕМО · Портфель ' if demo else 'Real ') + str(len(self.users) + 1),
+                    broker='DEMO USD' if demo else 'Broker')
             self.users.append(user)
 
     def session_cookie(self, user):
@@ -83,6 +85,56 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
                     browser.close()
         self.assertEqual(before, self.ledger())
         print('MODE ledger unchanged', flush=True)
+
+    def test_authenticated_intraday_chart_uses_server_response_not_daily_carried_points(self):
+        """Synthetic timestamps through real authenticated /state and shipped PWA."""
+        from investments import services
+        before = self.ledger()
+        owner = self.users[0]
+        account = InvestmentAccount.objects.get(scope__owner_user_id=owner.pk, scope__is_demo=True)
+        cookie = self.session_cookie(owner)
+        now = timezone.now().astimezone(utc_timezone.utc).replace(second=0, microsecond=0)
+        first, last = now - timedelta(minutes=20), now - timedelta(minutes=10)
+        original = services.market_valuations
+
+        def synthetic_intraday(projection):
+            data = original(projection)
+            data['portfolio_intraday'] = {
+                'status': 'available', 'currency': 'USD', 'interpolated': False,
+                'start': (now - timedelta(hours=24)).isoformat(), 'end': now.isoformat(),
+                'points': [
+                    {'time': first.isoformat(), 'account_valuations': [{'account_id': str(account.pk), 'market_value_usd': '100'}]},
+                    {'time': last.isoformat(), 'account_valuations': [{'account_id': str(account.pk), 'market_value_usd': '110'}]},
+                ],
+            }
+            return data
+
+        with patch.object(services, 'market_valuations', side_effect=synthetic_intraday), sync_playwright() as pw:
+            browser = pw.chromium.launch(headless=True, args=['--disable-gpu'])
+            context = browser.new_context(viewport={'width': 390, 'height': 844}, is_mobile=True,
+                                          has_touch=True, service_workers='block', timezone_id='Europe/Istanbul')
+            try:
+                context.add_cookies([cookie])
+                page = context.new_page()
+                errors = []
+                page.on('pageerror', lambda error: errors.append(type(error).__name__))
+                page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(
+                    self.live_server_url + '/') else route.abort())
+                page.goto(self.live_server_url + '/app/?source=pwa', wait_until='networkidle')
+                expect(page.locator('#appModeSwitch')).to_be_visible()
+                page.locator('#modeInvestmentsLink').click()
+                expect(page.locator('#investmentsApp')).to_be_visible(timeout=15000)
+                page.locator('[data-history-period="1"]').click()
+                expect(page.locator('#mobileHistory .portfolio-area-frame')).to_be_visible()
+                self.assertGreater(page.locator('#mobileHistory .portfolio-area-canvas canvas').count(), 0)
+                self.assertIn('USD', page.locator('#mobileHistory .portfolio-area-scrub').get_attribute('aria-valuetext'))
+                page.locator('[data-history-period="all"]').click()
+                self.assertFalse(errors, errors)
+            finally:
+                context.close()
+                browser.close()
+        self.assertEqual(before, self.ledger())
+        print('MODE authenticated intraday synthetic fixture PASS, ledger unchanged', flush=True)
 
     def journey(self, browser, engine, width, actor, session):
         ctx = browser.new_context(viewport={'width': width, 'height': 844}, is_mobile=width < 500,
@@ -144,12 +196,21 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
             with page.expect_response(lambda r: '/app/api/investments/state/' in r.url) as result:
                 loc('#modeInvestmentsLink').click()
             self.assertEqual(result.value.status, 200)
-            self.assertEqual([row['name'] for row in result.value.json()['accounts']], [f'Портфель {actor + 1}'])
+            # The canonical private API/exports retain provenance, while the
+            # authenticated PWA projects only the two exact seeded canary names.
+            self.assertEqual([row['name'] for row in result.value.json()['accounts']], [f'ДЕМО · Портфель {actor + 1}'])
             expect(loc('#investmentsApp')).to_be_visible()
+            expect(loc('.investment-demo-label')).to_have_count(0)
+            expect(loc('#invAccountFilter')).to_contain_text(f'Портфель {actor + 1}')
+            self.assertNotIn('ДЕМО', loc('#investmentScreen').inner_text())
+            self.assertNotIn('Демонстраційний', loc('#investmentScreen').inner_text())
             expect(loc('[data-app-mode=investments]')).to_have_attribute('aria-pressed', 'true')
             page.wait_for_load_state('networkidle')
             capture('dashboard')
             check_dock(['Дашборд', 'Портфель', 'Додати', 'Операції', 'Податки'])
+            loc('[data-history-period="1"]').click()
+            expect(loc('#mobileHistory .portfolio-area-empty')).to_contain_text('внутрішньоденних котирувань')
+            loc('[data-history-period="all"]').click()
             self.assertEqual(geometry(), start)
             if width == 390:
                 # Background the PWA, then require a fresh gate decision before resuming.

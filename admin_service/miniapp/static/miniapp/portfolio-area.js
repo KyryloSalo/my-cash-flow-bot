@@ -4,8 +4,18 @@
   const dayLabel = new Intl.DateTimeFormat('uk-UA', {day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'UTC'});
   const axisDay = new Intl.DateTimeFormat('uk-UA', {day:'2-digit',month:'2-digit',timeZone:'UTC'});
   const axisMonth = new Intl.DateTimeFormat('uk-UA', {month:'short',timeZone:'UTC'});
+  const intradayLabel = new Intl.DateTimeFormat('uk-UA', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  const axisTime = new Intl.DateTimeFormat('uk-UA', {hour:'2-digit',minute:'2-digit'});
   const tradeLabel = {buy:'Купівля',sell:'Продаж'};
   const tradeDate = day => dayLabel.format(new Date(day+'T00:00:00Z'));
+  function chartTimestamp(date) {
+    if (typeof date !== 'string') return null;
+    const daily = /^\d{4}-\d{2}-\d{2}$/.test(date);
+    const instant = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(date);
+    if (!daily && !instant) return null;
+    const milliseconds=Date.parse(daily ? date+'T00:00:00Z' : date);
+    return Number.isFinite(milliseconds) ? Math.floor(milliseconds/1000) : null;
+  }
 
   // Compare actual CSS-pixel positions after the chart fits the selected range.
   // Bound each cluster to its first day so a long chain of near days cannot
@@ -159,6 +169,7 @@
     let run;
     for (const point of points) {
       if (point.value == null) {run = null;continue;}
+      if (point.breakBefore) run = null;
       if (!run) {run = [];runs.push(run);}
       run.push({time:point.time,value:Number(point.value)});
     }
@@ -166,7 +177,7 @@
       const first = new Map(runs[0].map(p => [p.time,p]));
       // One series carries all missing timestamps; the other series only
       // need their own observations. Keep the time axis shared and sparse.
-      runs[0] = points.flatMap(({time,value}) => first.has(time) ? [first.get(time)] : value == null ? [{time}] : []);
+      runs[0] = points.flatMap(({time,value,breakBefore}) => first.has(time) ? [first.get(time)] : value == null || breakBefore ? [{time}] : []);
     }
     return runs;
   }
@@ -185,7 +196,7 @@
     return {minValue:min-padding,maxValue:max+padding};
   }
 
-  if (typeof module !== 'undefined') module.exports = {seriesRuns,clusterPortfolioTrades,minimumPriceRange};
+  if (typeof module !== 'undefined') module.exports = {seriesRuns,clusterPortfolioTrades,minimumPriceRange,chartTimestamp};
   if (typeof window === 'undefined') return;
   window.renderVydnoTradeMarkers = renderTradeMarkers;
 
@@ -206,10 +217,10 @@
     const color = token => styles.getPropertyValue(`--vydno-folio-${token}`).trim();
     const ink = color('action'), paper = color('paper');
     const lw = window.LightweightCharts;
-    let chart, series = [], points = [], selected = -1, gesture, format, tradeDetails;
+    let chart, series = [], points = [], selected = -1, gesture, format, tradeDetails, intraday = false;
     let timelineFrame = 0, pointIndex = new Map(), byDay = new Map(), missing = [], sheetOrigin;
     const seriesByTime = new Map();
-    const label = p => dayLabel.format(new Date(p.time * 1000));
+    const label = p => (intraday ? intradayLabel : dayLabel).format(new Date(p.time * 1000));
     const fit = () => {
       if (!points.length) return;
       // Keep a few pixels at the ends for the crosshair dot, even over a full year.
@@ -224,9 +235,10 @@
         localization:{locale:'uk-UA'},
         grid:{vertLines:{visible:false},horzLines:{visible:false}},
         leftPriceScale:{visible:false},rightPriceScale:{visible:false,autoScale:true,scaleMargins:{top:.07,bottom:.07}},
-        timeScale:{visible:true,borderVisible:false,timeVisible:false,minBarSpacing:.01,
+        timeScale:{visible:true,borderVisible:false,timeVisible:intraday,minBarSpacing:.01,
           tickMarkFormatter:(time,kind)=>{
             const date = new Date(time*1000);
+            if (intraday && (kind===lw.TickMarkType.Time || kind===lw.TickMarkType.TimeWithSeconds)) return axisTime.format(date);
             if (kind===lw.TickMarkType.Year) return String(date.getUTCFullYear());
             return (kind===lw.TickMarkType.Month ? axisMonth : axisDay).format(date).replace(/\.$/,'');
           }},handleScroll:false,handleScale:false,
@@ -394,13 +406,14 @@
     const observer = new ResizeObserver(resize);
     observer.observe(host);
     return {
-      update(rows, amount, operations, describe) {
+      update(rows, amount, operations, describe, {emptyMessage=null}={}) {
         sheetOrigin = undefined;
         if (sheet.open) sheet.close();
         clear(true);
         format = amount; byDay = tradeDays(operations); tradeDetails = describe;
         timeline.replaceChildren();
-        points = rows.map(({date,value}) => ({date,value,time:Date.parse(date+'T00:00:00Z')/1000}));
+        intraday = rows.some(row=>typeof row.date==='string' && row.date.includes('T'));
+        points = rows.map(({date,value,breakBefore}) => ({date,value,breakBefore,time:chartTimestamp(date)})).filter(point=>point.time!=null);
         pointIndex = new Map(points.map((point,index) => [point.date,index]));
         const known = points.filter(p => p.value != null);
         const available = !!(known.length && lw);
@@ -408,7 +421,7 @@
         unplotted.hidden = !missing.length;
         unplotted.textContent = 'Переглянути операції за період';
         status.hidden = available;
-        status.textContent = known.length ? 'Графік недоступний. Оновіть сторінку.' : 'Немає історичних котирувань';
+        status.textContent = known.length ? 'Графік недоступний. Оновіть сторінку.' : (emptyMessage || 'Немає історичних котирувань');
         frame.hidden = !available;
         timeline.hidden = !available;
         scrub.hidden = !available;
@@ -416,6 +429,7 @@
         seriesByTime.clear();
         if (!available) {chart?.remove();chart=null;series=[];return;}
         if (!chart) init();
+        chart.timeScale().applyOptions({timeVisible:intraday});
         for (const entry of series) chart.removeSeries(entry);
         series = [];
         const priceRange = minimumPriceRange(known);

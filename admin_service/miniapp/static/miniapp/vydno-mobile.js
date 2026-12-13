@@ -38,7 +38,35 @@
     const first=all.findIndex(p=>[...(p.positions || []),...(p.cash_valuations || [])].some(r=>(!filter || r.account_id===filter) && Number(r.quantity??r.market_value)!==0));
     return first < 0 ? [] : all.slice(first);
   }
-  function dashboardPosition(row, history, periods, period, end, firstChartDate) {
+  function dashboardPosition(row, history, periods, period, end, firstChartDate, intraday) {
+    if (period==='1') {
+      const unknown={row:{...row,cost_currency:null,cost_currency_excludes_foreign_fees:false},move:null};
+      // Availability certifies complete USD history with no within-window ledger
+      // changes. Daily closes and acquisition cost cannot certify this baseline.
+      const baseline=intraday?.position_baselines?.[positionId(row)];
+      if (intraday?.status!=='available' || intraday.currency!=='USD' || intraday.stale
+          || row.currency!=='USD' || !baseline || !positive(baseline.baseline_market_value_usd)
+          || !positive(row.price) || !positive(row.quantity) || !isDecimal(row.market_value)
+          || !isDecimal(row.market_value_usd) || row.valuation_status==='stale' || row.quote_status==='stale') return unknown;
+      if (parts(subtract(multiply(row.quantity,row.price),row.market_value))[0]!==0n
+          || parts(subtract(row.market_value,row.market_value_usd))[0]!==0n) return unknown;
+      const start=Date.parse(intraday.start), finish=Date.parse(intraday.end);
+      const first=Date.parse(baseline.first_quote_as_of), last=Date.parse(baseline.last_quote_as_of), quote=Date.parse(row.quote_as_of);
+      if (![start,finish,first,last,quote].every(Number.isFinite) || start>=finish || first>last || last>finish || quote>finish) return unknown;
+      const basis=baseline.baseline_market_value_usd;
+      if (baseline.status==='carried_market_closed') {
+        // A certified unchanged Friday close can yield zero P&L, but is not a
+        // measured intraday price move. Any different quote/value stays unknown.
+        if (first!==last || last>start || finish-last>4*86400000 || quote!==last
+            || parts(subtract(row.market_value,basis))[0]!==0n) return unknown;
+        return {row:{...row,cost_currency:basis,cost_currency_excludes_foreign_fees:false},move:null};
+      }
+      if (baseline.status!=='moving' || Math.abs(first-start)>300000 || finish-last>600000
+          || quote<last || quote-last>300000 || finish-quote>600000) return unknown;
+      const change=subtract(row.market_value,basis), [sign]=parts(change);
+      return {row:{...row,cost_currency:basis,cost_currency_excludes_foreign_fees:false},
+        move:{tone:sign>0n?'up':sign<0n?'down':'flat',percent:percentage(change,basis),from:baseline.first_quote_as_of,to:row.quote_as_of}};
+    }
     const window=periods?.windows?.[period];
     const start=window?.start, split=periods?.split_dates?.[row.instrument_id];
     const quoteDate=(row.valuation_date || row.quote_as_of)?.slice(0,10);
@@ -103,6 +131,34 @@
     const rows=[...positions,...cash].filter(r=>!filter || r.account_id===filter);
     return rows.some(r=>r.market_value_usd==null)?null:sum(rows.map(r=>r.market_value_usd));
   }
+  function dashboardHistorySeries(history, periods, period, filter, intraday) {
+    if (period==='1') {
+      // Only timestamped, account-level intraday valuations qualify here. A
+      // daily close carried over a weekend must never masquerade as 24h data.
+      const unavailable='Для 1 дня немає внутрішньоденних котирувань.';
+      if (intraday?.status!=='available' || !Array.isArray(intraday.points)) return {series:[],reason:unavailable};
+      const start=Date.parse(intraday.start), end=Date.parse(intraday.end);
+      if (!Number.isFinite(start) || !Number.isFinite(end) || start>=end) return {series:[],reason:unavailable};
+      const seen=new Set();
+      const series=[];
+      for (const point of intraday.points) {
+        const stamp=Date.parse(point.time);
+        if (!Number.isFinite(stamp) || stamp<start || stamp>end || seen.has(stamp)) return {series:[],reason:unavailable};
+        seen.add(stamp);
+        const rows=Array.isArray(point.account_valuations) ? point.account_valuations : [];
+        const selected=filter ? rows.filter(row=>row.account_id===filter) : rows;
+        series.push({date:point.time,value:selected.length && selected.every(row=>isDecimal(row.market_value_usd))
+          ? sum(selected.map(row=>row.market_value_usd)) : null,
+          ...(point.gap_before ? {breakBefore:true} : {})});
+      }
+      series.sort((a,b)=>a.date.localeCompare(b.date));
+      return {series,reason:unavailable};
+    }
+    const start=periods?.windows?.[period]?.start;
+    return {series:chartPoints(history,filter).filter(p=>!start || p.date>=start).map(p=>({
+      date:p.date,value:portfolioValue(p.positions || [],p.cash_valuations || [],filter),
+    })),reason:null};
+  }
   function knownUsd(rows, incomplete=false) {
     const known=rows.map(row=>row.market_value_usd).filter(value=>value!=null);
     return known.length || (!rows.length && !incomplete) ? sum(known) : null;
@@ -123,7 +179,7 @@
     const [w,f]=decimal(negative?-units:units,scale).split('.');
     return {short:label(w,f.replace(/0+$/,'')),exact,rounded:true};
   }
-  if (typeof module !== 'undefined') module.exports = {sum, multiply, subtract, eventMoney, freshness, ledgerMetrics, openPositionMetrics, portfolioValue, positionPerformance, positionDirection, dashboardPosition, historyPaths, positionQuantity};
+  if (typeof module !== 'undefined') module.exports = {sum, multiply, subtract, eventMoney, freshness, ledgerMetrics, openPositionMetrics, portfolioValue, dashboardHistorySeries, positionPerformance, positionDirection, dashboardPosition, historyPaths, positionQuantity};
   if (typeof document === 'undefined') return;
   const root = document.getElementById('investmentsApp');
   if (!root) return;
@@ -253,15 +309,16 @@
       const start=data.dashboard_periods?.windows?.[historyPeriod]?.start;
       const rangeStart=start || data.portfolio_history?.start || points[0]?.date;
       const rangeEnd=data.portfolio_history?.end || points.at(-1)?.date;
-      const visibleTrades=operations.filter(event=>(!rangeStart || tradeDay(event)>=rangeStart) && (!rangeEnd || tradeDay(event)<=rangeEnd));
-      const series=points.filter(p=>!start || p.date>=start).map(p=>({
-        date:p.date,value:portfolioValue(p.positions || [],p.cash_valuations || [],filter),
-      }));
+      // Date-only ledger events cannot be placed at a real intraday timestamp.
+      // The backend exposes a chart only when there are no such in-window writes.
+      const intradayAvailable=historyPeriod==='1' && data.portfolio_intraday?.status==='available';
+      const visibleTrades=intradayAvailable ? [] : operations.filter(event=>(!rangeStart || tradeDay(event)>=rangeStart) && (!rangeEnd || tradeDay(event)<=rangeEnd));
+      const {series,reason}=dashboardHistorySeries(data.portfolio_history,data.dashboard_periods,historyPeriod,filter,data.portfolio_intraday);
       const dates=new Set(series.map(p=>p.date));
       // A trade can exist without a valuation. Keep its day on the axis, never invent a mark.
       for (const day of new Set(visibleTrades.map(tradeDay))) if (!dates.has(day)) series.push({date:day,value:null});
       series.sort((a,b)=>a.date.localeCompare(b.date));
-      area.update(series,amount,visibleTrades,events=>describeTrades(data,amount,esc,events,null,true));
+      area.update(series,amount,visibleTrades,events=>describeTrades(data,amount,esc,events,null,true),{emptyMessage:reason});
     };
     buttons.forEach(button=>button.addEventListener('click',()=>{
       if (historyPeriod===button.dataset.historyPeriod) return;
@@ -413,7 +470,7 @@
     const performanceTone=pnl=>pnl==null?'unavailable':Number(pnl)<0?'negative':Number(pnl)>0?'positive':'neutral';
     const firstChartDate=chartPoints(data.portfolio_history,filter)[0]?.date;
     const dashboardPositions=()=>new Map(rows.map(r=>[positionId(r),dashboardPosition(r,
-      data.asset_price_histories?.[r.instrument_id+'|'+r.currency],data.dashboard_periods,historyPeriod,data.portfolio_history?.end,firstChartDate)]));
+      data.asset_price_histories?.[r.instrument_id+'|'+r.currency],data.dashboard_periods,historyPeriod,data.portfolio_history?.end,firstChartDate,data.portfolio_intraday)]));
     const staleRates=[...new Set([...rows,...cash].map(r=>r.currency))].filter(currency=>currency!=='USD'
       && data.display_rates?.[currency]?.stale && positive(data.display_rates[currency].rate));
     const rateDate=currency=>{

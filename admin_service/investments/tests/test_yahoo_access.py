@@ -165,6 +165,20 @@ class YahooAccessTests(TestCase):
             self.assertEqual(Decimal(waiting.json()["price"]), Decimal("120"))
             provider.assert_called_once()
 
+    def test_crypto_short_ttl_refreshes_a_six_minute_quote_but_stock_default_reuses_it(self):
+        from miniapp.yahoo_quotes import get_cached_quote
+        now = timezone.now()
+        YahooQuoteCache.objects.create(symbol='ETH-USD', price=Decimal('100'), currency='USD',
+                                      as_of=now-timedelta(minutes=6), fetched_at=now-timedelta(minutes=6))
+        with patch('miniapp.yahoo_quotes._admit_refresh', return_value=True), patch(
+                'miniapp.yahoo_quotes.fetch_yahoo_quote',
+                return_value=Quote('ETH-USD', Decimal('102'), 'USD', now)) as provider:
+            self.assertEqual(get_cached_quote('ETH-USD', cache_model=YahooQuoteCache, now=now).price, Decimal('100'))
+            provider.assert_not_called()
+            self.assertEqual(get_cached_quote('ETH-USD', cache_model=YahooQuoteCache,
+                                              now=now, ttl=timedelta(minutes=5)).price, Decimal('102'))
+            provider.assert_called_once()
+
     def test_distinct_tickers_share_the_provider_refresh_budget(self):
         self.login(active=True)
         price_url = reverse("miniapp:investment-yahoo-price")

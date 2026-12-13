@@ -36,6 +36,27 @@ class MarketValuationTests(SimpleTestCase):
         self.assertEqual(state, original)
         self.assertEqual(result["events"], original["events"])
 
+    def test_crypto_yahoo_quote_uses_shorter_freshness_without_changing_stock_default(self):
+        from datetime import timedelta
+        state = self.fixture()
+        state['instruments'][0]['listings'] = [{'exchange':'yahoo','ticker':'ETH-USD','currency':'USDT'}]
+        quote = Quote('ETH-USD', Decimal('100'), 'USDT', datetime(2026, 11, 10, tzinfo=UTC))
+        with patch('miniapp.yahoo_quotes.get_cached_quote', return_value=quote) as provider:
+            state['instruments'][0]['asset_type'] = 'crypto'
+            services.market_valuations(state)
+            self.assertEqual(provider.call_args.kwargs['ttl'], timedelta(minutes=5))
+            provider.reset_mock()
+            state['instruments'][0]['asset_type'] = 'stock'
+            services.market_valuations(state)
+            self.assertNotIn('ttl', provider.call_args.kwargs)
+
+    def test_state_exposes_fail_closed_intraday_without_using_daily_carried_values(self):
+        with patch('investments.binance.ticker', side_effect=ValueError('offline')):
+            result = services.market_valuations(self.fixture())
+        self.assertEqual(result['portfolio_intraday']['points'], [])
+        self.assertEqual(result['portfolio_intraday']['status'], 'unavailable')
+        self.assertEqual(result['portfolio_intraday']['reason'], 'intraday_fx_required')
+
     def fixture(self):
         return {"events": [{"id": "buy", "account_id": "broker", "instrument_id": "btc", "kind": "buy",
                             "quantity": "0.1", "price": "100", "currency": "USDT", "trade_date": "2026-10-05"}],

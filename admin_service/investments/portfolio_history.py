@@ -29,6 +29,38 @@ def preview_two_year_history():
 
 
 def provider_history(provider, symbol):
+    """Public daily bars shared across workers, retained 24h; not live quotes."""
+    from django.core.cache import cache
+    from redis.exceptions import RedisError
+    from miniapp.yahoo_quotes import YahooQuoteError, validate_symbol
+    from .market_history_cache import cached_series
+    symbol = validate_symbol(symbol)
+    if provider not in {'yahoo', 'binance'}:
+        raise ValueError('unsupported history provider')
+    horizon = '2y' if preview_two_year_history() else '1y'
+    key = f'investments:daily-close:v3-shared:{provider}:{symbol}:{horizon}'
+    saved = cache.get(key)
+    if saved is not None:
+        return saved
+    try:
+        shared = cached_series(provider, f'daily:{symbol}:{horizon}',
+                               lambda: _load_provider_history(provider, symbol), fresh_for=4 * 60 * 60)
+        result = {day: {**quote, 'stale': shared['stale']} for day, quote in shared['data'].items()}
+    except (RedisError, ValueError) as error:
+        # No unlocked upstream fallback when the distributed guard is down.
+        previous = cache.get(key + ':last-good')
+        if previous is not None:
+            degraded = {day: {**quote, 'stale': True} for day, quote in previous.items()}
+            cache.set(key, degraded, 30)
+            return degraded
+        raise YahooQuoteError('Shared market history unavailable') from error
+    cache.set(key, result, 30 if shared['stale'] else 4 * 60 * 60)
+    if not shared['stale']:
+        cache.set(key + ':last-good', result, 24 * 60 * 60)
+    return result
+
+
+def _load_provider_history(provider, symbol):
     from django.core.cache import cache
     from miniapp.yahoo_quotes import YahooQuoteError, admit_history_refresh, validate_symbol, validate_currency
     symbol = validate_symbol(symbol)
@@ -81,6 +113,197 @@ def provider_history(provider, symbol):
                                                           'as_of': instant.isoformat(), 'source': 'binance_daily_close'}
     cache.set(key, result, 4 * 60 * 60)
     return result
+
+
+def intraday_portfolio(projection, *, now=None, history_loader=None):
+    """Conditional rolling USD valuation, not an interpolated daily-close chart.
+
+    Current holdings/cash are valid throughout the window only if all ledger
+    dates predate it. Unknown prices produce null account totals, not partial sums.
+    Account rows are compact; per-position baseline evidence is stored once.
+    """
+    now = now or datetime.now(timezone.utc)
+    start = now - timedelta(hours=24)
+    result = {'currency': 'USD', 'source': 'provider_intraday_close', 'points': [],
+              'start': start.isoformat(), 'end': now.isoformat(), 'interpolated': False,
+              'status': 'unavailable', 'reason': 'intraday_history_unavailable'}
+    # Bound work and serialized output before any provider/cache IO. Reject,
+    # never truncate a financial portfolio into a plausible partial total.
+    if (len(projection.get('accounts', [])) > 32 or
+            len(projection.get('positions', [])) > 512 or
+            len(projection.get('instruments', [])) > 1024):
+        return {**result, 'reason': 'intraday_resource_limit'}
+    events = list(projection.get('events', []))
+    events.extend({'trade_date': row.get('date') or row.get('trade_date'), 'currency': row.get('currency')}
+                  for account in projection.get('accounts', []) for row in account.get('opening_cash', []))
+    for event in events:
+        # Ledger and settlements have dates and within-day order, not UTC instants.
+        dates = [event.get('trade_date'), event.get('settlement_date')]
+        dates.extend(fee.get('paid_date', event.get('trade_date')) for fee in event.get('fees', []))
+        try:
+            if not event.get('trade_date'):
+                raise ValueError('unknown_ledger_date')
+            dated = [date.fromisoformat(str(day)) for day in dates if day]
+        except (ValueError, TypeError):
+            return {**result, 'reason': 'intraday_ledger_timestamp_required'}
+        if any(day >= start.date() for day in dated):
+            return {**result, 'reason': 'intraday_ledger_timestamp_required'}
+    currencies = {row.get('currency') for row in projection.get('positions', []) + projection.get('valuations', [])}
+    currencies.update(row.get('currency') for row in events)
+    currencies.update(row.get(key) for row in events for key in ('to_currency', 'withheld_currency'))
+    currencies.update(fee.get('currency') for row in events for fee in row.get('fees', []))
+    currencies.update(currency for balances in projection.get('cash', {}).values() for currency in balances)
+    if currencies - {None, 'USD'}:
+        return {**result, 'reason': 'intraday_fx_required'}
+    from bisect import bisect_right
+    from decimal import InvalidOperation
+    import json
+    from .intraday_market import provider_intraday
+    loader = history_loader or provider_intraday
+    accounts = projection.get('accounts', [])
+    if not accounts or any(a.get('cash_mode') != 'complete' for a in accounts):
+        return {**result, 'reason': 'intraday_cash_incomplete'}
+
+    def number(raw):
+        # Decimal formatting must not expand attacker-sized exponents/precision.
+        if len(str(raw)) > 64:
+            raise ValueError('oversized_intraday_number')
+        value = Decimal(str(raw))
+        if not value.is_finite() or abs(value.adjusted()) > 24 or len(value.as_tuple().digits) > 40:
+            raise ValueError('invalid_intraday_number')
+        return value
+
+    try:
+        ids = [str(a['id']) for a in accounts]
+        if len(set(ids)) != len(ids) or any(len(a) > 128 or '|' in a for a in ids):
+            raise ValueError('invalid_account')
+        instruments = {str(i['id']): i for i in projection.get('instruments', [])}
+        cash = projection.get('cash', {})
+        if set(cash) - set(ids):
+            raise ValueError('unknown_cash_account')
+        balances = {a: sum((number(v) for v in cash.get(a, {}).values()), Decimal('0')) for a in ids}
+        positions, requests, seen = [], set(), set()
+        # Complete discovery/limits BEFORE loading the first symbol.
+        for position in projection.get('positions', []):
+            account, instrument = str(position['account_id']), str(position['instrument_id'])
+            if account not in balances or position.get('currency') != 'USD':
+                raise ValueError('unknown_position_account_or_currency')
+            quantity = number(position['quantity'])
+            if not quantity:
+                continue
+            identity = account + '|' + instrument + '|USD'
+            if len(instrument) > 128 or '|' in instrument or identity in seen:
+                raise ValueError('invalid_position_identity')
+            seen.add(identity)
+            listing = next((l for l in provider_listings(instruments[instrument])
+                            if str(l.get('exchange', '')).lower() == 'yahoo' and l.get('currency') == 'USD'), None)
+            if not listing or not isinstance(listing.get('ticker'), str) or len(listing['ticker']) > 64:
+                raise ValueError('missing_usd_listing')
+            key = ('yahoo', listing['ticker'])
+            requests.add(key)
+            positions.append((account, quantity, key, identity))
+            if len(positions) > 256 or len(requests) > 16:
+                return {**result, 'reason': 'intraday_resource_limit'}
+        histories = {}
+        ordered = sorted(requests)
+        if not ordered:
+            return {**result, 'reason': 'no_moving_intraday_market'}
+        # Cold distinct symbols run concurrently, but each request owns at most
+        # four provider calls. Redis leases/budgets still coordinate workers.
+        with ThreadPoolExecutor(max_workers=min(4, len(ordered))) as pool:
+            loaded = list(pool.map(lambda job: job[0].run(loader, *job[1], now=now),
+                                   [(copy_context(), key) for key in ordered]))
+        for key, series in zip(ordered, loaded, strict=True):
+            if series.get('stale') or series.get('status') != 'available' or series.get('currency') != 'USD':
+                raise ValueError('unavailable_intraday_series')
+            raw = series['points']
+            if not raw or len(raw) > 300:
+                raise ValueError('invalid_intraday_size')
+            parsed = []
+            for quote in raw:
+                stamp = datetime.fromisoformat(quote['time'])
+                as_of = datetime.fromisoformat(quote['as_of'])
+                price = number(quote['price'])
+                if (stamp.tzinfo is None or as_of != stamp or stamp >= now or
+                        now - stamp > timedelta(days=4) or price <= 0):
+                    raise ValueError('invalid_intraday_quote')
+                parsed.append((stamp, price))
+            if any(b[0] <= a[0] for a, b in zip(parsed, parsed[1:])):
+                raise ValueError('unordered_intraday_quotes')
+            closures = []
+            if len(series.get('closed_intervals', [])) > 16:
+                raise ValueError('oversized_closure_metadata')
+            for interval in series.get('closed_intervals', []):
+                left, right, quoted = (datetime.fromisoformat(interval[k]) for k in ('start', 'end', 'quote_as_of'))
+                if (left.tzinfo is None or right.tzinfo is None or quoted != left or left >= right or
+                        right - left > timedelta(days=4) or not any(t == quoted for t, _ in parsed)):
+                    raise ValueError('invalid_market_closure')
+                closures.append((left, right))
+            # Legacy provider seam: verified Friday close, weekends only.
+            if series.get('closed_weekend') is True and not closures:
+                stamp = parsed[-1][0]
+                if now.weekday() not in (5, 6) or stamp > start or now - stamp > timedelta(days=4):
+                    raise ValueError('invalid_closed_market_quote')
+                closures.append((stamp, now))
+            histories[key] = (parsed, [q[0] for q in parsed], closures)
+        # Only actual closes enter the timeline. No invented midnight/now,
+        # no interpolation and no five-minute forward fill across missing bars.
+        timeline = sorted({stamp for parsed, _, _ in histories.values()
+                           for stamp, _ in parsed if start <= stamp < now})
+        if not timeline:
+            return {**result, 'reason': 'no_moving_intraday_market'}
+        if len(timeline) > 300:
+            return {**result, 'reason': 'intraday_resource_limit'}
+        # One indexed lookup per symbol/sample, not reverse scanning per position.
+        sampled = {}
+        for key, (parsed, stamps, closures) in histories.items():
+            values = []
+            for instant in timeline:
+                index = bisect_right(stamps, instant) - 1
+                quote = parsed[index] if index >= 0 else None
+                if quote and quote[0] != instant and not any(
+                        left == quote[0] and left <= instant < right for left, right in closures):
+                    quote = None
+                values.append(quote)
+            sampled[key] = values
+        baselines = {}
+        incomplete = {key: any(q is None for q in samples) for key, samples in sampled.items()}
+        grouped = {}
+        for account, quantity, key, identity in positions:
+            grouped[(account, key)] = grouped.get((account, key), Decimal('0')) + quantity
+            samples = sampled[key]
+            first, last = samples[0], samples[-1]
+            baselines[identity] = {
+                'baseline_market_value_usd': format(quantity * first[1], 'f') if first else None,
+                'first_quote_as_of': first[0].isoformat() if first else None,
+                'last_quote_as_of': last[0].isoformat() if last else None,
+                'status': ('unavailable' if incomplete[key] else
+                           'moving' if any(q[0] == t for q, t in zip(samples, timeline)) else 'carried_market_closed')}
+        points = []
+        for index, instant in enumerate(timeline):
+            totals = dict(balances)
+            unknown = set()
+            for (account, key), quantity in grouped.items():
+                quote = sampled[key][index]
+                if quote is None:
+                    unknown.add(account)
+                else:
+                    totals[account] += quantity * quote[1]
+            point = {'time': instant.isoformat(), 'account_valuations': [
+                {'account_id': a, 'market_value_usd': None if a in unknown else format(totals[a], 'f')}
+                for a in ids]}
+            # A real next-session sample is not continuous with the previous
+            # close. Mark breaks without synthesizing a fake null price/bar.
+            if index and instant - timeline[index-1] > timedelta(minutes=5):
+                point['gap_before'] = True
+            points.append(point)
+        answer = {**result, 'status': 'available', 'reason': None, 'points': points,
+                  'position_baselines': baselines}
+        if len(json.dumps(answer, separators=(',', ':'), ensure_ascii=True).encode('utf-8')) > 4 * 1024 * 1024:
+            return {**result, 'reason': 'intraday_resource_limit'}
+        return answer
+    except (ValueError, InvalidOperation, OSError, httpx.HTTPError, KeyError, TypeError, IndexError, AttributeError, OverflowError):
+        return {**result, 'reason': 'intraday_account_valuation_unavailable'}
 
 
 def historical_portfolio(projection, *, today=None, start=None, history_loader=provider_history):

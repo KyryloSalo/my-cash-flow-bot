@@ -86,7 +86,8 @@ class InvestmentsCanaryBoundaryTests(TestCase):
                 self.assertRedirects(callback, '/app/investments/', fetch_redirect_response=False)
                 entry = client.get(callback['Location'])
                 if index in (0, 1):
-                    self.assertContains(entry, 'Демонстраційний портфель')
+                    self.assertContains(entry, 'Мої інвестиції')
+                    self.assertNotContains(entry, 'Демонстраційний портфель')
                 else:
                     self.assertRedirects(entry, '/app/', fetch_redirect_response=False)
                     self.assertEqual(client.get('/app/api/investments/state/').status_code, 403)
@@ -131,7 +132,9 @@ class InvestmentsCanaryBoundaryTests(TestCase):
                         self.assertEqual(payload['investments_entry_url'], '/app/investments/')
                         self.assertIn('no-store', response['Cache-Control'])
                         self.assertIn('Cookie', response['Vary'])
-                        self.assertContains(self.client.get(payload['investments_entry_url']), 'Демонстраційний портфель')
+                        entry = self.client.get(payload['investments_entry_url'])
+                        self.assertContains(entry, 'Мої інвестиції')
+                        self.assertNotContains(entry, 'Демонстраційний портфель')
                     else:
                         self.assertNotIn('investments_entry_url', payload)
 
@@ -191,7 +194,8 @@ class InvestmentsCanaryBoundaryTests(TestCase):
                 response = self.client.get('/app/investments/')
             self.assertEqual(response.status_code, 200)
             self.assertTemplateUsed(response, 'miniapp/investments_canary.html')
-            self.assertContains(response, 'Демонстраційний портфель')
+            self.assertContains(response, 'Мої інвестиції')
+            self.assertNotContains(response, 'Демонстраційний портфель')
             self.assertContains(response, 'investments.js')
             self.assertContains(response, 'id="appModeSwitch"', count=1)
             self.assertContains(response, 'id="notificationBell"', count=1)

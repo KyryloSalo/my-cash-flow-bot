@@ -167,8 +167,18 @@ def state(request):
         return actor
     try:
         family_id = _family_scope(actor)
-        from .services import market_valuations
-        result = market_valuations(_services().state(actor.pk, family_id=family_id, cached=True))
+        from .state_cache import warm_state
+        result = warm_state(request, actor, family_id, state_service=_services())
+        # A cold producer can wait on providers/the process cache lock. Recheck
+        # the session identity and selected financial context before disclosing.
+        current_actor = _access(request)
+        if isinstance(current_actor, HttpResponse):
+            return current_actor
+        if (current_actor.pk != actor.pk
+                or getattr(current_actor, "created_at", None) != getattr(actor, "created_at", None)):
+            raise DomainError("identity_changed", "Your account identity changed. Refresh again.")
+        if _family_scope(current_actor) != family_id:
+            raise DomainError("scope_changed", "Your financial context changed. Refresh again.")
         if "page" in request.GET:
             from .paging import page_state
             result = page_state(result, request.GET)
