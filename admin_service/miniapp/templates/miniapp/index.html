@@ -117,7 +117,7 @@
   data-achievements-pins-url="{% url 'miniapp:gamification:pins' %}"
   data-achievements-notification-claim-url="{% url 'miniapp:gamification:notification-claim' %}"
   data-achievements-notification-ack-url="{% url 'miniapp:gamification:notification-ack' %}"
-  data-service-worker-url="{% url 'miniapp:service-worker' %}?v={{ miniapp_asset_version }}"
+  data-service-worker-url="{% url 'miniapp:service-worker' %}?v=private-shell-v2-{{ miniapp_asset_version }}"
   data-dev-auth-enabled="{% if dev_auth_enabled %}true{% else %}false{% endif %}"
   data-preview-enabled="{% if preview_enabled %}true{% else %}false{% endif %}"
   data-default-period-label="{{ default_period_label }}"

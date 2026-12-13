@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 import re
 import httpx
-from .engine import replay
+from .engine import replay, daily_position_snapshots
 from .portfolio_cash import assessed_cash
 
 
@@ -380,7 +380,8 @@ def historical_portfolio(projection, *, today=None, start=None, history_loader=p
     # parent trade. Replay all events once; only positions use trade-date cuts.
     cash_ledger = replay(events, rates, cash_modes=modes)
     trade_days = {row['trade_date'] for row in events}
-    last_trade_day = max(trade_days, default='')
+    cutoffs = sorted({start.isoformat()} | {day for day in trade_days if start.isoformat() <= day <= today.isoformat()})
+    position_cuts = iter(daily_position_snapshots(events, rates, cutoffs, cash_modes=modes))
     cash_days = {row['date'] for row in cash_ledger['cash_movements']}
     daily_positions = daily_cash = None
     points = []
@@ -389,9 +390,7 @@ def historical_portfolio(projection, *, today=None, start=None, history_loader=p
         day_key = day.isoformat()
         # Cache accounting inputs, never prices: valuations still use each day's close and FX.
         if daily_positions is None or day_key in trade_days:
-            daily_positions = (cash_ledger['positions'] if day_key >= last_trade_day else
-                               replay([row for row in events if row['trade_date'] <= day_key], rates,
-                                      cash_modes=modes, include_audit=False)['positions'])
+            daily_positions = next(position_cuts)
         if daily_cash is None or day_key in cash_days:
             daily_cash = assessed_cash(cash_ledger, accounts, as_of=day_key)
         positions, cash_values, gaps = [], [], []

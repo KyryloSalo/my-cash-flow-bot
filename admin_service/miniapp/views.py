@@ -631,10 +631,9 @@ def service_worker(request: HttpRequest) -> HttpResponse:
     favicon_32_url = _versioned_static("miniapp/favicon-32.png")
     favicon_48_url = _versioned_static("miniapp/favicon-48.png")
     script = f"""
-const CACHE_NAME = "vydno-miniapp-shell-{MINIAPP_ASSET_VERSION}";
-const APP_SHELL_URL = "/app/";
+const CACHE_PREFIX = "vydno-miniapp-shell-";
+const CACHE_NAME = CACHE_PREFIX + "private-shell-v2-{MINIAPP_ASSET_VERSION}";
 const SHELL_ASSETS = [
-  APP_SHELL_URL,
   "{app_css_url}",
   "{install_coach_url}",
   "{course_bonus_url}",
@@ -666,7 +665,13 @@ self.addEventListener("install", (event) => {{
 self.addEventListener("activate", (event) => {{
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME).map((key) => caches.delete(key))))
+      .then(() => caches.open(CACHE_NAME))
+      .then(async (cache) => {{
+        // Remove historical private shell keys, including launch-query variants.
+        const keys = await cache.keys();
+        await Promise.all(keys.filter((key) => ["/app/", "/app"].includes(new URL(key.url).pathname)).map((key) => cache.delete(key)));
+      }})
       .then(() => self.clients.claim())
   );
 }});
@@ -682,13 +687,22 @@ self.addEventListener("fetch", (event) => {{
   const isMiniAppStatic = url.pathname.startsWith("/static/miniapp/");
   if (!isAppNavigation && !isMiniAppStatic) return;
 
-  const cacheKey = isAppNavigation ? APP_SHELL_URL : event.request;
+  // Cookie-dependent HTML must never enter a shared Cache Storage key.
+  // Preserve HTTP denials/redirects; only transport loss gets a neutral document.
+  if (isAppNavigation) {{
+    event.respondWith(fetch(event.request).catch(() => new Response(
+      '<!doctype html><html lang="uk"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Немає з’єднання</title><body><h1>Немає з’єднання</h1><p>Перевірте інтернет і спробуйте ще раз.</p><a href="/app/">Спробувати ще раз</a></body></html>',
+      {{status: 503, headers: {{"Content-Type": "text/html; charset=utf-8", "Cache-Control": "private, no-store"}}}}
+    )));
+    return;
+  }}
+  const cacheKey = event.request;
   const fallback = () => caches.open(CACHE_NAME).then((cache) => cache.match(cacheKey));
   event.respondWith(
     fetch(event.request)
       .then(async (response) => {{
         const mime = response.headers.get("Content-Type") || "";
-        const expectedType = isAppNavigation ? mime.startsWith("text/html") : ["text/css", "text/javascript", "application/javascript", "image/", "audio/"].some((type) => mime.startsWith(type));
+        const expectedType = ["text/css", "text/javascript", "application/javascript", "image/", "audio/"].some((type) => mime.startsWith(type));
         const sameOrigin = !response.url || new URL(response.url).origin === self.location.origin;
         if (response.ok && !response.redirected && sameOrigin && expectedType) {{
           const copy = response.clone();
