@@ -193,10 +193,34 @@ class InvestmentsCanaryBoundaryTests(TestCase):
             self.assertTemplateUsed(response, 'miniapp/investments_canary.html')
             self.assertContains(response, 'Демонстраційний портфель')
             self.assertContains(response, 'investments.js')
+            self.assertContains(response, 'id="appModeSwitch"', count=1)
+            self.assertContains(response, 'id="notificationBell"', count=1)
+            self.assertContains(response, 'id="settingsBtn"', count=1)
+            self.assertContains(response, 'id="dashboardApp"', count=1)
+            self.assertContains(response, 'id="investmentsApp"', count=1)
+            self.assertNotContains(response, 'До кабінету')
             self.assertNotContains(response, 'serviceWorker.register')
             self.assertIn('no-store', response['Cache-Control'])
             self.assertIn('Cookie', response['Vary'])
             self.assertIn('csrftoken', response.cookies)
+
+    def test_navigation_fragment_does_not_bypass_the_private_shell_gate(self):
+        from investments.models import InvestmentScope
+
+        def fragment():
+            return self.client.get('/app/investments/', HTTP_X_VYDNO_VIEW='investment-screen')
+
+        user = self.login()
+        self.assertEqual(fragment().status_code, 302)
+        InvestmentScope.objects.create(owner_user_id=user.pk, is_demo=True)
+        response = fragment()
+        self.assertContains(response, 'id="investmentsApp"', count=1)
+        self.assertNotContains(response, '<html')
+        self.assertNotContains(response, 'id="invTaxForm"')
+        self.assertIn('no-store', response['Cache-Control'])
+        self.assertIn('Cookie', response['Vary'])
+        self.login(2)
+        self.assertEqual(fragment().status_code, 302)
 
     def test_api_handler_executes_only_inside_demo_context(self):
         from miniapp import investments_canary_boundary as boundary
