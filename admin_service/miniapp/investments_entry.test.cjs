@@ -8,16 +8,17 @@ const html = fs.readFileSync(path.join(__dirname, 'templates/miniapp/index.html'
 const entry = '/app/investments/';
 
 function dashboard() {
-  const links = ['investmentsEntryLink', 'overviewInvestmentsEntryLink'].map(id => ({
+  const links = ['modeInvestmentsLink'].map(id => ({
     id, hidden: true,
     removeAttribute(name) { delete this[name]; },
     setAttribute(name, value) { this[name] = value; },
   }));
+  const group = { id: 'appModeSwitch', hidden: true };
   const pending = [];
   const context = vm.createContext({
     document: {
       hidden: false,
-      getElementById: id => id === 'dashboardApp' ? { hidden: false } : links.find(link => link.id === id),
+      getElementById: id => id === 'dashboardApp' ? { hidden: false } : id === group.id ? group : links.find(link => link.id === id),
       querySelectorAll: () => [],
       addEventListener() {},
     },
@@ -33,15 +34,15 @@ function dashboard() {
     vm.runInContext(html.slice(from, to), context);
   }
   function expectLinks(visible) {
+    assert.equal(group.hidden, !visible, 'mode switch visibility');
     for (const link of links) {
-      assert.equal(link.hidden, !visible, link.id);
       assert.equal(link.href, visible ? entry : undefined, link.id);
     }
   }
   return { context, pending, expectLinks };
 }
 
-test('Status discovers newly enabled entry and removes both links on denial', async () => {
+test('Status discovers newly enabled mode switch and removes entry on denial', async () => {
   const { context, pending, expectLinks } = dashboard();
   const first = context.showScreen('status');
   assert.equal(pending.length, 1);

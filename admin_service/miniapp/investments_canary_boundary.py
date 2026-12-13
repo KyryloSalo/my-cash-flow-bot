@@ -71,7 +71,16 @@ def dashboard_entry_url(request, user):
 
 @ensure_csrf_cookie
 def _shell(request):
-    return render(request, 'miniapp/investments_canary.html', {'investments_tax_internal_enabled': False})
+    from miniapp.views import _render_app_shell
+
+    # The inline view and the standalone entry pass exactly the same guards.
+    if request.headers.get('X-Vydno-View') == 'investment-screen':
+        response = render(request, 'miniapp/_investments.html', {'investments_tax_internal_enabled': False})
+    else:
+        response = _render_app_shell(request, 'miniapp/investments_canary.html',
+                                     investments_tax_internal_enabled=False, investment_start=True)
+    patch_vary_headers(response, ['X-Vydno-View'])
+    return response
 
 
 def _unavailable():

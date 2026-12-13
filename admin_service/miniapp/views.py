@@ -267,6 +267,21 @@ MINIAPP_ASSET_VERSION = str(
     max(
         _miniapp_asset_stamp("app.css"),
         _miniapp_asset_stamp("app.js"),
+        _miniapp_asset_stamp("investment-shell.js"),
+        _miniapp_asset_stamp("investment-shell.css"),
+        _miniapp_asset_stamp("investments.css"),
+        _miniapp_asset_stamp("investments.js"),
+        _miniapp_asset_stamp("investment-tools.js"),
+        _miniapp_asset_stamp("portfolio-area.js"),
+        _miniapp_asset_stamp("asset-logos.js"),
+        _miniapp_asset_stamp("pwa.css"),
+        _miniapp_asset_stamp("pwa-loading.css"),
+        _miniapp_asset_stamp("pwa-loading.js"),
+        _miniapp_asset_stamp("vydno-mobile.css"),
+        _miniapp_asset_stamp("vydno-mobile.js"),
+        _miniapp_asset_stamp("vydno-folio.css"),
+        _miniapp_file_stamp(MINIAPP_TEMPLATE_PATH.with_name("_investments.html")),
+        _miniapp_file_stamp(MINIAPP_TEMPLATE_PATH.with_name("investments_canary.html")),
         _miniapp_asset_stamp("install-coach.js"),
         _miniapp_asset_stamp("course-bonus.js"),
         _miniapp_asset_stamp("push.js"),
@@ -495,10 +510,15 @@ def _registration_partner_offer(request: HttpRequest):
 @ensure_csrf_cookie
 @require_GET
 def index(request: HttpRequest) -> HttpResponse:
+    return _render_app_shell(request, MINIAPP_TEMPLATE)
+
+
+def _render_app_shell(request, template_name, **extra_context):
     response = render(
         request,
-        MINIAPP_TEMPLATE,
+        template_name,
         {
+            **extra_context,
             "dev_auth_enabled": bool(settings.DEBUG and getattr(settings, "MINIAPP_DEV_TG_USER_ID", None)),
             "preview_enabled": bool(settings.DEBUG),
             "default_period_label": "Цей місяць",

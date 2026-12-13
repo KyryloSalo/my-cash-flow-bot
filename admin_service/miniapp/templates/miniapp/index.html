@@ -20,6 +20,8 @@
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="{% static 'miniapp/app.css' %}?v={{ miniapp_asset_version }}">
   <link rel="stylesheet" href="{% static 'miniapp/achievements-ui.css' %}?v={{ miniapp_asset_version }}">
+  <link rel="stylesheet" href="{% static 'miniapp/investment-shell.css' %}?v={{ miniapp_asset_version }}">
+  <script defer src="{% static 'miniapp/investment-shell.js' %}?v={{ miniapp_asset_version }}"></script>
   <script defer src="{% static 'miniapp/sound-manager.js' %}?v={{ miniapp_asset_version }}" data-sound-base="{% static 'miniapp/sounds/' %}" data-asset-version="{{ miniapp_asset_version }}"></script>
   <script defer src="{% static 'miniapp/install-coach.js' %}?v={{ miniapp_asset_version }}"></script>
   <script defer src="{% static 'miniapp/course-bonus.js' %}?v={{ miniapp_asset_version }}"></script>
@@ -362,6 +364,10 @@
         </div>
 
         <div class="topbar-utilities">
+          <div id="appModeSwitch" role="group" aria-label="Режим застосунку" hidden>
+            <a class="mode-switch-btn" role="button" id="modeInvestmentsLink" data-app-mode="investments" aria-pressed="false">Інвестиції</a>
+            <button type="button" class="mode-switch-btn" data-app-mode="finance" aria-pressed="true">Фінанси</button>
+          </div>
           <button class="icon-btn notification-bell" id="notificationBell" type="button" aria-label="Сповіщення">
             <svg viewBox="0 0 24 24" width="20" height="20" fill="none" aria-hidden="true">
               <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9ZM10 21h4" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -448,6 +454,10 @@
     </section>
 
     <div id="dashboardApp" hidden>
+      <div id="investmentScreen" data-investments-demo{% if investment_start %} data-start-investments{% endif %}>
+        {% block investment_screen %}{% endblock %}
+      </div>
+      <p id="investmentNavigationError" role="alert" hidden></p>
       <section class="screen is-active calm-overview" data-screen="overview">
         <div class="screen-title calm-overview-title">
           <p class="eyebrow">Огляд</p>
@@ -456,7 +466,7 @@
         </div>
 
         <div class="stack calm-overview-stack">
-          <a class="secondary-action" id="overviewInvestmentsEntryLink" hidden>Інвестиції · Демопортфель</a>
+
           <article class="card card-pad achievement-overview" id="achievementsOverviewWidget" hidden>
             <button class="achievement-overview-link" id="achievementsOverviewOpen" type="button">
               <img id="achievementsOverviewMascot" width="72" height="72" alt="" loading="lazy">
@@ -1429,7 +1439,7 @@
               </div>
             </div>
             <div class="account-list" id="investmentList"></div>
-            <a class="secondary-action" id="investmentsEntryLink" hidden>Відкрити інвестиції</a>
+
           </article>
         </div>
         <section class="achievement-status-pane" id="achievementsStatusPane" role="tabpanel" aria-labelledby="statusAchievementsTab" hidden>
@@ -1804,6 +1814,20 @@
     </button>
   </nav>
 
+  <template id="investmentAssets">
+    <link rel="stylesheet" href="{% static 'miniapp/pwa.css' %}?v={{ miniapp_asset_version }}">
+    <link rel="stylesheet" href="{% static 'miniapp/investments.css' %}?v={{ miniapp_asset_version }}">
+    <link rel="stylesheet" href="{% static 'miniapp/pwa-loading.css' %}?v={{ miniapp_asset_version }}">
+    <link rel="stylesheet" href="{% static 'miniapp/vydno-mobile.css' %}?v={{ miniapp_asset_version }}">
+    <link rel="stylesheet" href="{% static 'miniapp/vydno-folio.css' %}?v={{ miniapp_asset_version }}">
+    <script src="{% static 'miniapp/asset-logos.js' %}?v={{ miniapp_asset_version }}"></script>
+    <script src="{% static 'miniapp/pwa-loading.js' %}?v={{ miniapp_asset_version }}"></script>
+    <script src="{% static 'miniapp/investments.js' %}?v={{ miniapp_asset_version }}"></script>
+    <script src="{% static 'miniapp/investment-tools.js' %}?v={{ miniapp_asset_version }}"></script>
+    <script src="{% static 'miniapp/vendor/lightweight-charts/lightweight-charts-5.3.0.js' %}?v={{ miniapp_asset_version }}"></script>
+    <script src="{% static 'miniapp/portfolio-area.js' %}?v={{ miniapp_asset_version }}"></script>
+    <script src="{% static 'miniapp/vydno-mobile.js' %}?v={{ miniapp_asset_version }}"></script>
+  </template>
   {{ partner_offer|json_script:"registration-partner-offer" }}
   <script>
     (function () {
@@ -2603,8 +2627,8 @@
       function setLocale(locale) {
         activeLocale = normalizeLocale(locale);
         document.documentElement.lang = activeLocale;
-        setSelectorText("#investmentsEntryLink", activeLocale === "uk" ? "Відкрити інвестиції" : "Open investments");
-        setSelectorText("#overviewInvestmentsEntryLink", activeLocale === "uk" ? "Інвестиції · Демопортфель" : "Investments · Demo portfolio");
+        setSelectorText("#modeInvestmentsLink", activeLocale === "uk" ? "Інвестиції" : "Investments");
+        setSelectorText('[data-app-mode="finance"]', activeLocale === "uk" ? "Фінанси" : "Finance");
         renderRegistrationPartnerOffer();
         setSelectorText("#loadingState h2", activeLocale === "uk" ? "Завантажуємо дані…" : "Loading data…");
         setSelectorText("#loadingState .loading-card p:last-child", activeLocale === "uk" ? "Готуємо вашу актуальну фінансову картину." : "Preparing your latest financial picture.");
@@ -8967,8 +8991,9 @@
         window.dispatchEvent(new Event("vydno:ready"));
       }
 
-      function showScreen(target) {
-        const navButtons = document.querySelectorAll(".nav-btn");
+      function showScreen(target, options) {
+        if (window.vydnoModes && !window.vydnoModes.beforeScreen(target)) return Promise.resolve(false);
+        const navButtons = document.querySelectorAll(".nav-btn[data-target]");
         const screens = document.querySelectorAll(".screen");
         navButtons.forEach(function (button) {
           const isActive = button.dataset.target === target;
@@ -8979,6 +9004,8 @@
         screens.forEach(function (screen) { screen.classList.toggle("is-active", screen.dataset.screen === target); });
         const topbarContext = document.getElementById("topbarContext");
         if (topbarContext) topbarContext.hidden = !["overview", "analytics"].includes(target);
+        // Returning from a suspended or revoked mode must not start a second access check.
+        if (options?.restoring) return Promise.resolve(true);
         const requests = [];
         if (target === "overview") requests.push(loadGoalOptions(false));
         if (target === "status" || target === "overview") requests.push(refreshInvestmentsEntry());
@@ -8993,7 +9020,8 @@
       }
 
       function setupNavigation() {
-        document.querySelectorAll(".nav-btn, [data-screen-target]").forEach(function (button) {
+        window.vydnoModes?.setup(showScreen);
+        document.querySelectorAll(".nav-btn[data-target], [data-screen-target]").forEach(function (button) {
           button.addEventListener("click", function () {
             showScreen(button.dataset.target || button.dataset.screenTarget);
           });
@@ -9052,6 +9080,7 @@
       }
 
       function setupServiceWorker() {
+        // {% if not investment_start %}
         if (!("serviceWorker" in navigator) || !serviceWorkerUrl) return;
         window.addEventListener("load", function () {
           navigator.serviceWorker.register(serviceWorkerUrl, {
@@ -9061,6 +9090,7 @@
             return registration.update();
           }).catch(function () {});
         });
+        // {% endif %}
       }
 
       function isStandaloneMode() {
@@ -9901,15 +9931,14 @@
         window.dispatchEvent(new Event("vydno:session-reset"));
       }
 
-      function setInvestmentsEntry(url) {
+      function setInvestmentsEntry(url, suspended = false) {
         ++entryGeneration;
-        ["investmentsEntryLink", "overviewInvestmentsEntryLink"].forEach(function (id) {
-          const link = document.getElementById(id);
-          if (!link) return;
-          link.hidden = url !== "/app/investments/";
-          if (link.hidden) link.removeAttribute("href");
-          else link.setAttribute("href", url);
-        });
+        const allowed = url === "/app/investments/";
+        const link = document.getElementById("modeInvestmentsLink");
+        if (allowed) link.setAttribute("href", url);
+        else link.removeAttribute("href");
+        document.getElementById("appModeSwitch").hidden = !allowed;
+        window.vydnoModes?.setAccess(allowed, suspended);
       }
 
       // A grant can change while the installed dashboard stays open. Never let
@@ -9926,7 +9955,7 @@
       }
 
       document.addEventListener("visibilitychange", function () {
-        if (document.hidden) setInvestmentsEntry(null);
+        if (document.hidden) setInvestmentsEntry(null, true);
         else refreshInvestmentsEntry();
       });
       window.addEventListener("pageshow", function (event) {
