@@ -1,6 +1,6 @@
 import hashlib, json
 from copy import deepcopy
-from datetime import date
+from datetime import date, timedelta
 from types import SimpleNamespace
 from decimal import Decimal, localcontext
 from django.db import IntegrityError, transaction, connection
@@ -280,7 +280,13 @@ def market_valuations(projection):
         if key not in quotes:
             try:
                 if provider == "yahoo":
-                    fetched = get_cached_quote(symbol, cache_model=YahooQuoteCache)
+                    # A crypto ticker moves through the weekend. Bound its
+                    # quote freshness separately from the stock default; all
+                    # refreshes still pass the shared Yahoo provider guard.
+                    kwargs = {"cache_model": YahooQuoteCache}
+                    if instrument.get("asset_type") == "crypto":
+                        kwargs["ttl"] = timedelta(minutes=5)
+                    fetched = get_cached_quote(symbol, **kwargs)
                     quotes[key] = {"price": fetched.price, "quote_asset": fetched.currency,
                                    "as_of": fetched.as_of.isoformat(), "stale": fetched.stale}
                 else:
@@ -318,6 +324,8 @@ def market_valuations(projection):
         # short cache for degraded results rather than freezing missing prices.
         cache.set(history_key, history, 30 if history.get('gaps') else 4 * 60 * 60)
     result['portfolio_history'] = history
+    from .portfolio_history import intraday_portfolio
+    result['portfolio_intraday'] = intraday_portfolio({**result, 'accounts': history_accounts})
     from .dashboard_periods import dashboard_periods
     result['dashboard_periods'] = dashboard_periods(result, today)
     from .asset_history import asset_price_histories

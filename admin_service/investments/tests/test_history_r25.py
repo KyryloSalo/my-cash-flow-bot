@@ -20,15 +20,20 @@ class TwoYearHistoryTests(TestCase):
     @override_settings(INVESTMENTS_MARKET_PREVIEW=True)
     def test_preview_provider_requests_bounded_two_year_history(self):
         from django.core.cache import cache
+        from investments.tests.test_shared_market_history import MemoryRedis
         cache.clear()
-        with patch('miniapp.yahoo_quotes.admit_history_refresh', return_value=True), patch('investments.portfolio_history.httpx.Client') as client:
-            client.return_value.__enter__.return_value.get.return_value.json.return_value = {'chart': {'result': [{'meta': {'currency': 'USD'}, 'timestamp': [], 'indicators': {'quote': [{'close': []}]}}]}}
-            provider_history('yahoo', 'AAPL')
-            self.assertEqual(client.return_value.__enter__.return_value.get.call_args.kwargs['params']['range'], '2y')
-        with patch('investments.portfolio_history.httpx.Client') as client:
-            client.return_value.__enter__.return_value.get.return_value.json.return_value = []
-            provider_history('binance', 'BTCUSDT')
-            self.assertEqual(client.return_value.__enter__.return_value.get.call_args.kwargs['params']['limit'], 740)
+        # The host and image suites in CI share the Redis service. Isolate this
+        # provider-argument test from their legitimate shared market history so
+        # a prior 2y AAPL hit cannot skip its mocked upstream request.
+        with patch('investments.market_history_cache._guard_redis', return_value=MemoryRedis()):
+            with patch('miniapp.yahoo_quotes.admit_history_refresh', return_value=True), patch('investments.portfolio_history.httpx.Client') as client:
+                client.return_value.__enter__.return_value.get.return_value.json.return_value = {'chart': {'result': [{'meta': {'currency': 'USD'}, 'timestamp': [], 'indicators': {'quote': [{'close': []}]}}]}}
+                provider_history('yahoo', 'AAPL')
+                self.assertEqual(client.return_value.__enter__.return_value.get.call_args.kwargs['params']['range'], '2y')
+            with patch('investments.portfolio_history.httpx.Client') as client:
+                client.return_value.__enter__.return_value.get.return_value.json.return_value = []
+                provider_history('binance', 'BTCUSDT')
+                self.assertEqual(client.return_value.__enter__.return_value.get.call_args.kwargs['params']['limit'], 740)
 
     @override_settings(INVESTMENTS_MARKET_PREVIEW=True)
     def test_two_year_replay_preserves_cash_and_uses_each_days_fx(self):

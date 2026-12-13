@@ -58,6 +58,15 @@
     return !query || [row.name, ...listings.map(entry => typeof entry === "string" ? entry : entry?.ticker || entry?.symbol)]
       .some(value => normalizeSearch(value).includes(query));
   }
+  function presentationState(response) {
+    if (!demo) return response;
+    // Only the two provisioned canary seed identities have display aliases.
+    // Never mutate the authenticated payload, IDs, ledger evidence or exports.
+    const names = { "ДЕМО · Портфель 1": "Портфель 1", "ДЕМО · Портфель 2": "Портфель 2" };
+    return { ...response, accounts: response.accounts.map(row =>
+      row.broker === "DEMO USD" && Object.hasOwn(names, row.name)
+        ? { ...row, name: names[row.name], broker: "Брокерський рахунок" } : row) };
+  }
   function account(id) { return (data.accounts.find(row => row.id === id) || {}).name || "Рахунок"; }
   function notice(message, error) {
     const node = $("invStatus");
@@ -129,7 +138,7 @@
       invalidateTax();
       closeDialog();
     }
-    data = response;
+    data = presentationState(response);
     if (append && !scopeChanged) {
       data.events = response.events.concat(previous.events);
       data.replay.events = { ...previous.replay.events, ...response.replay.events };
@@ -1245,7 +1254,7 @@
         const response = await fetch(url, { credentials: "same-origin", cache: "no-store", redirect: "error" });
         const mime = format === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/zip";
         if (!response.ok || response.headers.get("Content-Type")?.split(";")[0] !== mime) {
-          throw new Error("Не вдалося завантажити демонстраційний експорт.");
+          throw new Error("Не вдалося завантажити експорт.");
         }
         const blob = await response.blob();
         if (!isCurrent()) return;

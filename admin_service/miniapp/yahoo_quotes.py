@@ -214,11 +214,14 @@ def cached_yahoo_search(query: str, *, client: httpx.Client | None = None) -> li
         raise YahooQuoteError("Yahoo search unavailable") from exc
 
 
-def get_cached_quote(symbol: str, *, cache_model, client: httpx.Client | None = None, now=None) -> Quote:
+def get_cached_quote(symbol: str, *, cache_model, client: httpx.Client | None = None, now=None,
+                     ttl: timedelta = CACHE_TTL) -> Quote:
     symbol = validate_symbol(symbol)
+    if not isinstance(ttl, timedelta) or not timedelta(minutes=1) <= ttl <= CACHE_TTL:
+        raise YahooQuoteError("Invalid quote cache freshness")
     now = now or timezone.now()
     cached = cache_model.objects.filter(symbol=symbol).first()
-    if cached and now - cached.fetched_at < CACHE_TTL:
+    if cached and now - cached.fetched_at < ttl:
         return Quote(symbol, Decimal(cached.price), cached.currency, cached.as_of, False)
     try:
         if not _admit_refresh(symbol):
