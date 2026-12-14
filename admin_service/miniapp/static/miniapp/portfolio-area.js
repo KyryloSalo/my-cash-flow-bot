@@ -185,20 +185,6 @@
     return runs;
   }
 
-  function minimumPriceRange(known) {
-    let min = Infinity, max = -Infinity;
-    for (const point of known) {
-      const value = Number(point.value);
-      min = Math.min(min,value); max = Math.max(max,value);
-    }
-    // Autoscale meaningful moves to the pane; keep a 1% (at least one-cent)
-    // span for nearly flat data. All gap segments use the same price range.
-    const width = Math.max(.01,Math.max(Math.abs(min),Math.abs(max)) * .01);
-    if (max-min >= width) return null;
-    const padding = (width-(max-min))/2;
-    return {minValue:min-padding,maxValue:max+padding};
-  }
-
   function absolutePriceRange(known) {
     // Absolute portfolio value, not a return: include zero without inserting
     // a synthetic observation. Signed and empty-value portfolios remain bounded.
@@ -210,7 +196,7 @@
     return {minValue:min,maxValue:max || (min===0 ? .01 : 0)};
   }
 
-  if (typeof module !== 'undefined') module.exports = {seriesRuns,clusterPortfolioTrades,minimumPriceRange,absolutePriceRange,chartTimestamp};
+  if (typeof module !== 'undefined') module.exports = {seriesRuns,clusterPortfolioTrades,absolutePriceRange,chartTimestamp};
   if (typeof window === 'undefined') return;
   window.renderVydnoTradeMarkers = renderTradeMarkers;
 
@@ -449,7 +435,10 @@
         chart.timeScale().applyOptions({timeVisible:intraday});
         for (const entry of series) chart.removeSeries(entry);
         series = [];
-        const priceRange = period==='all' ? absolutePriceRange(known) : minimumPriceRange(known);
+        // Every period is an absolute portfolio value. Keep zero in the scale
+        // metadata even for short windows; a tight autoscale makes a small
+        // dollar move look like a near-total loss. Never add a fake zero point.
+        const priceRange = absolutePriceRange(known);
         for (const run of seriesRuns(points)) {
           const observed = run.filter(p => 'value' in p);
           const entry = chart.addSeries(lw.AreaSeries, {
