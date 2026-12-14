@@ -77,7 +77,7 @@ jobs:
         run: |
           python -m venv --system-site-packages "$RUNNER_TEMP/pwa-acceptance"
           "$RUNNER_TEMP/pwa-acceptance/bin/python" -m pip install playwright==1.55.0
-          "$RUNNER_TEMP/pwa-acceptance/bin/python" -m playwright install --with-deps chromium
+          "$RUNNER_TEMP/pwa-acceptance/bin/python" -m playwright install --with-deps chromium webkit
           mkdir -p artifacts
           "$RUNNER_TEMP/pwa-acceptance/bin/python" ops/browser_acceptance_smoke.py --server --log artifacts/pwa-browser-result.log 2>&1 | tee artifacts/pwa-browser.log
       - name: Prepare pinned pre-fix visual baseline
@@ -106,6 +106,12 @@ jobs:
           set -o pipefail
           DJANGO_DEBUG=true "$RUNNER_TEMP/pwa-acceptance/bin/python" ops/miniapp_silence_acceptance.py \
             2>&1 | tee artifacts/pwa-silence.log
+      - name: Service worker retired-audio upgrade acceptance
+        shell: bash
+        run: |
+          set -o pipefail
+          DJANGO_DEBUG=true "$RUNNER_TEMP/pwa-acceptance/bin/python" ops/pwa_worker_privacy_acceptance.py \
+            2>&1 | tee artifacts/pwa-worker-privacy.log
       - name: Preserve browser acceptance evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -114,6 +120,7 @@ jobs:
           path: |
             artifacts/pwa-browser*.log
             artifacts/pwa-silence.log
+            artifacts/pwa-worker-privacy.log
             artifacts/investment-visuals.log
             artifacts/investment-visuals/*.png
           if-no-files-found: ignore

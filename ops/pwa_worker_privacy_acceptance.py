@@ -28,7 +28,10 @@ def generated_worker():
 def run():
     from playwright.sync_api import sync_playwright
     worker = generated_worker()
-    state = {'offline': False, 'denied': False}
+    state = {'offline': False, 'denied': False, 'sound_status': 200, 'sound_hits': 0}
+    stale_paths = ['/static/miniapp/sound-manager.js'] + [
+        '/static/miniapp/sounds/' + name + '.mp3'
+        for name in ['achievement', 'error-soft', 'notify', 'success', 'voice-start', 'voice-stop']]
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *args):
@@ -51,11 +54,15 @@ def run():
 
         def do_GET(self):
             if self.path.startswith('/app/sw.js'):
-                return self.reply(200, 'text/javascript', worker.encode())
+                return self.reply(200, 'text/javascript', (worker + ('\n// upgrade fixture' if '?' in self.path else '')).encode())
+            if self.path.split('?')[0] in stale_paths:
+                state['sound_hits'] += 1
             if state['offline']:
                 self.connection.shutdown(socket.SHUT_RDWR)
                 self.connection.close()
                 return
+            if self.path.split('?')[0] in stale_paths:
+                return self.reply(state['sound_status'], 'audio/mpeg', b'Old synthetic click')
             if self.path.startswith('/static/miniapp/'):
                 return self.reply(200, 'text/javascript', b'/* public static fixture */')
             if self.path.startswith('/app/api/'):
@@ -94,7 +101,7 @@ def run():
                         if (name.endsWith('before-silence')) await c.put('/static/miniapp/sounds/notify.mp3', new Response('Old synthetic click'));
                       }
                     }''')
-                    check('worker has no sound precache', 'sound_manager_url' not in worker and '_sound_url' not in worker and '/sounds/' not in worker)
+                    check('worker has no sound precache', 'sound_manager_url' not in worker and '_sound_url' not in worker and '/sounds/' not in worker.split('const SHELL_ASSETS = [', 1)[1].split('];', 1)[0])
                     page.evaluate('navigator.serviceWorker.register("/app/sw.js", {scope:"/app/"}).then(() => navigator.serviceWorker.ready)')
                     page.wait_for_function('navigator.serviceWorker.controller !== null')
                     cache_names = page.evaluate('caches.keys()')
@@ -111,6 +118,34 @@ def run():
                     }''')
                     check('no owned cached personalized navigation', not any('/app' == u.split(origin)[-1].split('?')[0].rstrip('/') for u in keys))
                     check('no owned cached UI sound asset', not any('/static/miniapp/sounds/' in url for url in keys))
+                    # Seed both versioned current cache and unrelated cache before a second
+                    # activation; exercise exact query paths and preserve near misses.
+                    current_cache = page.evaluate("caches.keys().then(ns=>ns.find(n=>n.startsWith('vydno-miniapp-shell-')))")
+                    variants = [p + q for p in stale_paths for q in ['', '?v=old']]
+                    near = ['/static/miniapp/haptic-manager.js', '/static/miniapp/sounds/recording.mp3', '/static/miniapp/sound-manager.js.extra']
+                    page.evaluate("""async ({name, paths, near}) => {
+                      for (const n of [name, 'unrelated-cache']) {
+                        const c = await caches.open(n);
+                        for (const p of [...paths, ...near]) await c.put(p, new Response('Old synthetic click'));
+                      }
+                    }""", {'name': current_cache, 'paths': variants, 'near': near})
+                    # Re-register byte-distinct script to activate with current-cache poison.
+                    page.evaluate("navigator.serviceWorker.register('/app/sw.js?upgrade=1', {scope:'/app/'})")
+                    page.wait_for_function("navigator.serviceWorker.controller.scriptURL.endsWith('?upgrade=1') && navigator.serviceWorker.controller.state === 'activated'")
+                    remaining = page.evaluate('(n)=>caches.open(n).then(c=>c.keys()).then(rs=>rs.map(r=>new URL(r.url).pathname+new URL(r.url).search))', current_cache)
+                    check('activation purges exact sound query variants', not any(p in remaining for p in variants))
+                    check('activation preserves other owned static', all(p in remaining for p in near))
+                    check('activation preserves unrelated sound entries', page.evaluate('(paths)=>caches.open("unrelated-cache").then(async c=>(await Promise.all(paths.map(p=>c.match(p)))).every(Boolean))', variants))
+                    # Re-poison after activation: a stale origin 200, HTTP410, or
+                    # offline transport must never resurrect cached audio.
+                    for mode in ['origin200', 'origin410', 'offline']:
+                        state.update(sound_status=410 if mode == 'origin410' else 200, offline=mode == 'offline')
+                        page.evaluate('(o)=>caches.open(o.name).then(async c=>{for(const p of o.paths) await c.put(p,new Response("Old synthetic click"));})', {'name': current_cache, 'paths': variants})
+                        before_hits = state['sound_hits']
+                        responses = page.evaluate('async paths=>Promise.all(paths.map(async p=>{const r=await fetch(p); return {status:r.status, cache:r.headers.get("cache-control"), body:await r.text()};}))', variants)
+                        check('sound blocked ' + mode, all(r['status'] == 410 and 'no-store' in (r['cache'] or '') and 'Old synthetic click' not in r['body'] for r in responses))
+                        check('sound no network ' + mode, state['sound_hits'] == before_hits)
+                    state.update(offline=False, sound_status=200)
                     static = '/static/miniapp/privacy-public.js'
                     page.evaluate('(url) => fetch(url).then(r=>r.text())', static)
                     check('POST network bypass', page.evaluate('fetch("/app/api/write", {method:"POST"}).then(r=>r.json()).then(r=>r.write)') == 'network-only')
