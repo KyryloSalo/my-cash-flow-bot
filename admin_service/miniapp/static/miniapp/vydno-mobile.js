@@ -403,7 +403,9 @@
         return;
       }
       const values=points.map(p=>Number(p.price)),low=Math.min(...values),high=Math.max(...values);
-      const padding=Math.max((high-low)*.12,high*.01,0.000001),bottom=Math.max(0,low-padding),top=high+padding;
+      // Absolute native prices share a real zero baseline in every period.
+      // Axis bounds are not price samples; flat and microprice histories stay finite.
+      const padding=Math.max((high-low)*.12,high*.01,0.000001),bottom=0,top=high+padding;
       const y=v=>149-(v-bottom)*124/(top-bottom);
       const date=d=>new Date(d+'T00:00:00Z').toLocaleDateString('uk-UA',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'UTC'});
       const maxGapDays=history?.max_gap_days || (history?.provider==='binance'?1:4);
