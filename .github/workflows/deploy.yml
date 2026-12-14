@@ -80,12 +80,23 @@ jobs:
           "$RUNNER_TEMP/pwa-acceptance/bin/python" -m playwright install --with-deps chromium
           mkdir -p artifacts
           "$RUNNER_TEMP/pwa-acceptance/bin/python" ops/browser_acceptance_smoke.py --server --log artifacts/pwa-browser-result.log 2>&1 | tee artifacts/pwa-browser.log
+      - name: Prepare pinned pre-fix visual baseline
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin 7ee9f42e36979e57df2d59c14f6407c24a545c01
+          test "$(git rev-parse FETCH_HEAD)" = 7ee9f42e36979e57df2d59c14f6407c24a545c01
+          mkdir -p "$RUNNER_TEMP/investment-visual-baseline"
+          for asset in portfolio-area.js vydno-mobile.js vydno-folio.css; do
+            git show "7ee9f42e36979e57df2d59c14f6407c24a545c01:admin_service/miniapp/static/miniapp/$asset" \
+              > "$RUNNER_TEMP/investment-visual-baseline/$asset"
+          done
       - name: Authenticated investment mobile visual acceptance
         shell: bash
         run: |
           set -o pipefail
           mkdir -p artifacts/investment-visuals
           DJANGO_DEBUG=true VYDNO_VISUAL_CAPTURES=artifacts/investment-visuals \
+            VYDNO_VISUAL_BASELINE_DIR="$RUNNER_TEMP/investment-visual-baseline" \
             "$RUNNER_TEMP/pwa-acceptance/bin/python" admin_service/manage.py test \
             miniapp.acceptance_mobile_visuals.PopulatedMobileVisuals.test_visuals_in_authenticated_pwa_with_ten_positions \
             --verbosity 2 2>&1 | tee artifacts/investment-visuals.log

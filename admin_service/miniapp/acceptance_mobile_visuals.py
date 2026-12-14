@@ -10,6 +10,7 @@ import os
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
+from urllib.parse import urlsplit
 from unittest.mock import patch
 
 from django.utils import timezone
@@ -26,10 +27,14 @@ from miniapp.acceptance_mode_navigation import CanaryModeBrowserAcceptance
 INSTRUMENT_CHART = """() => {
   window.visualCharts=[];
   const wrap=lib=>({...lib,createChart:(...args)=>{
-    const chart=lib.createChart(...args),entry={chart,series:[]};
+    const chart=lib.createChart(...args),entry={chart,series:[],lastRuns:new Map()};
     visualCharts.push(entry);
     const add=chart.addSeries.bind(chart);
-    chart.addSeries=(...opts)=>{const series=add(...opts);entry.series.push(series);return series};
+    chart.addSeries=(...opts)=>{
+      const series=add(...opts),set=series.setData.bind(series);
+      series.setData=rows=>{entry.lastRuns.set(series,rows.map(point=>({...point})));return set(rows)};
+      entry.series.push(series);return series;
+    };
     return chart;
   }});
   let current=window.LightweightCharts;
@@ -38,6 +43,12 @@ INSTRUMENT_CHART = """() => {
   });
   if (current) current=wrap(current);
 }"""
+
+BASELINE_BLOBS = {
+    'portfolio-area.js': '1d0515bd2d3063e761fd1524f71eeb287813b1ba',
+    'vydno-mobile.js': '60cc2e778456b230e8e61ea2d980228ffbfcce06',
+    'vydno-folio.css': '7714d3301ef8395b5af29ae86e115e7647fc2daa',
+}
 
 
 class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
@@ -90,10 +101,75 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
             return result
 
         captures = os.environ.get('VYDNO_VISUAL_CAPTURES')
+        baseline_dir = os.environ.get('VYDNO_VISUAL_BASELINE_DIR')
+        if captures and not baseline_dir:
+            self.fail('Paired visual captures require the pinned pre-fix assets')
+        baseline_assets = ({name: (Path(baseline_dir) / name).read_bytes()
+                            for name in ('portfolio-area.js', 'vydno-mobile.js', 'vydno-folio.css')}
+                           if baseline_dir else {})
+        self.assertEqual(set(baseline_assets), set(BASELINE_BLOBS) if baseline_dir else set())
+        for name, body in baseline_assets.items():
+            git_blob = hashlib.sha1(b'blob ' + str(len(body)).encode('ascii') + b'\0' + body).hexdigest()
+            self.assertEqual(git_blob, BASELINE_BLOBS[name], name)
+
+        def capture_baseline(browser, width, height, cookie):
+            # Only three public static files differ from the pinned base SHA.
+            # Auth, protected /state, financial rows and every other asset remain
+            # on the genuine disposable server; this is a paired VISUAL baseline.
+            context = browser.new_context(viewport={'width': width, 'height': height},
+                is_mobile=True, has_touch=True, service_workers='block', reduced_motion='reduce')
+            try:
+                context.add_cookies([cookie])
+                page = context.new_page()
+                page.set_default_timeout(15000)
+                errors = []
+                served = set()
+                page.on('pageerror', lambda error: errors.append(error.name))
+                def static_route(route):
+                    url = route.request.url
+                    if not url.startswith(self.live_server_url + '/'):
+                        route.abort()
+                        return
+                    path = urlsplit(url).path
+                    name = path.removeprefix('/static/miniapp/')
+                    if path == '/static/miniapp/' + name and name in baseline_assets:
+                        route.fulfill(status=200, body=baseline_assets[name],
+                            content_type='text/css' if name.endswith('.css') else 'application/javascript')
+                        served.add(name)
+                    else:
+                        route.continue_()
+                page.route('**/*', static_route)
+                page.goto(self.live_server_url + '/app/?source=pwa', wait_until='networkidle')
+                expect(page.locator('#appModeSwitch')).to_be_visible()
+                page.evaluate(INSTRUMENT_CHART)
+                with page.expect_response(lambda response: '/app/api/investments/state/' in response.url) as state:
+                    page.locator('#modeInvestmentsLink').click()
+                self.assertEqual(state.value.status, 200)
+                self.assertEqual(len(state.value.json()['positions']), 10)
+                expect(page.locator('#mobileHistory .portfolio-area-frame')).to_be_visible()
+                page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                labels = page.evaluate("""() => {
+                  const entry=visualCharts.at(-1),s=entry.series.find(x=>x.data().some(p=>p.value!=null));
+                  return s.priceFormatter().formatTickmarks([0,40000,80000,120000,160000]);
+                }""")
+                self.assertEqual(labels, ['0.00', '40000.00', '80000.00', '120000.00', '160000.00'])
+                self.assertEqual(served, set(BASELINE_BLOBS))
+                if captures:
+                    page.evaluate('window.scrollTo(0,0)')
+                    target = Path(captures) / f'chromium-{width}-synthetic-baseline.png'
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    page.screenshot(path=str(target), animations='disabled')
+                self.assertFalse(errors, errors)
+                print('MOBILE_VISUAL_BASELINE', width, 'raw_axis=true positions=10', flush=True)
+            finally:
+                context.close()
+
         with patch.object(services, 'market_valuations', side_effect=synthetic_history), sync_playwright() as pw:
             browser = pw.chromium.launch(headless=True, args=['--disable-gpu'])
             try:
                 for width, height, actor in ((390, 844, 0), (320, 700, 1), (360, 744, 2)):
+                    if actor < 2 and baseline_assets:
+                        capture_baseline(browser, width, height, sessions[actor])
                     context = browser.new_context(viewport={'width': width, 'height': height},
                         is_mobile=True, has_touch=True, service_workers='block', reduced_motion='reduce')
                     try:
@@ -127,10 +203,11 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                         visual = page.evaluate("""gapDay => {
                           const entry=visualCharts.at(-1),series=entry.series.find(s=>s.data().some(p=>p.value!=null));
                           const plotted=entry.series.flatMap(s=>s.data()),pane=entry.chart.paneSize(0).height;
+                          const supplied=entry.series.flatMap(s=>entry.lastRuns.get(s) || []);
                           const labels=series.priceFormatter().formatTickmarks([0,40000,80000,120000,160000]);
                           return {labels,axisWidth:entry.chart.priceScale('right').width(),
                             plottedValues:[...new Set(plotted.filter(p=>Number.isFinite(p.value)).map(p=>p.value))].sort((a,b)=>a-b),
-                            gap:plotted.some(p=>p.time===Date.parse(gapDay)/1000 && !Object.hasOwn(p,'value')),
+                            gap:supplied.some(p=>p.time===Date.parse(gapDay)/1000 && !Object.hasOwn(p,'value')),
                             ratio:Math.abs(series.priceToCoordinate(140000)-series.priceToCoordinate(119000))/pane,
                             zero:series.priceToCoordinate(0),pane,
                             frameHeight:document.querySelector('#mobileHistory .portfolio-area-frame').getBoundingClientRect().height,
