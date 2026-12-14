@@ -80,12 +80,24 @@ jobs:
           "$RUNNER_TEMP/pwa-acceptance/bin/python" -m playwright install --with-deps chromium
           mkdir -p artifacts
           "$RUNNER_TEMP/pwa-acceptance/bin/python" ops/browser_acceptance_smoke.py --server --log artifacts/pwa-browser-result.log 2>&1 | tee artifacts/pwa-browser.log
+      - name: Authenticated investment mobile visual acceptance
+        shell: bash
+        run: |
+          set -o pipefail
+          mkdir -p artifacts/investment-visuals
+          DJANGO_DEBUG=true VYDNO_VISUAL_CAPTURES=artifacts/investment-visuals \
+            "$RUNNER_TEMP/pwa-acceptance/bin/python" admin_service/manage.py test \
+            miniapp.acceptance_mobile_visuals.PopulatedMobileVisuals.test_visuals_in_authenticated_pwa_with_ten_positions \
+            --verbosity 2 2>&1 | tee artifacts/investment-visuals.log
       - name: Preserve browser acceptance evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: pwa-acceptance-${{ github.sha }}
-          path: artifacts/pwa-browser*.log
+          path: |
+            artifacts/pwa-browser*.log
+            artifacts/investment-visuals.log
+            artifacts/investment-visuals/*.png
           if-no-files-found: ignore
           retention-days: 14
       - name: Build exact release images and test their installed distributions

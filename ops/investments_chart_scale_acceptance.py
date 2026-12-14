@@ -42,7 +42,8 @@ def main():
                 }""")
                 page.add_script_tag(path=str(STATIC / 'portfolio-area.js'))
                 page.evaluate("window.area=createVydnoPortfolioArea(document.querySelector('#mobileHistory'))")
-                cases = [('decline', [100, 85]), ('flat', [100, 100]), ('zero', [0, 0]),
+                cases = [('decline', [100, 85]), ('six-digit', [140000, 119000]),
+                         ('flat', [100, 100]), ('zero', [0, 0]),
                          ('mixed', [-20, 100]), ('negative', [-100, -85]), ('tiny', [.001, .00085])]
                 for name, values in cases:
                     page.evaluate("""values => {
@@ -58,7 +59,10 @@ def main():
                       const zero=s.priceToCoordinate(0);
                       const caption=document.querySelector('.portfolio-area-scale-note');
                       return {height,coords,zero,ratio:Math.abs(coords[1]-coords[0])/height,
+                        heading:document.querySelector('.portfolio-area-heading')?.textContent || '',
                         caption:caption?.textContent || '',axis:chart.priceScale('right').options().visible,
+                        axisWidth:chart.priceScale('right').width(),
+                        axisLabels:s.priceFormatter().formatTickmarks([0,40000,80000,120000,160000]),
                         data,overflow:document.documentElement.scrollWidth>390};
                     }""", values)
                     print(json.dumps({'engine': engine, 'width': 390, 'case': name, **result}, ensure_ascii=True), flush=True)
@@ -67,10 +71,14 @@ def main():
                         assert all(v is not None and 0 <= v <= result['height'] for v in result['coords']), result
                         assert result['zero'] is not None and 0 <= result['zero'] <= result['height'], result
                         assert result['axis'], 'all-time value axis must be visible'
-                        assert 'USD' in result['caption'] and 'поповнен' in result['caption'].lower(), result
+                        assert 'USD' in result['heading'] and 'поповнен' in result['caption'].lower(), result
                         assert result['data'][0] == [{'time': 1767225600, 'value': values[0]}, {'time': 1767312000, 'value': values[1]}], result
-                        if name == 'decline':
+                        if name in ('decline','six-digit'):
                             assert .10 < result['ratio'] < .25, f'15% fall exaggerated: {result["ratio"]:.4f}'
+                        if name == 'six-digit':
+                            labels = [label.replace('\u00a0', ' ').replace('\u202f', ' ') for label in result['axisLabels']]
+                            assert labels == ['0', '40 000', '80 000', '120 000', '160 000'], labels
+                            assert result['axisWidth'] < 65, result['axisWidth']
                     except AssertionError as error:
                         failures.append(f'{engine}/{name}: {error}')
                 # Short windows retain the existing informative zoom. A zero anchor
@@ -102,17 +110,52 @@ def main():
                 page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
                 gaps = page.evaluate("""() => ({data:chartProbe.data,
                   zero:chartProbe.series.map(s=>s.priceToCoordinate(0)),
-                  markers:document.querySelectorAll('.portfolio-trade-marker').length})""")
+                  markers:document.querySelectorAll('.portfolio-trade-marker').length,
+                  heading:document.querySelector('.portfolio-area-heading')?.textContent || '',
+                  note:document.querySelector('.portfolio-area-scale-note')?.textContent || '',
+                  legend:document.querySelector('.portfolio-area-legend')?.textContent || '',
+                  legendVisible:!!document.querySelector('.portfolio-area-legend')?.getClientRects().length,
+                  frameHeight:document.querySelector('.portfolio-area-frame').getBoundingClientRect().height})""")
                 assert len(gaps['data']) == 3 and gaps['markers'] == 1, gaps
                 assert sum('value' in p for run in gaps['data'] for p in run) == 3, gaps
                 assert gaps['data'][0][1] == {'time': 1767312000}, gaps
                 assert max(gaps['zero']) - min(gaps['zero']) < .01, gaps
+                assert 'Вартість у часі' in gaps['heading'] and 'USD' in gaps['heading'], gaps
+                assert 'Поповнення' in gaps['note'] and 'P&L' in gaps['note'], gaps
+                assert gaps['legendVisible'] and 'Купівля' in gaps['legend'] and 'Продаж' in gaps['legend'], gaps
+                assert gaps['frameHeight'] <= 180, gaps
                 page.locator('.portfolio-area-scrub').focus()
                 page.keyboard.press('Home')
                 assert '100 USD' in page.locator('output strong').inner_text()
                 page.keyboard.press('ArrowRight')
                 assert 'Оцінка недоступна' in page.locator('output strong').inner_text()
                 print(json.dumps({'engine': engine, 'width': 390, 'gaps': True, 'trade_timeline': True, 'original_readout': True}), flush=True)
+                page.set_viewport_size({'width': 320, 'height': 700})
+                page.evaluate("""() => {
+                  chartProbe.series=[];chartProbe.data=[];
+                  area.update([{date:'2026-01-01',value:140000},{date:'2026-01-02',value:119000}],
+                    (v,c)=>`${v} ${c}`,[{trade_date:'2026-01-02',kind:'buy'}],()=>'',{period:'all'});
+                }""")
+                page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                narrow = page.evaluate("""() => {
+                  const chart=chartProbe.chart, series=chartProbe.series[0];
+                  const heading=document.querySelector('.portfolio-area-heading').getBoundingClientRect();
+                  const note=document.querySelector('.portfolio-area-scale-note').getBoundingClientRect();
+                  return {width:document.documentElement.scrollWidth,axisWidth:chart.priceScale('right').width(),
+                    frameHeight:document.querySelector('.portfolio-area-frame').getBoundingClientRect().height,
+                    headingRight:heading.right,noteRight:note.right,
+                    legendVisible:!!document.querySelector('.portfolio-area-legend').getClientRects().length,
+                    ratio:Math.abs(series.priceToCoordinate(119000)-series.priceToCoordinate(140000))/chart.paneSize(0).height};
+                }""")
+                assert narrow['width'] <= 320 and narrow['axisWidth'] < 65, narrow
+                assert narrow['headingRight'] <= 320 and narrow['noteRight'] <= 320, narrow
+                assert narrow['frameHeight'] <= 180 and narrow['legendVisible'], narrow
+                assert .10 < narrow['ratio'] < .25, narrow
+                page.evaluate("""() => area.update([{date:'2026-01-01',value:140000},{date:'2026-01-02',value:119000}],
+                    (v,c)=>`${v} ${c}`,[],()=>'',{period:'all'})""")
+                page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                assert page.locator('.portfolio-area-legend').is_hidden(), 'No trade ticks must mean no legend'
+                print(json.dumps({'engine':engine,'width':320,**narrow,'legend_hidden_when_no_trades':True}),flush=True)
                 assert not errors, errors
                 page.evaluate('area.destroy()')
             finally:

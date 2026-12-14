@@ -6,6 +6,9 @@
   const axisMonth = new Intl.DateTimeFormat('uk-UA', {month:'short',timeZone:'UTC'});
   const intradayLabel = new Intl.DateTimeFormat('uk-UA', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
   const axisTime = new Intl.DateTimeFormat('uk-UA', {hour:'2-digit',minute:'2-digit'});
+  const axisMoney = new Intl.NumberFormat('uk-UA', {maximumFractionDigits:2});
+  const axisSmallMoney = new Intl.NumberFormat('uk-UA', {maximumFractionDigits:8});
+  const formatAxisMoney = value => (value !== 0 && Math.abs(value) < .005 ? axisSmallMoney : axisMoney).format(value);
   const tradeLabel = {buy:'Купівля',sell:'Продаж'};
   const tradeDate = day => dayLabel.format(new Date(day+'T00:00:00Z'));
   function chartTimestamp(date) {
@@ -221,6 +224,7 @@
     const sheetTitle = sheet.querySelector('#portfolioTradeTitle');
     const sheetBody = sheet.querySelector('.history-trades-detail');
     const timeline = node.querySelector('.portfolio-event-timeline');
+    const legend = node.querySelector('.portfolio-area-legend');
     const frame = node.querySelector('.portfolio-area-frame');
     const status = node.querySelector('.portfolio-area-empty');
     const unplotted = node.querySelector('.chart-unplotted-trades');
@@ -402,6 +406,7 @@
         return button;
       });
       timeline.replaceChildren(...buttons);
+      legend.hidden = !buttons.length;
       if (focusedDay) markerAt(focusedDay)?.focus({preventScroll:true});
     }
     function queueTimeline() {
@@ -423,6 +428,7 @@
         clear(true);
         format = amount; byDay = tradeDays(operations); tradeDetails = describe;
         timeline.replaceChildren();
+        legend.hidden = true;
         intraday = rows.some(row=>typeof row.date==='string' && row.date.includes('T'));
         points = rows.map(({date,value,breakBefore}) => ({date,value,breakBefore,time:chartTimestamp(date)})).filter(point=>point.time!=null);
         pointIndex = new Map(points.map((point,index) => [point.date,index]));
@@ -447,7 +453,8 @@
         for (const run of seriesRuns(points)) {
           const observed = run.filter(p => 'value' in p);
           const entry = chart.addSeries(lw.AreaSeries, {
-            priceScaleId:'right',lineColor:ink,lineWidth:2,lineType:lw.LineType.Simple,
+            priceScaleId:'right',priceFormat:{type:'custom',minMove:.01,formatter:formatAxisMoney},
+            lineColor:ink,lineWidth:2,lineType:lw.LineType.Simple,
             topColor:color('gain')+'16',bottomColor:color('gain')+'00',
             lastValueVisible:false,priceLineVisible:false,baseLineVisible:false,
             autoscaleInfoProvider: priceRange ? base => ({...base(),priceRange}) : undefined,

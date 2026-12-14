@@ -324,13 +324,21 @@ body.calm-fintech-v2 #investmentsApp .page { max-width: none; }
 }
 
 
+#investmentsApp .portfolio-area-heading {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 8px;
+  margin: 0 0 4px; color: var(--vydno-folio-ink);
+  font-size: 13px; font-weight: 680; line-height: 1.35;
+}
+#investmentsApp .portfolio-area-heading span {
+  color: var(--vydno-folio-muted); font-size: 11px; font-weight: 600;
+}
 #investmentsApp .portfolio-area-frame {
   --portfolio-event-footer: 24px;
   --portfolio-plot-end: calc(var(--portfolio-event-footer) + var(--portfolio-axis-height, 0px));
   position: relative; isolation: isolate;
-  height: calc(clamp(174px, 47vw, 200px) + var(--portfolio-event-footer));
+  height: calc(clamp(140px, 38vw, 168px) + var(--portfolio-event-footer));
 }
-#investmentsApp .portfolio-area-scale-note { margin: 0 0 8px; color: var(--vydno-folio-muted); font-size: 11px; line-height: 1.4; }
+#investmentsApp .portfolio-area-scale-note { margin: 0 0 6px; color: var(--vydno-folio-muted); font-size: 11px; line-height: 1.4; }
 #investmentsApp .portfolio-area-canvas, #investmentsApp .portfolio-area-scrub { position: absolute; inset: 0; }
 #investmentsApp .portfolio-area-canvas { z-index: 0; inset-block-end: var(--portfolio-event-footer); pointer-events: none; }
 #investmentsApp .portfolio-area-scrub { z-index: 1; inset-block-end: var(--portfolio-plot-end); cursor: crosshair; touch-action: pan-y; }
@@ -374,6 +382,18 @@ body.calm-fintech-v2 #investmentsApp .page { max-width: none; }
   position: absolute; inset: auto 0 0; height: var(--portfolio-event-footer);
   z-index: 1; pointer-events: none;
 }
+#investmentsApp .portfolio-area-legend {
+  display: flex; justify-content: flex-end; gap: 14px; align-items: center;
+  margin: -2px 12px 3px; min-height: 16px;
+  color: var(--vydno-folio-muted); font-size: 11px; line-height: 16px;
+}
+#investmentsApp .portfolio-area-legend[hidden] { display: none; }
+#investmentsApp .portfolio-area-legend span { display: inline-flex; align-items: center; gap: 5px; }
+#investmentsApp .portfolio-legend-tick {
+  display: inline-block; width: 2px; height: 10px; border-radius: 1px;
+  background: var(--vydno-folio-gain);
+}
+#investmentsApp .portfolio-legend-tick.sell { background: var(--vydno-folio-loss); }
 #investmentsApp .portfolio-trade-marker {
   position: absolute; inset-block-end: 0; height: 44px; min-width: 0; padding: 0; margin: 0;
   border: 0; border-radius: 6px; background: transparent; box-shadow: none;
