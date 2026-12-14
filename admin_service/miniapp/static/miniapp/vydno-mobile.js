@@ -198,7 +198,8 @@
   const metric = (label, value, hint, tone = '') => `<div class="metric"><div class="label">${label}</div><div class="value ${tone}">${value}</div><div class="hint">${hint}</div></div>`;
   function chart() {
     return `<div class="chart-card"><section id="mobileHistory" aria-label="Історія вартості портфеля">
-      <p class="portfolio-area-scale-note">Історія вартості · USD · Поповнення й виведення впливають на графік; це не відкритий P&amp;L.</p>
+      <p class="portfolio-area-heading">Вартість у часі <span>USD</span></p>
+      <p class="portfolio-area-scale-note">Поповнення й виведення змінюють графік, але не відкритий P&amp;L.</p>
       <div class="portfolio-area-frame" hidden>
         <div class="portfolio-area-canvas" aria-hidden="true"></div>
         <div class="portfolio-area-gap-cursor" hidden aria-hidden="true"></div>
@@ -206,6 +207,7 @@
         <output class="portfolio-area-readout" aria-live="off" hidden><span></span><strong></strong></output>
         <div class="portfolio-event-timeline" role="group" aria-label="Хронологія купівель і продажів" hidden></div>
       </div>
+      <p class="portfolio-area-legend" aria-label="Позначки операцій" hidden><span><i class="portfolio-legend-tick buy" aria-hidden="true"></i>Купівля</span><span><i class="portfolio-legend-tick sell" aria-hidden="true"></i>Продаж</span></p>
       <p class="portfolio-area-empty" role="status" hidden></p>
       <button type="button" class="chart-unplotted-trades" aria-haspopup="dialog" aria-controls="portfolioTradeSheet" hidden></button>
 
