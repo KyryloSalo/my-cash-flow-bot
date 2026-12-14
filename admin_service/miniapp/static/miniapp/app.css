@@ -2109,7 +2109,7 @@ button.transaction,
   margin-top: 12px;
 }
 
-.sound-settings-grid {
+.haptic-settings-grid {
   display: grid;
   gap: 12px;
   margin-bottom: 12px;

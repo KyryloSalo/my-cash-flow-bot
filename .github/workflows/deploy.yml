@@ -46,7 +46,7 @@ jobs:
           python -m pip install --require-hashes --no-build-isolation -r admin_service/requirements.lock -r bot/requirements.lock
           python -m pip check
       - name: Frontend regression tests
-        run: node --test admin_service/miniapp/*.test.cjs
+        run: node --test admin_service/miniapp/*.test.cjs admin_service/miniapp/static/miniapp/*.test.js
       - name: Release policy tests
         run: python -m unittest discover -s ops/tests -v
       - name: Bot tests
@@ -100,6 +100,12 @@ jobs:
             "$RUNNER_TEMP/pwa-acceptance/bin/python" admin_service/manage.py test \
             miniapp.acceptance_mobile_visuals.PopulatedMobileVisuals.test_visuals_in_authenticated_pwa_with_ten_positions \
             --verbosity 2 2>&1 | tee artifacts/investment-visuals.log
+      - name: Authenticated silent PWA acceptance
+        shell: bash
+        run: |
+          set -o pipefail
+          DJANGO_DEBUG=true "$RUNNER_TEMP/pwa-acceptance/bin/python" ops/miniapp_silence_acceptance.py \
+            2>&1 | tee artifacts/pwa-silence.log
       - name: Preserve browser acceptance evidence
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -107,6 +113,7 @@ jobs:
           name: pwa-acceptance-${{ github.sha }}
           path: |
             artifacts/pwa-browser*.log
+            artifacts/pwa-silence.log
             artifacts/investment-visuals.log
             artifacts/investment-visuals/*.png
           if-no-files-found: ignore

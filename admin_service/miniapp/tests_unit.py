@@ -1746,16 +1746,9 @@ class MiniAppViewUnitTests(unittest.TestCase):
         self.assertIn('"Cache-Control": "private, no-store"', body)
         self.assertIn('url.pathname.startsWith("/app/api/")', body)
         self.assertIn('url.pathname.startsWith("/static/miniapp/")', body)
-        for asset in (
-            "sound-manager.js",
-            "sounds/success.mp3",
-            "sounds/achievement.mp3",
-            "sounds/notify.mp3",
-            "sounds/voice-start.mp3",
-            "sounds/voice-stop.mp3",
-            "sounds/error-soft.mp3",
-        ):
-            self.assertIn(f'/static/miniapp/{asset}?v={views.MINIAPP_ASSET_VERSION}', body)
+        self.assertIn(f'/static/miniapp/haptic-manager.js?v={views.MINIAPP_ASSET_VERSION}', body)
+        self.assertNotIn('sound-manager.js', body)
+        self.assertNotIn('/miniapp/sounds/', body)
         self.assertIn(
             'const isAppNavigation = event.request.mode === "navigate" && ["/app/", "/app"].includes(url.pathname)',
             body,
@@ -2176,11 +2169,11 @@ class MiniAppShellTemplateUnitTests(SimpleTestCase):
         self.assertContains(response, 'function setupMoneyForms()')
         self.assertContains(response, 'function loadAnalyticsDetails(force)')
         self.assertContains(response, 'function setupSettingsForms()')
-        self.assertContains(response, 'id="soundEnabledSetting"', count=1)
-        self.assertContains(response, 'id="achievementSoundsEnabledSetting"', count=1)
+        self.assertNotContains(response, 'id="soundEnabledSetting"')
+        self.assertNotContains(response, 'id="achievementSoundsEnabledSetting"')
         self.assertContains(response, 'id="hapticsEnabledSetting"', count=1)
-        self.assertContains(response, 'data-sound-base="/static/miniapp/sounds/"')
-        self.assertContains(response, 'src="/static/miniapp/sound-manager.js')
+        self.assertNotContains(response, '/miniapp/sounds/')
+        self.assertContains(response, 'src="/static/miniapp/haptic-manager.js')
         self.assertContains(response, 'function showBillingGate(access)')
         self.assertContains(response, 'function loadHelpContent(topicId)')
         self.assertContains(response, 'function loadBillingExpenseOptions()')

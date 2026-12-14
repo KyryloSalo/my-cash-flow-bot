@@ -87,17 +87,20 @@ def run():
                     context.add_cookies([dict(name='actor', value='A', url=origin)])
                     page.goto(origin + '/app/')
                     page.evaluate('''async () => {
-                      for (const name of ['unrelated-cache', 'vydno-miniapp-shell-old', 'vydno-miniapp-shell-privacy-fixture', 'vydno-miniapp-shell-private-shell-v2-privacy-fixture']) {
+                      for (const name of ['unrelated-cache', 'vydno-miniapp-shell-old', 'vydno-miniapp-shell-privacy-fixture', 'vydno-miniapp-shell-private-shell-v2-privacy-fixture', 'vydno-miniapp-shell-private-shell-v2-before-silence']) {
                         const c = await caches.open(name);
                         await c.put('/app/', new Response('Synthetic A legacy'));
                         await c.put('/app/?pwa=1', new Response('Synthetic A query'));
+                        if (name.endsWith('before-silence')) await c.put('/static/miniapp/sounds/notify.mp3', new Response('Old synthetic click'));
                       }
                     }''')
+                    check('worker has no sound precache', 'sound_manager_url' not in worker and '_sound_url' not in worker and '/sounds/' not in worker)
                     page.evaluate('navigator.serviceWorker.register("/app/sw.js", {scope:"/app/"}).then(() => navigator.serviceWorker.ready)')
                     page.wait_for_function('navigator.serviceWorker.controller !== null')
                     cache_names = page.evaluate('caches.keys()')
                     check('unrelated cache preserved', 'unrelated-cache' in cache_names)
                     check('old owned cache removed', 'vydno-miniapp-shell-old' not in cache_names)
+                    check('old click-audio cache removed on upgrade', 'vydno-miniapp-shell-private-shell-v2-before-silence' not in cache_names)
                     page.goto(origin + '/app/?pwa=1')
                     check('actor A online', page.locator('#marker').text_content() == 'Synthetic A')
                     keys = page.evaluate('''async () => {
@@ -107,6 +110,7 @@ def run():
                       } return urls;
                     }''')
                     check('no owned cached personalized navigation', not any('/app' == u.split(origin)[-1].split('?')[0].rstrip('/') for u in keys))
+                    check('no owned cached UI sound asset', not any('/static/miniapp/sounds/' in url for url in keys))
                     static = '/static/miniapp/privacy-public.js'
                     page.evaluate('(url) => fetch(url).then(r=>r.text())', static)
                     check('POST network bypass', page.evaluate('fetch("/app/api/write", {method:"POST"}).then(r=>r.json()).then(r=>r.write)') == 'network-only')
