@@ -22,7 +22,7 @@
   <link rel="stylesheet" href="{% static 'miniapp/achievements-ui.css' %}?v={{ miniapp_asset_version }}">
   <link rel="stylesheet" href="{% static 'miniapp/investment-shell.css' %}?v={{ miniapp_asset_version }}">
   <script defer src="{% static 'miniapp/investment-shell.js' %}?v={{ miniapp_asset_version }}"></script>
-  <script defer src="{% static 'miniapp/sound-manager.js' %}?v={{ miniapp_asset_version }}" data-sound-base="{% static 'miniapp/sounds/' %}" data-asset-version="{{ miniapp_asset_version }}"></script>
+  <script defer src="{% static 'miniapp/haptic-manager.js' %}?v={{ miniapp_asset_version }}"></script>
   <script defer src="{% static 'miniapp/install-coach.js' %}?v={{ miniapp_asset_version }}"></script>
   <script defer src="{% static 'miniapp/course-bonus.js' %}?v={{ miniapp_asset_version }}"></script>
   <script defer src="{% static 'miniapp/partner-offer.js' %}?v={{ miniapp_asset_version }}"></script>
@@ -600,7 +600,6 @@
                 <small id="aiVoiceHint">Скажіть суму, місце й рахунок · до 20 секунд</small>
               </span>
             </button>
-            <audio id="aiVoiceStartCue" preload="auto" playsinline aria-hidden="true" src="{% static 'miniapp/sounds/voice-start.mp3' %}?v={{ miniapp_asset_version }}"></audio>
 
             <div class="ai-intake-secondary-grid">
               <button class="secondary-action ai-intake-launch ai-intake-launch--secondary" id="aiImageLaunchBtn" type="button" aria-expanded="false" aria-controls="aiImageForm">
@@ -1500,20 +1499,16 @@
             <p class="form-status" id="achievementSettingsStatus" hidden aria-live="polite"></p>
           </article>
 
-          <article class="card card-pad" id="soundSettingsCard">
+          <article class="card card-pad" id="hapticSettingsCard">
             <div class="section-head">
               <div>
-                <h2 id="soundSettingsHeading">Звуки</h2>
-                <p id="soundSettingsCaption">Тихі сигнали підтвердження зберігаються лише на цьому пристрої.</p>
+                <h2 id="hapticSettingsHeading">Вібрація</h2>
+                <p id="hapticSettingsCaption">Налаштування вібрації зберігається лише на цьому пристрої.</p>
               </div>
             </div>
-            <div class="sound-settings-grid">
-              <label class="settings-toggle"><input id="soundEnabledSetting" type="checkbox"><span id="soundEnabledSettingLabel">Звуки інтерфейсу</span></label>
-              <label class="settings-toggle"><input id="achievementSoundsEnabledSetting" type="checkbox"><span id="achievementSoundsEnabledSettingLabel">Звуки досягнень</span></label>
+            <div class="haptic-settings-grid">
               <label class="settings-toggle"><input id="hapticsEnabledSetting" type="checkbox"><span id="hapticsEnabledSettingLabel">Вібрація</span></label>
             </div>
-            <button class="secondary-action" id="soundPreviewButton" type="button">Прослухати</button>
-            <p class="form-status" id="soundSettingsStatus" hidden aria-live="polite"></p>
           </article>
 
           <article class="card card-pad" id="notificationSettingsCard">
@@ -3476,7 +3471,7 @@
         const blob = new Blob(chunks, { type: mimeType || "" });
         const detectedMimeType = normalizeAiVoiceMime(blob.type || mimeType);
         if (!blob.size || blob.size > 10 * 1024 * 1024 || !detectedMimeType || !aiVoiceParseUrl) {
-          playSoundEffect("error-soft", { eventKey: errorEventKey });
+          triggerHaptic("error", { eventKey: errorEventKey });
           aiVoiceState.busy = false;
           syncAiVoiceControls();
           setAiVoiceStatus(tr("aiVoiceInvalid"), "error");
@@ -3490,7 +3485,7 @@
           .then(function () { return postFormData(aiVoiceParseUrl, formData); })
           .then(applyAiVoiceSuggestion)
           .catch(function (errorPayload) {
-            playSoundEffect("error-soft", { eventKey: errorEventKey });
+            triggerHaptic("error", { eventKey: errorEventKey });
             setAiVoiceStatus(transactionErrorMessage(errorPayload), "error");
           })
           .finally(function () {
@@ -3510,41 +3505,6 @@
         recorder.stop();
       }
 
-      function playAiVoiceStartCue() {
-        return new Promise(function (resolve) {
-          const cue = document.getElementById("aiVoiceStartCue");
-          let finished = false;
-          const timeoutId = window.setTimeout(finish, 500);
-
-          function finish() {
-            if (finished) return;
-            finished = true;
-            window.clearTimeout(timeoutId);
-            if (cue) cue.removeEventListener("ended", finish);
-            resolve();
-          }
-
-          if (!cue || typeof cue.play !== "function") {
-            playSoundEffect("voice-start", { forceAudio: true, eventKey: "voice-start:" + Date.now() });
-            return;
-          }
-          cue.addEventListener("ended", finish, { once: true });
-          try {
-            cue.muted = false;
-            cue.volume = 1;
-            cue.currentTime = 0;
-            const playback = cue.play();
-            if (playback && typeof playback.catch === "function") {
-              playback.catch(function () {
-                playSoundEffect("voice-start", { forceAudio: true, eventKey: "voice-start-fallback:" + Date.now() });
-              });
-            }
-          } catch (error) {
-            playSoundEffect("voice-start", { forceAudio: true, eventKey: "voice-start-fallback:" + Date.now() });
-          }
-        });
-      }
-
       function startAiVoiceRecording() {
         if (transactionState.busy) return false;
         if (!isAiVoiceSupported() || aiVoiceState.busy || aiVoiceState.requesting) return;
@@ -3553,8 +3513,7 @@
         setAiVoiceTranscript("");
         setAiVoiceStatus("", "muted");
         syncAiVoiceControls();
-        playAiVoiceStartCue().finally(function () {
-          navigator.mediaDevices.getUserMedia({ audio: true })
+        navigator.mediaDevices.getUserMedia({ audio: true })
           .then(function (stream) {
             const preferredMimeType = preferredAiVoiceMime();
             let recorder;
@@ -3587,21 +3546,20 @@
               aiVoiceState.recorder = null;
               aiVoiceState.recording = false;
               releaseAiVoiceStream();
-              playSoundEffect("voice-stop", { eventKey: "voice-stop:" + completedStartedAt })
-                .finally(function () {
-                  uploadAiVoiceRecording(chunks, completedMimeType, "voice-error:" + completedStartedAt);
-                });
+              triggerHaptic("light", { eventKey: "voice-stop:" + completedStartedAt });
+              uploadAiVoiceRecording(chunks, completedMimeType, "voice-error:" + completedStartedAt);
             });
             aiVoiceState.startedAt = Date.now();
             aiVoiceState.recording = true;
             recorder.start(250);
+            triggerHaptic("light", { eventKey: "voice-start:" + aiVoiceState.startedAt });
             aiVoiceState.timerId = window.setInterval(updateAiVoiceTimer, 250);
             renderAiVoiceTimer(0);
             setAiVoiceStatus(tr("aiVoiceRecording"), "muted");
           })
           .catch(function (error) {
             releaseAiVoiceStream();
-            playSoundEffect("error-soft", { eventKey: errorEventKey });
+            triggerHaptic("error", { eventKey: errorEventKey });
             const denied = error && error.name === "NotAllowedError";
             setAiVoiceStatus(denied ? tr("aiVoicePermissionDenied") : tr("aiVoiceInvalid"), "error");
           })
@@ -3609,7 +3567,6 @@
             aiVoiceState.requesting = false;
             syncAiVoiceControls();
           });
-        });
       }
 
       function setupAiVoice() {
@@ -3999,19 +3956,8 @@
         return hex.slice(0, 8) + "-" + hex.slice(8, 12) + "-" + hex.slice(12, 16) + "-" + hex.slice(16, 20) + "-" + hex.slice(20);
       }
 
-      function playSoundEffect(name, options) {
-        if (!window.SoundManager || typeof window.SoundManager.play !== "function") return Promise.resolve(false);
-        return window.SoundManager.play(name, options || {}).catch(function () { return false; });
-      }
-
-      function setupSoundSettings() {
-        const manager = window.SoundManager;
-        if (!manager) return;
-        if (typeof manager.preload === "function") {
-          const preload = function () { manager.preload().catch(function () {}); };
-          if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(preload, { timeout: 2000 });
-          else window.setTimeout(preload, 300);
-        }
+      function triggerHaptic(intent, options) {
+        if (window.HapticManager) window.HapticManager.trigger(intent, options);
       }
 
       function optionText(label, extra) {
@@ -4333,7 +4279,7 @@
           return;
         }
         const fingerprint = transactionPayloadFingerprint(payload);
-        let soundEventKey = "transaction-draft:" + fingerprint;
+        let hapticEventKey = "transaction-draft:" + fingerprint;
         setTransactionBusy(true);
         setTransactionConfirmationStatus("", "muted");
         const draftPromise = transactionState.draft && transactionState.draftFingerprint === fingerprint
@@ -4351,14 +4297,14 @@
             if (!draft) throw { error: { message: tr("miniappLoadFailed") } };
             const idempotencyKey = transactionState.idempotencyKey || makeIdempotencyKey();
             transactionState.idempotencyKey = idempotencyKey;
-            soundEventKey = "transaction:" + draft.draft_id;
+            hapticEventKey = "transaction:" + draft.draft_id;
             return postJson(transactionConfirmUrl, {
               draft_id: draft.draft_id,
               idempotency_key: idempotencyKey
             });
           })
           .then(function (payload) {
-            playSoundEffect("transaction-success", { eventKey: soundEventKey });
+            triggerHaptic("success", { eventKey: hapticEventKey });
             setTransactionStatus(tr("addCommitted"), "success");
             resetTransactionDraft();
             clearReceiptItems();
@@ -4373,7 +4319,7 @@
             loadLiveDashboard();
           })
           .catch(function (errorPayload) {
-            playSoundEffect("error-soft", { eventKey: soundEventKey + ":error" });
+            triggerHaptic("error", { eventKey: hapticEventKey + ":error" });
             const message = transactionErrorMessage(errorPayload);
             setTransactionStatus(message, "error");
             setTransactionConfirmationStatus(message, "error");
@@ -6036,7 +5982,7 @@
       function confirmSavingTaskDraft() {
         const draft = savingTaskState.draft;
         if (!draft || savingTaskState.busy || !savingTaskConfirmUrl) return;
-        const soundEventKey = "saving-task:" + (savingTaskState.idempotencyKey || draft.draft_id);
+        const hapticEventKey = "saving-task:" + (savingTaskState.idempotencyKey || draft.draft_id);
         setSavingTaskBusy(true);
         postJson(savingTaskConfirmUrl, {
           draft_id: draft.draft_id,
@@ -6044,7 +5990,7 @@
         })
           .then(function (payload) {
             if (payload.result && payload.result.status === "completed") {
-              playSoundEffect("transaction-success", { eventKey: soundEventKey });
+              triggerHaptic("success", { eventKey: hapticEventKey });
             }
             savingTaskState.draft = null;
             savingTaskState.idempotencyKey = null;
@@ -6137,7 +6083,7 @@
 
       function confirmAccountDraft() {
         if (moneyState.accountBusy || !moneyState.accountDraft) return;
-        const soundEventKey = "account:" + (moneyState.accountIdempotencyKey || moneyState.accountDraft.draft_id);
+        const hapticEventKey = "account:" + (moneyState.accountIdempotencyKey || moneyState.accountDraft.draft_id);
         setMoneyBusy("account", true);
         postJson(accountConfirmUrl, {
           draft_id: moneyState.accountDraft.draft_id,
@@ -6145,7 +6091,7 @@
         })
           .then(function () {
             const el = moneyElements();
-            playSoundEffect("transaction-success", { eventKey: soundEventKey });
+            triggerHaptic("success", { eventKey: hapticEventKey });
             resetAccountDraft();
             if (el.accountForm) el.accountForm.reset();
             setMoneyStatus("account", tr("moneyCommitted"), "success");
@@ -6214,7 +6160,7 @@
 
       function confirmTransferDraft() {
         if (moneyState.transferBusy || !moneyState.transferDraft) return;
-        const soundEventKey = "transfer:" + (moneyState.transferIdempotencyKey || moneyState.transferDraft.draft_id);
+        const hapticEventKey = "transfer:" + (moneyState.transferIdempotencyKey || moneyState.transferDraft.draft_id);
         setMoneyBusy("transfer", true);
         postJson(transferConfirmUrl, {
           draft_id: moneyState.transferDraft.draft_id,
@@ -6222,7 +6168,7 @@
         })
           .then(function () {
             const el = moneyElements();
-            playSoundEffect("transaction-success", { eventKey: soundEventKey });
+            triggerHaptic("success", { eventKey: hapticEventKey });
             resetTransferDraft();
             if (el.transferAmount) el.transferAmount.value = "";
             if (el.transferRate) el.transferRate.value = "";
@@ -6301,7 +6247,7 @@
 
       function confirmDebtDraft() {
         if (moneyState.debtBusy || !moneyState.debtDraft) return;
-        const soundEventKey = "debt:" + (moneyState.debtIdempotencyKey || moneyState.debtDraft.draft_id);
+        const hapticEventKey = "debt:" + (moneyState.debtIdempotencyKey || moneyState.debtDraft.draft_id);
         setMoneyBusy("debt", true);
         postJson(debtConfirmUrl, {
           draft_id: moneyState.debtDraft.draft_id,
@@ -6309,7 +6255,7 @@
         })
           .then(function () {
             const el = moneyElements();
-            playSoundEffect("transaction-success", { eventKey: soundEventKey });
+            triggerHaptic("success", { eventKey: hapticEventKey });
             resetDebtDraft();
             if (el.debtForm) el.debtForm.reset();
             if (el.debtTransactionDate) el.debtTransactionDate.value = todayIso();
@@ -7687,14 +7633,14 @@
       function confirmHistoryDraft() {
         const draft = historyEditState.draft;
         if (!draft || historyEditState.busy || !historyEditConfirmUrl) return;
-        const soundEventKey = "history-edit:" + (historyEditState.idempotencyKey || draft.draft_id);
+        const hapticEventKey = "history-edit:" + (historyEditState.idempotencyKey || draft.draft_id);
         setHistoryBusy(true);
         postJson(historyEditConfirmUrl, {
           draft_id: draft.draft_id,
           idempotency_key: historyEditState.idempotencyKey || makeIdempotencyKey()
         })
           .then(function () {
-            playSoundEffect("transaction-success", { eventKey: soundEventKey });
+            triggerHaptic("success", { eventKey: hapticEventKey });
             historyEditState.draft = null;
             historyEditState.idempotencyKey = null;
             renderHistoryDraft(null);
@@ -8148,7 +8094,7 @@
             savings: "Savings prompts", savingsCaption: "Suggest a transfer after income without moving money automatically.", askAfterIncome: "Suggest saving after income", defaultPercent: "Default percentage", salaryOnly: "Only after salary income", minIncome: "Minimum income amount", targetAccount: "Default savings account", noTarget: "No default account", saveSavings: "Save savings settings", savingsSaved: "Savings settings saved.",
             billing: "Subscription and payment", billingCaption: "Access status and payment method.", status: "Status", card: "Card", renewal: "Next renewal", noCard: "No linked card", active: "Active", readOnly: "Read-only", blocked: "Access needs renewal", until: "Until", bind: "Link card", rebind: "Update card", restore: "Restore access", continuePayment: "Open Monobank", retry: "Retry payment", disable: "Turn off auto-renewal", keep: "Keep enabled", confirmDisable: "Confirm", disablePrompt: "Confirm turning off auto-renewal. Access remains active until the end of the paid period.", billingReady: "Continue in Monobank to complete this step.", retryStarted: "Payment retry started.", autoRenewOff: "Auto-renewal is disabled.",
             billingExpense: "Subscription expense", billingExpenseCaption: "A paid renewal is ready to record after your confirmation.", amount: "Amount", date: "Date", account: "Account", category: "Category", reviewExpense: "Review expense", confirmExpense: "Confirm expense", cancelExpense: "Cancel draft", expenseReady: "Review and confirm the expense.", expenseRecorded: "Subscription expense recorded.",
-            sounds: "Sounds", soundsCaption: "Quiet confirmation signals are stored only on this device.", interfaceSounds: "Interface sounds", achievementSounds: "Achievement sounds", haptics: "Haptics", previewSounds: "Preview",
+            haptics: "Haptics", hapticsCaption: "Vibration preferences are stored only on this device.",
             help: "Help", helpCaption: "Support for data, access, or payment.", topics: "Browse help topics", backToTopics: "Back to topics", support: "Contact support", logout: "Sign out on this device", signedOut: "You have been signed out on this device.", signedOutHelp: "Open the Mini App from Telegram to sign in again."
           };
         }
@@ -8159,7 +8105,7 @@
           savings: "Налаштування накопичень", savingsCaption: "Пропонуємо переказ після доходу, але не рухаємо гроші автоматично.", askAfterIncome: "Пропонувати відкласти після доходу", defaultPercent: "Основний відсоток", salaryOnly: "Лише після доходу із категорією «Зарплата»", minIncome: "Мінімальна сума доходу", targetAccount: "Рахунок накопичень за замовчуванням", noTarget: "Без рахунку за замовчуванням", saveSavings: "Зберегти налаштування накопичень", savingsSaved: "Налаштування накопичень збережено.",
           billing: "Підписка та оплата", billingCaption: "Статус доступу й спосіб оплати.", status: "Статус", card: "Картка", renewal: "Наступне продовження", noCard: "Картку не прив'язано", active: "Активний", readOnly: "Лише перегляд", blocked: "Потрібно відновити доступ", until: "До", bind: "Прив'язати картку", rebind: "Оновити картку", restore: "Відновити доступ", continuePayment: "Відкрити Monobank", retry: "Повторити оплату", disable: "Вимкнути автопродовження", keep: "Залишити увімкненим", confirmDisable: "Підтвердити", disablePrompt: "Підтвердьте вимкнення автопродовження. Доступ залишиться активним до кінця вже оплаченого періоду.", billingReady: "Продовжте в Monobank, щоб завершити цю дію.", retryStarted: "Повторну оплату запущено.", autoRenewOff: "Автопродовження вимкнено.",
           billingExpense: "Витрата за підписку", billingExpenseCaption: "Оплачене продовження готове до запису після вашого підтвердження.", amount: "Сума", date: "Дата", account: "Рахунок", category: "Категорія", reviewExpense: "Перевірити витрату", confirmExpense: "Підтвердити витрату", cancelExpense: "Скасувати чернетку", expenseReady: "Перевірте й підтвердьте витрату.", expenseRecorded: "Витрату за підписку записано.",
-          sounds: "Звуки", soundsCaption: "Тихі сигнали підтвердження зберігаються лише на цьому пристрої.", interfaceSounds: "Звуки інтерфейсу", achievementSounds: "Звуки досягнень", haptics: "Вібрація", previewSounds: "Прослухати",
+          haptics: "Вібрація", hapticsCaption: "Налаштування вібрації зберігається лише на цьому пристрої.",
           help: "Допомога", helpCaption: "Підтримка щодо даних, доступу або оплати.", topics: "Переглянути теми допомоги", backToTopics: "До всіх тем", support: "Написати в підтримку", logout: "Вийти з цього пристрою", signedOut: "На цьому пристрої виконано вихід.", signedOutHelp: "Відкрийте Mini App із Telegram, щоб увійти знову."
         };
       }
@@ -8247,12 +8193,9 @@
         setText("settingsSavingsMinIncomeLabel", copy.minIncome);
         setText("settingsSavingsTargetLabel", copy.targetAccount);
         setText("settingsSavingsSave", copy.saveSavings);
-        setText("soundSettingsHeading", copy.sounds);
-        setText("soundSettingsCaption", copy.soundsCaption);
-        setText("soundEnabledSettingLabel", copy.interfaceSounds);
-        setText("achievementSoundsEnabledSettingLabel", copy.achievementSounds);
+        setText("hapticSettingsHeading", copy.haptics);
+        setText("hapticSettingsCaption", copy.hapticsCaption);
         setText("hapticsEnabledSettingLabel", copy.haptics);
-        setText("soundPreviewButton", copy.previewSounds);
         setText("settingsBillingHeading", copy.billing);
         setText("settingsBillingCaption", copy.billingCaption);
         setText("settingsBillingStatusLabel", copy.status);
@@ -8438,14 +8381,14 @@
         const el = settingsElements();
         const draft = billingExpenseState.draft || {};
         if (!draft.draft_id) return;
-        const soundEventKey = "billing-expense:" + (billingExpenseState.idempotencyKey || draft.draft_id);
+        const hapticEventKey = "billing-expense:" + (billingExpenseState.idempotencyKey || draft.draft_id);
         billingExpenseState.busy = true;
         if (el.billingExpenseConfirm) el.billingExpenseConfirm.disabled = true;
         postJson(billingExpenseConfirmUrl, {
           draft_id: draft.draft_id,
           idempotency_key: billingExpenseState.idempotencyKey || makeIdempotencyKey()
         }).then(function () {
-          playSoundEffect("transaction-success", { eventKey: soundEventKey });
+          triggerHaptic("success", { eventKey: hapticEventKey });
           billingExpenseState.busy = false;
           billingExpenseState.draft = null;
           if (el.billingExpenseConfirmCard) el.billingExpenseConfirmCard.hidden = true;
@@ -10061,7 +10004,6 @@
         setupAnalyticsDetails();
         setupHistoryForms();
         setupSettingsForms();
-        setupSoundSettings();
         setupAccountDeletion();
         const refreshBtn = document.getElementById("refreshBtn");
         if (refreshBtn) {

@@ -285,14 +285,7 @@ MINIAPP_ASSET_VERSION = str(
         _miniapp_asset_stamp("install-coach.js"),
         _miniapp_asset_stamp("course-bonus.js"),
         _miniapp_asset_stamp("push.js"),
-        _miniapp_asset_stamp("sound-manager.js"),
-        _miniapp_asset_stamp("sounds/success.mp3"),
-        _miniapp_asset_stamp("sounds/achievement.mp3"),
-        _miniapp_asset_stamp("sounds/notify.mp3"),
-        _miniapp_asset_stamp("sounds/voice-start.mp3"),
-        _miniapp_asset_stamp("sounds/voice-stop.mp3"),
-        _miniapp_asset_stamp("sounds/error-soft.mp3"),
-        _miniapp_asset_stamp("sounds/LICENSE.json"),
+        _miniapp_asset_stamp("haptic-manager.js"),
         _miniapp_asset_stamp("icon-192.png"),
         _miniapp_asset_stamp("icon-512.png"),
         _miniapp_asset_stamp("icon-maskable-192.png"),
@@ -615,13 +608,7 @@ def service_worker(request: HttpRequest) -> HttpResponse:
     app_css_url = _versioned_static("miniapp/app.css")
     install_coach_url = _versioned_static("miniapp/install-coach.js")
     course_bonus_url = _versioned_static("miniapp/course-bonus.js")
-    sound_manager_url = _versioned_static("miniapp/sound-manager.js")
-    success_sound_url = _versioned_static("miniapp/sounds/success.mp3")
-    achievement_sound_url = _versioned_static("miniapp/sounds/achievement.mp3")
-    notify_sound_url = _versioned_static("miniapp/sounds/notify.mp3")
-    voice_start_sound_url = _versioned_static("miniapp/sounds/voice-start.mp3")
-    voice_stop_sound_url = _versioned_static("miniapp/sounds/voice-stop.mp3")
-    error_sound_url = _versioned_static("miniapp/sounds/error-soft.mp3")
+    haptic_manager_url = _versioned_static("miniapp/haptic-manager.js")
     icon_192_url = _versioned_static("miniapp/icon-192.png")
     icon_512_url = _versioned_static("miniapp/icon-512.png")
     icon_maskable_192_url = _versioned_static("miniapp/icon-maskable-192.png")
@@ -637,13 +624,7 @@ const SHELL_ASSETS = [
   "{app_css_url}",
   "{install_coach_url}",
   "{course_bonus_url}",
-  "{sound_manager_url}",
-  "{success_sound_url}",
-  "{achievement_sound_url}",
-  "{notify_sound_url}",
-  "{voice_start_sound_url}",
-  "{voice_stop_sound_url}",
-  "{error_sound_url}",
+  "{haptic_manager_url}",
   "{icon_192_url}",
   "{icon_512_url}",
   "{icon_maskable_192_url}",

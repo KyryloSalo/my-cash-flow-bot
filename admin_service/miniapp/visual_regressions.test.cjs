@@ -28,10 +28,11 @@ test("inactive Add navigation is not styled as the active destination", () => {
   assert.match(css, /\.calm-fintech-v2 \.nav-btn--add\.is-active\s*\{[^}]*background:\s*var\(--forest\)/s);
 });
 
-test("sound settings copy is localized instead of bilingual static labels", () => {
-  assert.match(template, /id="soundSettingsHeading"/);
-  assert.match(template, /id="soundEnabledSettingLabel"/);
-  const soundCard = template.match(/<article class="card card-pad" id="soundSettingsCard">([\s\S]*?)<\/article>/);
-  assert.ok(soundCard);
-  assert.doesNotMatch(soundCard[1], /Звуки \/ Sounds|Interface sounds|Achievement sounds|Haptics|Прослухати \/ Preview/);
+test("haptic-only settings copy is localized and exposes no audio controls", () => {
+  assert.match(template, /id="hapticSettingsHeading"/);
+  assert.match(template, /id="hapticsEnabledSettingLabel"/);
+  const card = template.match(/<article class="card card-pad" id="hapticSettingsCard">([\s\S]*?)<\/article>/);
+  assert.ok(card);
+  assert.doesNotMatch(card[1], /sound|Sound|Звуки|Прослухати|Haptics/);
+  assert.match(template, /setText\("hapticSettingsHeading", copy.haptics\)/);
 });
