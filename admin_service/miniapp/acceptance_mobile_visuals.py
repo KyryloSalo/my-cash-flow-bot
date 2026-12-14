@@ -231,6 +231,8 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                         self.assertIn('119', scrub.get_attribute('aria-valuetext'))
                         self.assertIn('USD', scrub.get_attribute('aria-valuetext'))
                         scrub.press('Escape')
+                        page.evaluate('document.activeElement?.blur()')
+                        self.assertFalse(scrub.evaluate('(element) => element === document.activeElement'))
                         page.evaluate('window.scrollTo(0, 0)')
                         if captures:
                             target = Path(captures) / f'chromium-{width}-synthetic-dashboard.png'
