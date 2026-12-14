@@ -72,7 +72,19 @@ Use manual server access only for an explicitly approved incident. Any emergency
 
 ## Current verified release
 
-Current PATCH **0.46.2**, verified December 13, 2026 UTC.
+Current PATCH **0.46.3**, verified December 14, 2026 UTC.
+
+PR #113 runtime `e49122a53b5afd19f6209a3d6d6d6d398965535f` deployed at `2026-12-14T15:21:19.545521+00:00`. Validation/publish `49315711162` and protected production `49318867965` passed, including deploy and Promote. Artifact `16772770151` records the exact deployed SHA and `readback=passed`; encrypted off-host backup `16768333719` was verified (2,138,800 encrypted bytes).
+
+Visual-only PATCH for the existing private canary: grouped Ukrainian right-axis labels, compact chart/heading/note, visible buy/sell tick legend and mobile bottom-navigation clearance. Zero-anchored all-time value and true short zoom are unchanged. No new public feature, access expansion, API or financial logic change.
+
+Parent-verified evidence: public `/app/` 200; `portfolio-area.js`, `vydno-mobile.js`, `vydno-folio.css` 200 and exact Git SHA256 matches; anonymous investments state 403. Local disposable PostgreSQL/Chromium authenticated PWA acceptance covered two synthetic allowlisted users with 10 positions each at widths 390/320, paired baseline/current screenshots, approximately 55 px last-row clearance, outsider 403 and unchanged financial model rows. Exact-main CI passed the same browser test. Vendored chart Chromium/WebKit at 390/320 and 90 Node tests passed. This docs candidate does not rerun those runtime checks.
+
+Physical phones, authenticated production user sessions, live quotes and production latency remain unverified. Historical acceptance gaps remain unchanged. See `docs/releases/0.46.3-investment-mobile-visuals.md` and its guarded seven-file manifest. Apply outer documentation only after independent review, required PR/CI and merge; documentation merge SHA is not the deployed runtime SHA and requires no runtime redeploy.
+
+### Historical release 0.46.2
+
+Historical PATCH **0.46.2**, verified December 13, 2026 UTC.
 
 PR #110 (chart) and PR #111 (load/cache/service worker) shipped runtime `b0743ac501fb8933c3a1a6427349e22f398ee833` to `production` at `2026-12-13T18:55:45.280263Z`. Exact-main validation `49133496889` and approved production workflow `49148186414` succeeded; deployment artifact `16691431720` recorded exact-SHA readback and promotion succeeded. Encrypted off-host backup artifact `16690674428` was verified.
 
