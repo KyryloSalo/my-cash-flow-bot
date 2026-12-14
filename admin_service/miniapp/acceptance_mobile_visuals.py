@@ -120,7 +120,7 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                         self.assertEqual(len(data['events']), 10)
                         self.assertEqual(len(data['portfolio_history']['points']), 16)
                         expect(page.locator('#mobileHistory .portfolio-area-frame')).to_be_visible()
-                        expect(page.locator('#invPortfolio .dashboard-asset-value')).to_have_count(5)
+                        expect(page.locator('#invPortfolio .dashboard-assets > .asset-bars > li')).to_have_count(5)
                         expect(page.locator('#mobileHistory .portfolio-area-legend')).to_be_visible()
                         expect(page.locator('[data-history-period="all"]')).to_have_attribute('aria-pressed', 'true')
                         page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
@@ -195,7 +195,7 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                             page.locator('#modeInvestmentsLink').click()
                         self.assertEqual(reopened.value.status, 200)
                         self.assertEqual(len(reopened.value.json()['positions']), 10)
-                        expect(page.locator('#invPortfolio .dashboard-asset-value')).to_have_count(5)
+                        expect(page.locator('#invPortfolio .dashboard-assets > .asset-bars > li')).to_have_count(5)
                         self.assertFalse(errors, errors)
                         print('MOBILE_VISUAL', width, 'actor', actor + 1, 'positions=10',
                               'axis_width', visual['axisWidth'], 'ratio', visual['ratio'],
