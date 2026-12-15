@@ -1750,8 +1750,23 @@ class MiniAppViewUnitTests(unittest.TestCase):
         shell = body.split('const SHELL_ASSETS = [', 1)[1].split('];', 1)[0]
         self.assertNotIn('sound-manager.js', shell)
         self.assertNotIn('/miniapp/sounds/', shell)
+        retired = json.loads(body.split('const RETIRED_UI_SOUND_PATHS = new Set(', 1)[1].split(');', 1)[0])
+        expected_retired = {
+            '/static/miniapp/sound-manager.js',
+            '/static/miniapp/sounds/achievement.mp3',
+            '/static/miniapp/sounds/error-soft.mp3',
+            '/static/miniapp/sounds/notify.mp3',
+            '/static/miniapp/sounds/success.mp3',
+            '/static/miniapp/sounds/voice-start.mp3',
+            '/static/miniapp/sounds/voice-stop.mp3',
+        }
+        self.assertEqual(set(retired), expected_retired)
+        self.assertEqual(len(retired), len(expected_retired))
+        guarded = body.split('if (RETIRED_UI_SOUND_PATHS.has(url.pathname)) {', 1)[1].split('if (url.pathname.startsWith("/app/api/', 1)[0]
+        self.assertIn('event.respondWith(', guarded)
+        self.assertIn('status: 410', guarded)
+        self.assertIn('"Cache-Control": "no-store"', guarded)
         self.assertIn('RETIRED_UI_SOUND_PATHS.has(url.pathname)', body)
-        self.assertIn('status: 410', body)
         self.assertIn(
             'const isAppNavigation = event.request.mode === "navigate" && ["/app/", "/app"].includes(url.pathname)',
             body,
