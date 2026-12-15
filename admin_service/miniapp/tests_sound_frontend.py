@@ -18,8 +18,11 @@ class SilentFrontendContractTests(unittest.TestCase):
         self.assertFalse((self.assets / "sounds").exists())
         for token in ("playSoundEffect", "SoundManager", "soundSettings", "soundEnabledSetting", "achievementSoundsEnabledSetting", "sounds/", "aiVoiceStartCue"):
             self.assertNotIn(token, self.template)
+        shell = self.views.split("const SHELL_ASSETS = [", 1)[1].split("];", 1)[0]
         for token in ("sound-manager", "sounds/", "_sound_url"):
-            self.assertNotIn(token, self.views)
+            self.assertNotIn(token, shell, "service worker still precaches UI audio")
+        for token in ('_miniapp_asset_stamp("sounds/', '_versioned_static("miniapp/sounds/'):
+            self.assertNotIn(token, self.views, "app still versions removed UI audio")
 
     def test_independent_haptics_are_versioned_and_precached(self) -> None:
         tag = "{% static 'miniapp/haptic-manager.js' %}?v={{ miniapp_asset_version }}"

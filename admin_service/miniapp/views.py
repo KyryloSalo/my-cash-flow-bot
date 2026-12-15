@@ -619,7 +619,17 @@ def service_worker(request: HttpRequest) -> HttpResponse:
     favicon_48_url = _versioned_static("miniapp/favicon-48.png")
     script = f"""
 const CACHE_PREFIX = "vydno-miniapp-shell-";
-const CACHE_NAME = CACHE_PREFIX + "private-shell-v2-{MINIAPP_ASSET_VERSION}";
+const CACHE_NAME = CACHE_PREFIX + "private-shell-v3-no-ui-sounds-{MINIAPP_ASSET_VERSION}";
+// Exact retired public UI assets only; query variants share the same boundary.
+const RETIRED_UI_SOUND_PATHS = new Set([
+  "/static/miniapp/sound-manager.js",
+  "/static/miniapp/sounds/achievement.mp3",
+  "/static/miniapp/sounds/error-soft.mp3",
+  "/static/miniapp/sounds/notify.mp3",
+  "/static/miniapp/sounds/success.mp3",
+  "/static/miniapp/sounds/voice-start.mp3",
+  "/static/miniapp/sounds/voice-stop.mp3"
+]);
 const SHELL_ASSETS = [
   "{app_css_url}",
   "{install_coach_url}",
@@ -651,7 +661,7 @@ self.addEventListener("activate", (event) => {{
       .then(async (cache) => {{
         // Remove historical private shell keys, including launch-query variants.
         const keys = await cache.keys();
-        await Promise.all(keys.filter((key) => ["/app/", "/app"].includes(new URL(key.url).pathname)).map((key) => cache.delete(key)));
+        await Promise.all(keys.filter((key) => ["/app/", "/app"].includes(new URL(key.url).pathname) || (new URL(key.url).origin === self.location.origin && RETIRED_UI_SOUND_PATHS.has(new URL(key.url).pathname))).map((key) => cache.delete(key)));
       }})
       .then(() => self.clients.claim())
   );
@@ -662,6 +672,12 @@ self.addEventListener("fetch", (event) => {{
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  if (RETIRED_UI_SOUND_PATHS.has(url.pathname)) {{
+    event.respondWith(Promise.resolve(new Response("Gone", {{
+      status: 410, headers: {{"Content-Type": "text/plain", "Cache-Control": "no-store"}}
+    }})));
+    return;
+  }}
   if (url.pathname.startsWith("/app/api/") || url.pathname.startsWith("/app/canary/") || url.pathname.includes("/browser-login/") || url.pathname.includes("/canary/checkout/")) return;
 
   const isAppNavigation = event.request.mode === "navigate" && ["/app/", "/app"].includes(url.pathname);

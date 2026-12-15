@@ -13,7 +13,10 @@ test('shipped PWA has no UI audio engine, effects, settings or precache', () => 
   assert.equal(fs.existsSync(asset('sound-manager.js')), false);
   assert.equal(fs.existsSync(path.join(miniapp, 'sounds')), false);
   assert.equal(/sound-manager\.js|sounds\/|soundSettingsCard|soundPreviewButton|soundEnabledSetting|achievementSoundsEnabledSetting|playSoundEffect|aiVoiceStartCue/.test(template), false, 'PWA template still references UI audio');
-  assert.equal(/sound_manager_url|success_sound_url|achievement_sound_url|notify_sound_url|voice_start_sound_url|voice_stop_sound_url|error_sound_url|_miniapp_asset_stamp\("sounds\/|_versioned_static\("miniapp\/sounds\/|sound-manager\.js/.test(views), false, 'service worker still precaches UI audio');
+  const shell = views.match(/const SHELL_ASSETS = \[([\s\S]*?)\];/);
+  assert.ok(shell, 'service worker shell asset list must remain explicit');
+  assert.equal(/sound_manager_url|success_sound_url|achievement_sound_url|notify_sound_url|voice_start_sound_url|voice_stop_sound_url|error_sound_url|sounds\/|sound-manager\.js/.test(shell[1]), false, 'service worker still precaches UI audio');
+  assert.equal(/_miniapp_asset_stamp\("sounds\/|_versioned_static\("miniapp\/sounds\//.test(views), false, 'app still versions removed UI audio');
 });
 
 test('voice capture survives without a start/stop sound or cue wait', () => {
