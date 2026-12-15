@@ -1740,15 +1740,18 @@ class MiniAppViewUnitTests(unittest.TestCase):
         self.assertEqual(response["Content-Type"], "application/javascript; charset=utf-8")
         body = response.content.decode("utf-8")
         self.assertIn('const CACHE_PREFIX = "vydno-miniapp-shell-"', body)
-        self.assertIn('const CACHE_NAME = CACHE_PREFIX + "private-shell-v2-', body)
+        self.assertIn('const CACHE_NAME = CACHE_PREFIX + "private-shell-v3-no-ui-sounds-', body)
         self.assertNotIn('APP_SHELL_URL', body)
         self.assertIn('key.startsWith(CACHE_PREFIX)', body)
         self.assertIn('"Cache-Control": "private, no-store"', body)
         self.assertIn('url.pathname.startsWith("/app/api/")', body)
         self.assertIn('url.pathname.startsWith("/static/miniapp/")', body)
         self.assertIn(f'/static/miniapp/haptic-manager.js?v={views.MINIAPP_ASSET_VERSION}', body)
-        self.assertNotIn('sound-manager.js', body)
-        self.assertNotIn('/miniapp/sounds/', body)
+        shell = body.split('const SHELL_ASSETS = [', 1)[1].split('];', 1)[0]
+        self.assertNotIn('sound-manager.js', shell)
+        self.assertNotIn('/miniapp/sounds/', shell)
+        self.assertIn('RETIRED_UI_SOUND_PATHS.has(url.pathname)', body)
+        self.assertIn('status: 410', body)
         self.assertIn(
             'const isAppNavigation = event.request.mode === "navigate" && ["/app/", "/app"].includes(url.pathname)',
             body,
