@@ -77,6 +77,36 @@ server {
         proxy_redirect off;
     }
 
+    # Retired UI sounds may remain in the persistent static volume.
+    location = /static/miniapp/sound-manager.js {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/achievement.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/error-soft.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/notify.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/success.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/voice-start.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/voice-stop.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+
     location /static/ {
         alias /var/www/admin-static/;
         expires 1h;
@@ -104,6 +134,36 @@ server {
     ssl_certificate_key /etc/letsencrypt/live/${DOMAIN}/privkey.pem;
 
     client_max_body_size 20m;
+
+    # Retired UI sounds may remain in the persistent static volume.
+    location = /static/miniapp/sound-manager.js {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/achievement.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/error-soft.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/notify.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/success.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/voice-start.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
+    location = /static/miniapp/sounds/voice-stop.mp3 {
+        add_header Cache-Control "no-store" always;
+        return 410;
+    }
 
     location /static/ {
         alias /var/www/admin-static/;

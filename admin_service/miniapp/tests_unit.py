@@ -1740,15 +1740,33 @@ class MiniAppViewUnitTests(unittest.TestCase):
         self.assertEqual(response["Content-Type"], "application/javascript; charset=utf-8")
         body = response.content.decode("utf-8")
         self.assertIn('const CACHE_PREFIX = "vydno-miniapp-shell-"', body)
-        self.assertIn('const CACHE_NAME = CACHE_PREFIX + "private-shell-v2-', body)
+        self.assertIn('const CACHE_NAME = CACHE_PREFIX + "private-shell-v3-no-ui-sounds-', body)
         self.assertNotIn('APP_SHELL_URL', body)
         self.assertIn('key.startsWith(CACHE_PREFIX)', body)
         self.assertIn('"Cache-Control": "private, no-store"', body)
         self.assertIn('url.pathname.startsWith("/app/api/")', body)
         self.assertIn('url.pathname.startsWith("/static/miniapp/")', body)
         self.assertIn(f'/static/miniapp/haptic-manager.js?v={views.MINIAPP_ASSET_VERSION}', body)
-        self.assertNotIn('sound-manager.js', body)
-        self.assertNotIn('/miniapp/sounds/', body)
+        shell = body.split('const SHELL_ASSETS = [', 1)[1].split('];', 1)[0]
+        self.assertNotIn('sound-manager.js', shell)
+        self.assertNotIn('/miniapp/sounds/', shell)
+        retired = json.loads(body.split('const RETIRED_UI_SOUND_PATHS = new Set(', 1)[1].split(');', 1)[0])
+        expected_retired = {
+            '/static/miniapp/sound-manager.js',
+            '/static/miniapp/sounds/achievement.mp3',
+            '/static/miniapp/sounds/error-soft.mp3',
+            '/static/miniapp/sounds/notify.mp3',
+            '/static/miniapp/sounds/success.mp3',
+            '/static/miniapp/sounds/voice-start.mp3',
+            '/static/miniapp/sounds/voice-stop.mp3',
+        }
+        self.assertEqual(set(retired), expected_retired)
+        self.assertEqual(len(retired), len(expected_retired))
+        guarded = body.split('if (RETIRED_UI_SOUND_PATHS.has(url.pathname)) {', 1)[1].split('if (url.pathname.startsWith("/app/api/', 1)[0]
+        self.assertIn('event.respondWith(', guarded)
+        self.assertIn('status: 410', guarded)
+        self.assertIn('"Cache-Control": "no-store"', guarded)
+        self.assertIn('RETIRED_UI_SOUND_PATHS.has(url.pathname)', body)
         self.assertIn(
             'const isAppNavigation = event.request.mode === "navigate" && ["/app/", "/app"].includes(url.pathname)',
             body,
