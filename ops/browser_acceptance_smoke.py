@@ -14,6 +14,10 @@ from pathlib import Path
 
 from playwright.sync_api import sync_playwright
 
+# -I omits the script directory; only trust this checked-in ops directory.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from postgres_tcp_ready import wait_for_postgres_tcp
+
 SYNTHETIC_DB_USER = "mcf_smoke"
 SYNTHETIC_DB_PASSWORD = "mcf_smoke_new_20261018"
 SYNTHETIC_DB_NAME = "mcf_smoke"
@@ -88,14 +92,7 @@ def main() -> int:
         )
         host_port = subprocess.check_output(["docker", "port", container, "5432/tcp"], text=True).strip().rsplit(":", 1)[-1]
         env["DATABASE_URL"] = env["DATABASE_URL"].format(port=host_port)
-        deadline = time.monotonic() + 45
-        while time.monotonic() < deadline:
-            ready = subprocess.run(["docker", "exec", container, "pg_isready", "-U", SYNTHETIC_DB_USER, "-d", SYNTHETIC_DB_NAME], capture_output=True)
-            if ready.returncode == 0:
-                break
-            time.sleep(0.5)
-        else:
-            raise RuntimeError("isolated PostgreSQL container did not become ready")
+        wait_for_postgres_tcp(container, SYNTHETIC_DB_USER, SYNTHETIC_DB_NAME)
         subprocess.run([sys.executable, "manage.py", "migrate", "--noinput"], cwd=app_root, env=env, check=True)
         server = subprocess.Popen(
             [sys.executable, "manage.py", "runserver", f"127.0.0.1:{port}", "--noreload"],
