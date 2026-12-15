@@ -81,8 +81,8 @@ def main():
                             assert result['axisWidth'] < 65, result['axisWidth']
                     except AssertionError as error:
                         failures.append(f'{engine}/{name}: {error}')
-                # Short windows retain the existing informative zoom. A zero anchor
-                # here would flatten a real half-percent intraday move again.
+                # Short periods retain their real timestamps, but their Y scale
+                # represents absolute USD value just like all-time history.
                 for period in ('1', '7', '30', '90', 'all'):
                     page.evaluate("""period => {
                       chartProbe.series=[];chartProbe.data=[];
@@ -94,11 +94,38 @@ def main():
                     zoom = page.evaluate("""() => {
                       const {chart,series}=chartProbe,s=series[0],height=chart.paneSize(0).height;
                       return {ratio:Math.abs(s.priceToCoordinate(100.5)-s.priceToCoordinate(100))/height,
+                        zero:s.priceToCoordinate(0),height,
                         axis:chart.priceScale('right').options().visible,timeVisible:chart.timeScale().options().timeVisible};
                     }""")
                     assert zoom['axis'] and zoom['timeVisible'] == (period == '1'), zoom
-                    assert (.3 < zoom['ratio'] < .6) if period != 'all' else (0 < zoom['ratio'] < .01), zoom
+                    assert zoom['zero'] is not None and 0 <= zoom['zero'] <= zoom['height'], zoom
+                    assert 0 < zoom['ratio'] < .01, zoom
                     print(json.dumps({'engine': engine, 'width': 390, 'period': period, **zoom}), flush=True)
+                # The user's one-week screenshot has ~121k -> 118k. A tight
+                # autoscale makes this ~2.5% move look like almost a full crash.
+                # Every period plots absolute USD value, so zero belongs in
+                # scale metadata, never among the observed data samples.
+                for period in ('7', '30', '90', '1', 'all'):
+                    page.evaluate("""period => {
+                      chartProbe.series=[];chartProbe.data=[];
+                      const dates=period==='1' ? ['2026-01-01T10:00:00Z','2026-01-01T10:05:00Z'] : ['2026-01-01','2026-01-02'];
+                      area.update(dates.map((date,i)=>({date,value:[121000,118000][i]})),
+                        (v,c)=>`${v} ${c}`,[],()=>'',{period});
+                    }""", period)
+                    page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                    honest = page.evaluate("""() => {
+                      const {chart,series,data}=chartProbe,s=series[0],height=chart.paneSize(0).height;
+                      const upper=s.priceToCoordinate(121000),lower=s.priceToCoordinate(118000),zero=s.priceToCoordinate(0);
+                      return {height,zero,ratio:Math.abs(upper-lower)/height,
+                        values:data.flat().filter(p=>Object.hasOwn(p,'value')).map(p=>p.value),
+                        timeVisible:chart.timeScale().options().timeVisible,
+                        axisWidth:chart.priceScale('right').width()};
+                    }""")
+                    print(json.dumps({'engine':engine,'period':period,'user_scale_repro':honest}),flush=True)
+                    assert honest['values']==[121000,118000],honest
+                    assert honest['zero'] is not None and 0 <= honest['zero'] <= honest['height'],honest
+                    assert 0 < honest['ratio'] < .05 and honest['axisWidth'] < 65,honest
+                    assert honest['timeVisible'] == (period == '1'),honest
                 # Unknown values and explicit breaks stay separate real vendor series;
                 # zero is only scale metadata, never a fabricated data observation.
                 page.evaluate("""() => {
@@ -156,12 +183,34 @@ def main():
                 page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
                 assert page.locator('.portfolio-area-legend').is_hidden(), 'No trade ticks must mean no legend'
                 print(json.dumps({'engine':engine,'width':320,**narrow,'legend_hidden_when_no_trades':True}),flush=True)
+                for period in ('7', '30', '90', '1', 'all'):
+                    page.evaluate("""period => {
+                      chartProbe.series=[];chartProbe.data=[];
+                      const dates=period==='1' ? ['2026-01-01T10:00:00Z','2026-01-01T10:05:00Z'] : ['2026-01-01','2026-01-02'];
+                      area.update(dates.map((date,i)=>({date,value:[121000,118000][i]})),
+                        (v,c)=>`${v} ${c}`,[],()=>'',{period});
+                    }""",period)
+                    page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
+                    honest_narrow=page.evaluate("""() => {
+                      const {chart,series,data}=chartProbe,s=series[0],height=chart.paneSize(0).height;
+                      return {height,zero:s.priceToCoordinate(0),
+                        ratio:Math.abs(s.priceToCoordinate(121000)-s.priceToCoordinate(118000))/height,
+                        values:data.flat().filter(p=>Object.hasOwn(p,'value')).map(p=>p.value),
+                        scrollWidth:document.documentElement.scrollWidth,
+                        axisWidth:chart.priceScale('right').width(),
+                        timeVisible:chart.timeScale().options().timeVisible};
+                    }""")
+                    assert honest_narrow['values']==[121000,118000] and honest_narrow['scrollWidth']<=320,honest_narrow
+                    assert honest_narrow['zero'] is not None and 0<=honest_narrow['zero']<=honest_narrow['height'],honest_narrow
+                    assert 0<honest_narrow['ratio']<.05 and honest_narrow['axisWidth']<65,honest_narrow
+                    assert honest_narrow['timeVisible']==(period=='1'),honest_narrow
+                    print(json.dumps({'engine':engine,'width':320,'period':period,'user_scale_repro':honest_narrow}),flush=True)
                 assert not errors, errors
                 page.evaluate('area.destroy()')
             finally:
                 browser.close()
     assert not failures, '\n'.join(failures)
-    print('CHART_SCALE_PASS chromium/390 webkit/390 synthetic=true network=false financial_writes=false')
+    print('CHART_SCALE_PASS chromium+webkit/390+320 all-periods synthetic=true network=false financial_writes=false')
 
 
 if __name__ == '__main__':

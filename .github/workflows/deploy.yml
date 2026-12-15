@@ -100,6 +100,29 @@ jobs:
             "$RUNNER_TEMP/pwa-acceptance/bin/python" admin_service/manage.py test \
             miniapp.acceptance_mobile_visuals.PopulatedMobileVisuals.test_visuals_in_authenticated_pwa_with_ten_positions \
             --verbosity 2 2>&1 | tee artifacts/investment-visuals.log
+      - name: Prepare pinned pre-fix absolute-scale baseline
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin a5da017eb13802827519e405def3eb05d312979d
+          test "$(git rev-parse FETCH_HEAD)" = a5da017eb13802827519e405def3eb05d312979d
+          test "$(git rev-parse 'a5da017eb13802827519e405def3eb05d312979d:admin_service/miniapp/static/miniapp/portfolio-area.js')" = 3d22da2c493d36a0eb88e9b18f9dfd226301c4a7
+      - name: Authenticated all-period chart scale acceptance
+        shell: bash
+        run: |
+          set -o pipefail
+          DJANGO_DEBUG=true "$RUNNER_TEMP/pwa-acceptance/bin/python" ops/investments_absolute_scale_acceptance.py \
+            2>&1 | tee artifacts/investment-absolute-scale.log
+      - name: Prepare pinned pre-fix asset-price scale baseline
+        shell: bash
+        run: |
+          git fetch --no-tags --depth=1 origin a2e7c8d438a38a707718fceaeea0433538b0b7a3
+          test "$(git rev-parse FETCH_HEAD)" = a2e7c8d438a38a707718fceaeea0433538b0b7a3
+      - name: Authenticated every-period asset-price scale acceptance
+        shell: bash
+        run: |
+          set -o pipefail
+          DJANGO_DEBUG=true "$RUNNER_TEMP/pwa-acceptance/bin/python" ops/asset_price_scale_acceptance.py \
+            2>&1 | tee artifacts/asset-price-scale.log
       - name: Authenticated silent PWA acceptance
         shell: bash
         run: |
@@ -121,6 +144,14 @@ jobs:
             artifacts/pwa-browser*.log
             artifacts/pwa-silence.log
             artifacts/pwa-worker-privacy.log
+            artifacts/asset-price-scale.log
+            artifacts/investment-asset-price-scale/*.png
+            artifacts/investment-asset-price-scale/result.json
+            artifacts/investment-asset-price-scale/measurements.json
+            artifacts/investment-absolute-scale.log
+            artifacts/investment-absolute-scale/*.png
+            artifacts/investment-absolute-scale/result.json
+            artifacts/investment-absolute-scale/measurements.json
             artifacts/investment-visuals.log
             artifacts/investment-visuals/*.png
           if-no-files-found: ignore
