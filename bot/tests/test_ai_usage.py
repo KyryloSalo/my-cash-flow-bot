@@ -5,14 +5,37 @@ import unittest
 
 class ProviderUsageTests(unittest.TestCase):
     def test_internal_http_text_route_keeps_body_contract(self):
+        import json
         from unittest.mock import patch
-        from fastapi.testclient import TestClient
         import api_server
-        with patch.object(api_server.config,'BILLING_INTERNAL_TOKEN','synthetic'), patch.object(api_server,'build_miniapp_text_parse_payload',return_value={'intent':'expense'}):
-            client = TestClient(api_server.create_app())
-            response = client.post('/internal/miniapp/parse-text',headers={'X-Internal-Token':'synthetic'},json={'text':'PRIVATE','default_currency':'UAH'})
-        self.assertEqual(response.status_code,200, response.text)
-        self.assertEqual(response.json(),{'intent':'expense','_ai_usage':{'provider':'local'}})
+
+        # Full bot discovery installs a partial httpx stub. Exercise the actual
+        # ASGI app without depending on TestClient or changing global imports.
+        scope = {
+            "type": "http", "method": "POST", "path": "/internal/miniapp/parse-text",
+            "scheme": "http", "http_version": "1.1", "query_string": b"",
+            "headers": [(b"content-type", b"application/json"), (b"x-internal-token", b"synthetic")],
+        }
+        body = json.dumps({"text": "PRIVATE", "default_currency": "UAH"}).encode()
+        requests = iter([{"type": "http.request", "body": body}])
+        messages = []
+
+        async def receive():
+            return next(requests, {"type": "http.disconnect"})
+
+        async def send(message):
+            messages.append(message)
+
+        with patch.object(api_server.config, "BILLING_INTERNAL_TOKEN", "synthetic"), patch.object(
+            api_server, "build_miniapp_text_parse_payload", return_value={"intent": "expense"}
+        ) as parse:
+            asyncio.run(api_server.create_app()(scope, receive, send))
+        self.assertEqual(messages[0]["type"], "http.response.start")
+        self.assertEqual(messages[0]["status"], 200)
+        parse.assert_called_once()
+        self.assertEqual(parse.call_args.kwargs["text"], "PRIVATE")
+        response = b"".join(m["body"] for m in messages if m["type"] == "http.response.body")
+        self.assertEqual(json.loads(response), {"intent": "expense", "_ai_usage": {"provider": "local"}})
 
     def test_aggregates_all_calls_and_keeps_missing_usage_unknown(self):
         from ai_usage import collect_usage, capture_provider
