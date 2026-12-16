@@ -31,7 +31,8 @@ monitor_prepare() {
     [[ -w "$MONITOR_DIR/output" ]] || return 1
     monitor_cron_read "$MONITOR_BACKUP/before" || return 1
     # Prove this identity may install its own table before any service is stopped.
-    crontab "$MONITOR_BACKUP/before" || return 1
+    # Some cron builds truncate long archive paths passed as filenames.
+    crontab - < "$MONITOR_BACKUP/before" || return 1
     monitor_cron_read "$MONITOR_BACKUP/preflight-readback" || return 1
     cmp -s "$MONITOR_BACKUP/before" "$MONITOR_BACKUP/preflight-readback" || return 1
     [[ ! -f "$MONITOR_DIR/project" ]] || cp -p "$MONITOR_DIR/project" "$MONITOR_BACKUP/project"
@@ -52,7 +53,7 @@ monitor_activate() {
     printf '* * * * * /bin/sleep 30; %s >/dev/null 2>&1 # vydno-monitor-host\n' "$command" >> "$next"
     # Guard rollback even if crontab reports failure after writing.
     MONITOR_PUBLISHED=1
-    crontab "$next" || return 1
+    crontab - < "$next" || return 1
     monitor_cron_read "$MONITOR_BACKUP/readback" || return 1
     cmp -s "$next" "$MONITOR_BACKUP/readback" || return 1
     printf '%s\n' "$PROJECT_NAME" > "$MONITOR_DIR/project"
@@ -72,7 +73,7 @@ monitor_rollback() {
     cmp -s "$MONITOR_BACKUP/owned-now" "$MONITOR_BACKUP/owned-installed" || return 1
     monitor_cron_without_owned "$current" "$restored" || return 1
     grep '# vydno-monitor-host$' "$MONITOR_BACKUP/before" >> "$restored" || true
-    crontab "$restored" || return 1
+    crontab - < "$restored" || return 1
     monitor_cron_read "$MONITOR_BACKUP/restored-readback" || return 1
     cmp -s "$restored" "$MONITOR_BACKUP/restored-readback" || return 1
     # Serialize against an in-flight collector before clearing candidate state.
