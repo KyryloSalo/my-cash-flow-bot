@@ -127,10 +127,13 @@ class PaymentWatchTests(TestCase):
         with patch.object(monitor_collect, 'dependencies', return_value=[]), \
              patch.object(monitor_collect, 'read_evidence', return_value={}), \
              patch.object(monitor_collect, 'read_window', side_effect=RuntimeError), \
+             patch.object(monitor_collect, 'client'), \
+             patch.object(monitor_collect, 'queue_metrics', return_value=(0, 0, 0)), \
              patch('miniapp.services.resolve_access', return_value={'mode': 'blocked'}):
             monitor_collect.collect()
         self.assertEqual(payment_watch.summary()['missing'], 1)
         self.assertEqual(MonitorOutbox.objects.count(), 1)
+        self.assertEqual(MonitorOutbox.objects.get().incident_key, 'payment-watch:missing')
 
     def test_overflow_cannot_recover_incident(self):
         for i in range(3):

@@ -147,15 +147,43 @@ class CollectorTests(TestCase):
         from common.monitor_collect import collect
         from common.models import MonitorIncident, MonitorOutbox
         evidence = {"observed_at": timezone.now().isoformat(), "source": "synthetic-host-agent", "disk_free_percent": 10, "external_pwa_failures": 2, "backup_age_seconds": 8000}
+        # A previous suite may have left real tasks on the CI broker.
+        self.enterContext(patch('common.monitor_collect.client'))
+        self.enterContext(patch('common.monitor_collect.queue_metrics', return_value=(0, 0, 0)))
         with patch("common.monitor_collect.dependencies", return_value=[]), patch("common.monitor_collect.read_evidence", return_value=evidence), patch("common.monitor_collect.read_window", return_value={"requests": 100, "errors": 3, "error_percent": 3, "p95_ms_upper_bound": 500, "js_errors": 2}):
             collect()
             collect()
             self.assertEqual(MonitorIncident.objects.filter(resolved_at__isnull=True).count(), 4)
             self.assertEqual(MonitorOutbox.objects.count(), 4)
+            self.assertCountEqual(MonitorOutbox.objects.values_list('incident_key', flat=True),
+                                  ['disk_free_percent', 'external_pwa_failures', 'backup_age_seconds', 'pwa-errors'])
             evidence.update(disk_free_percent=50, external_pwa_failures=0, backup_age_seconds=60)
             collect()
             self.assertEqual(MonitorIncident.objects.filter(resolved_at__isnull=True).count(), 1)
             self.assertEqual(MonitorOutbox.objects.count(), 7)
+
+    def test_queue_age_alert_deduplicates_and_requires_known_recovery(self):
+        from unittest.mock import patch
+        from common import monitor_collect
+        from common.models import MonitorIncident, MonitorOutbox, MonitorSnapshot
+
+        self.enterContext(patch.object(monitor_collect, 'dependencies', return_value=[]))
+        self.enterContext(patch.object(monitor_collect, 'read_evidence', return_value={}))
+        self.enterContext(patch.object(monitor_collect, 'read_window', side_effect=RuntimeError))
+        self.enterContext(patch.object(monitor_collect, 'client'))
+        queue = self.enterContext(patch.object(monitor_collect, 'queue_metrics'))
+        key = 'queue_oldest_seconds'
+        for age, active, events in [(120, False, 0), (121, True, 1), (180, True, 1),
+                                    (None, True, 1), (0, False, 2)]:
+            with self.subTest(age=age):
+                queue.return_value = (int(age != 0), age, 0)
+                snapshot = MonitorSnapshot.objects.get(pk=monitor_collect.collect())
+                self.assertEqual(snapshot.metrics[key], age)
+                self.assertEqual(MonitorIncident.objects.get(key=key).resolved_at is None, active)
+                self.assertEqual(MonitorOutbox.objects.count(), events)
+        generation = MonitorIncident.objects.get(key=key).generation
+        self.assertEqual(list(MonitorOutbox.objects.order_by('pk').values_list('key', flat=True)),
+                         [f'{key}:{generation}:open', f'{key}:{generation}:recovered'])
 
     def test_stale_evidence_cannot_be_reported_as_healthy_or_recover_incidents(self):
         from common.monitor_collect import evidence_checks
