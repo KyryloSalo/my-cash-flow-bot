@@ -2,25 +2,22 @@ from __future__ import annotations
 
 from typing import Iterable, Mapping
 
-from miniapp.models import AcquisitionSession, FunnelEvent
-from users.traffic import funnel_excluded_telegram_ids
+from django.db import connection
+from django.db.models import Case, CharField, F, Q, Value, When
+from miniapp.models import AcquisitionSession
+from users.traffic import funnel_excluded_telegram_ids, production_canary_exclusion_q
 
 
 PWA_FUNNEL_STAGES = (
-    ("landing_view", "Landing view"),
-    ("landing_primary_cta_click", "Primary CTA"),
-    ("auth_success", "Auth success"),
-    ("onboarding_confirmed", "Onboarding confirmed"),
-    ("billing_consent_accepted", "Billing consent"),
-    ("bind_invoice_created", "Checkout created"),
-    ("payment_success", "Payment success"),
-    ("first_transaction_confirmed", "First transaction"),
+    ("landing_view", "Перегляд лендингу"),
+    ("landing_primary_cta_click", "Натиснули основну кнопку"),
+    ("auth_success", "Успішний вхід"),
 )
 
 
-def _percent(numerator: int, denominator: int) -> float:
+def _percent(numerator: int, denominator: int) -> float | None:
     if denominator <= 0:
-        return 0.0
+        return None
     return round(numerator * 100 / denominator, 1)
 
 
@@ -30,16 +27,26 @@ def build_stage_rows(
     stage_session_ids: Mapping[str, Iterable[object]],
 ) -> list[dict[str, object]]:
     cohort = set(cohort_session_ids)
-    rows: list[dict[str, object]] = []
-    previous = len(cohort)
-    for event_name, label in PWA_FUNNEL_STAGES:
-        value = len(set(stage_session_ids.get(event_name, ())) & cohort)
+    reached = cohort.copy()
+    counts = []
+    for event_name, _ in PWA_FUNNEL_STAGES:
+        reached &= set(stage_session_ids.get(event_name, ()))
+        counts.append(len(reached))
+    return _stage_counts(counts)
+
+
+def _stage_counts(counts):
+    # No-landing sessions are not part of the landing conversion denominator.
+    total = counts[0]
+    rows = []
+    previous = total
+    for (event_name, label), value in zip(PWA_FUNNEL_STAGES, counts, strict=True):
         rows.append(
             {
                 "event_name": event_name,
                 "label": label,
                 "value": value,
-                "overall_percent": _percent(value, len(cohort)),
+                "overall_percent": _percent(value, total),
                 "previous_percent": _percent(value, previous),
             }
         )
@@ -76,14 +83,25 @@ def build_pwa_funnel_report_from_rows(
     stage_session_ids: dict[str, set[object]] = {
         event_name: set() for event_name, _label in PWA_FUNNEL_STAGES
     }
-    for event in event_rows:
+    ordered_events = sorted(event_rows, key=lambda e: (e.get("recorded_at") is None, e.get("recorded_at") or 0, e.get('id', 0)))
+    authenticated = set()
+    next_stage = {sid: 0 for sid in cohort_ids}
+    for event in ordered_events:
         event_name = str(event.get("event_name") or "")
         session_id = event.get("acquisition_session_id")
-        if event_name in stage_session_ids and session_id in cohort_ids:
+        if event_name == 'auth_success':
+            if event.get('source', 'server') != 'server':
+                continue
+            if session_id in cohort_ids:
+                authenticated.add(session_id)
+        position = next_stage.get(session_id, len(PWA_FUNNEL_STAGES))
+        if position < len(PWA_FUNNEL_STAGES) and event_name == PWA_FUNNEL_STAGES[position][0]:
             stage_session_ids[event_name].add(session_id)
+            next_stage[session_id] += 1
 
     return {
         "cohort_sessions": len(cohort_ids),
+        "direct_auth_sessions": len(authenticated - stage_session_ids['landing_view']),
         "anonymous_unclassified": sum(session.get("user_id") is None for session in included),
         "excluded_internal": excluded_internal,
         "excluded_automation": excluded_automation,
@@ -94,44 +112,54 @@ def build_pwa_funnel_report_from_rows(
     }
 
 
-def build_pwa_funnel_report(
-    *,
-    start_at,
-    end_at,
-    include_test_users: bool,
-) -> dict[str, object]:
-    session_rows = list(
-        AcquisitionSession.objects.filter(
-            created_at__gte=start_at,
-            created_at__lt=end_at,
-        ).values(
-            "id",
-            "user_id",
-            "user__admin_state__is_test_user",
-            "canary_owned",
-            "automation_status",
-        )
+def funnel_statement(*, start_at, end_at, include_test_users):
+    internal = Q(canary_owned=True) | production_canary_exclusion_q('user__')
+    if not include_test_users:
+        internal |= Q(user__admin_state__is_test_user=True) | Q(user_id__in=funnel_excluded_telegram_ids())
+    sessions = AcquisitionSession.objects.filter(created_at__gte=start_at, created_at__lt=end_at).order_by().values(
+        'id', person=F('user_id'), category=Case(
+            When(automation_status='automated', then=Value('automation')),
+            When(internal, then=Value('internal')),
+            default=Value('included'), output_field=CharField(),
+        ),
     )
-    normalized_sessions = [
-        {
-            "id": row["id"],
-            "user_id": row["user_id"],
-            "is_test_user": bool(row["user__admin_state__is_test_user"]),
-            "canary_owned": bool(row["canary_owned"]),
-            "automation_status": row["automation_status"],
-        }
-        for row in session_rows
-    ]
-    session_ids = [row["id"] for row in normalized_sessions]
-    event_rows = list(
-        FunnelEvent.objects.filter(
-            acquisition_session_id__in=session_ids,
-            recorded_at__lt=end_at,
-        ).values("acquisition_session_id", "event_name")
-    )
-    return build_pwa_funnel_report_from_rows(
-        session_rows=normalized_sessions,
-        event_rows=event_rows,
-        include_test_users=include_test_users,
-        excluded_telegram_ids=funnel_excluded_telegram_ids(),
-    )
+    source, values = sessions.query.sql_with_params()
+    # Each indexed lookup finds at most one next event. Ties use the model's
+    # recorded_at/id order. An absent predecessor cannot match the next stage.
+    joins, counts, params = [], [], list(values)
+    for i, (name, _) in enumerate(PWA_FUNNEL_STAGES):
+        after = '' if not i else f'AND (e.recorded_at,e.id) > (s{i-1}.recorded_at,s{i-1}.id)'
+        server_only = "AND e.source = 'server'" if name == 'auth_success' else ''
+        joins.append(f'''LEFT JOIN LATERAL (
+            SELECT e.recorded_at, e.id FROM funnel_events e
+            WHERE a.category = 'included' AND e.acquisition_session_id = a.id
+              AND e.event_name = %s AND e.recorded_at < %s {after} {server_only}
+            ORDER BY e.recorded_at, e.id LIMIT 1
+        ) s{i} ON true''')
+        counts.append(f'count(s{i}.id)')
+        params.extend((name, end_at))
+    joins.append('''LEFT JOIN LATERAL (
+        SELECT e.id FROM funnel_events e
+        WHERE a.category = 'included' AND s0.id IS NULL AND e.acquisition_session_id = a.id
+          AND e.event_name = %s AND e.source = 'server' AND e.recorded_at < %s
+        LIMIT 1
+    ) direct_auth ON true''')
+    params.extend(('auth_success', end_at))
+    sql = '''WITH cohort AS MATERIALIZED (''' + source + ''')
+        SELECT count(*) FILTER (WHERE category='included'),
+               count(*) FILTER (WHERE category='included' AND person IS NULL),
+               count(*) FILTER (WHERE category='internal'),
+               count(*) FILTER (WHERE category='automation'),
+               count(direct_auth.id),
+        ''' + ', '.join(counts) + ' FROM cohort a ' + ' '.join(joins)
+    return sql, params
+
+
+def build_pwa_funnel_report(*, start_at, end_at, include_test_users: bool) -> dict[str, object]:
+    query, params = funnel_statement(start_at=start_at, end_at=end_at, include_test_users=include_test_users)
+    with connection.cursor() as cursor:
+        cursor.execute(query, params)
+        total, anonymous, internal, automation, direct, *counts = cursor.fetchone()
+    return dict(cohort_sessions=total, anonymous_unclassified=anonymous,
+                excluded_internal=internal, excluded_automation=automation,
+                direct_auth_sessions=direct, stages=_stage_counts(counts))

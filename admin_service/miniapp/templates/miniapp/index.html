@@ -13,6 +13,25 @@
   <meta name="apple-mobile-web-app-title" content="Vydno">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <title>Vydno.Capital Dashboard</title>
+  <script>
+    (() => {
+      let nextReport = 0;
+      function reportClientError() {
+        if (Date.now() < nextReport) return;
+        nextReport = Date.now() + 60000;
+        try {
+          const csrf = document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/);
+          if (!csrf) return;
+          fetch("{% url 'miniapp:report-js-error' %}", {
+            method: 'POST', credentials: 'same-origin', mode: 'same-origin',
+            referrerPolicy: 'strict-origin', headers: {'X-CSRFToken': csrf[1]}
+          }).catch(() => {});
+        } catch (_) { /* Optional telemetry must never interrupt startup. */ }
+      }
+      window.addEventListener('error', reportClientError);
+      window.addEventListener('unhandledrejection', reportClientError);
+    })();
+  </script>
   <link rel="manifest" href="{% url 'miniapp:manifest' %}?v={{ miniapp_asset_version }}">
   <link rel="icon" type="image/png" sizes="32x32" href="{% static 'miniapp/favicon-32.png' %}?v={{ miniapp_asset_version }}">
   <link rel="icon" type="image/png" sizes="48x48" href="{% static 'miniapp/favicon-48.png' %}?v={{ miniapp_asset_version }}">
@@ -4306,6 +4325,7 @@
           .then(function (payload) {
             triggerHaptic("success", { eventKey: hapticEventKey });
             setTransactionStatus(tr("addCommitted"), "success");
+            transactionState.recognitionAttemptId = null;
             resetTransactionDraft();
             clearReceiptItems();
             if (el.amount) el.amount.value = "";

@@ -199,7 +199,7 @@ class EmptyQuery:
     def annotate(self, *args, **kwargs): return self
     def values(self, *args, **kwargs): return self
     def values_list(self, *args, **kwargs): return self
-    def distinct(self): return self
+    def distinct(self, *fields): return self
     def only(self, *args): return self
     def order_by(self, *args): return self
     def select_related(self, *args): return self
@@ -227,7 +227,8 @@ def synthetic_dashboard(*, broken=False, broken_models=(), rows_by_model=None):
         for health in ("_check_redis", "_check_worker", "_check_telegram_api"):
             stack.enter_context(patch.object(services, health, return_value={"status": "OK", "detail": "synthetic"}))
         stack.enter_context(patch.object(services.timezone, "now", return_value=NOW))
-        return services.build_dashboard_context(RequestFactory().get("/"))
+        # This fixture spans registrations on Sept 1 and captures on Sept 14.
+        return services.build_dashboard_context(RequestFactory().get("/?period=30d"))
 
 
 class InvestorUnavailableTruthTests(SimpleTestCase):
@@ -275,7 +276,7 @@ class ScopedRows(EmptyQuery):
     def __getitem__(self, key): return ScopedRows(self.rows[key]) if isinstance(key, slice) else self.rows[key]
     def values(self, *fields):
         return ScopedRows({field: self.value(row, field) for field in fields} for row in self.rows)
-    def distinct(self):
+    def distinct(self, *fields):
         rows = []
         for row in self.rows:
             if row not in rows: rows.append(row)
@@ -402,14 +403,19 @@ class InvestorDashboardAssemblyTests(SimpleTestCase):
         def no_database_fetch(queryset):
             compiled.append(queryset.query.sql_with_params()[0])
             queryset._result_cache = []
-        with patch.object(QuerySet, "_fetch_all", no_database_fetch), \
+        with patch('dashboard.cash_aggregate.connections') as databases, \
+             patch('dashboard.segment_aggregate.connections', databases), \
+             patch.object(QuerySet, "_fetch_all", no_database_fetch), \
              patch.object(QuerySet, "count", return_value=0), \
              patch.object(services, "_check_redis", return_value={"status": "OK"}), \
              patch.object(services, "_check_worker", return_value={"status": "OK"}), \
              patch.object(services, "_check_telegram_api", return_value={"status": "OK"}):
+            cursor = databases.__getitem__.return_value.cursor.return_value.__enter__.return_value
+            cursor.execute.side_effect = lambda sql, params: compiled.append(sql)
             context = services.build_dashboard_context(RequestFactory().get("/"))
         self.assertFalse(context["data_quality"]["degraded"])
         self.assertTrue(any("refund_processed_at" in sql for sql in compiled))
+        self.assertTrue(any('GROUP BY segment, signup_day' in sql for sql in compiled))
         for sql in compiled:
             self.assertFalse('"last_user_input"' in sql, "Metrics must not select raw user input")
             self.assertFalse('"onboarding_payload"' in sql, "Metrics must not select private onboarding payload")

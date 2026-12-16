@@ -120,6 +120,7 @@ from miniapp.services import (
     normalize_locale,
     profile_settings_payload,
     resolve_access,
+    resolve_access_decision,
     resolve_period,
     SUPPORTED_REMINDER_HOURS,
     SUPPORTED_REMINDER_MODES,
@@ -504,6 +505,30 @@ def _registration_partner_offer(request: HttpRequest):
 @require_GET
 def index(request: HttpRequest) -> HttpResponse:
     return _render_app_shell(request, MINIAPP_TEMPLATE)
+
+
+@require_POST
+def report_js_error(request: HttpRequest) -> HttpResponse:
+    """Count a signal, never accept stack traces, URLs, or message text."""
+    from django.core.cache import cache
+    from django.utils.crypto import salted_hmac
+    from common import monitor_metrics
+    from miniapp.auth import PRODUCTION_CANARY_AUTH_MODE, SESSION_AUTH_MODE_KEY
+    if request.GET or request.read(1):
+        return HttpResponse(status=400)
+    try:
+        user = get_session_user(request)
+    except MiniAppAuthError:
+        return HttpResponse(status=401)
+    if request.session.get(SESSION_AUTH_MODE_KEY) != PRODUCTION_CANARY_AUTH_MODE:
+        # Never save the whole Django session from a concurrent telemetry POST.
+        key = salted_hmac('monitor-js-v1', str(user.pk)).hexdigest()
+        try:
+            if cache.add('monitor:js:' + key, True, timeout=60):
+                monitor_metrics.record_js_error()
+        except Exception:
+            pass  # Best-effort only; the UI must not depend on the cache.
+    return HttpResponse(status=204)
 
 
 def _render_app_shell(request, template_name, **extra_context):
@@ -1590,10 +1615,10 @@ def _authorized_write_user_or_blocked(request: HttpRequest):
     result = _get_session_user_or_response(request)
     if isinstance(result, JsonResponse):
         return result
-    access = resolve_access(result)
-    if str(access.get("mode")) != "active":
-        return _access_blocked_response(access)
-    return result, access
+    decision = resolve_access_decision(result)
+    if decision.payload.get("mode") != "active":
+        return _access_blocked_response(decision.payload)
+    return result, decision
 
 
 def _onboarding_user_or_response(request: HttpRequest):
@@ -2423,11 +2448,17 @@ def transaction_draft(request: HttpRequest) -> JsonResponse:
     drafts = _session_transaction_drafts(request)
     entry: dict[str, object] = {"status": "draft", "draft": draft}
     recognition_attempt_id = str(payload.get("recognition_attempt_id") or "").strip()
+    if batch_context is not None:
+        batch = _session_ai_image_batch(request) or {}
+        recognition_attempt_id = batch.get('recognition_attempt_id') or ''
     if recognition_attempt_id:
         entry["recognition_attempt_id"] = recognition_attempt_id
     if batch_context is not None:
         entry["ai_image_batch"] = batch_context
     _persist_draft_action(user=user, operation="normal_transaction", draft_id=draft_id, entry=entry)
+    if recognition_attempt_id:
+        from dashboard.recognition import link_draft
+        link_draft(request.session, user, entry)
     if "recognition_audit" in payload:
         request.session["recognition_review_active"] = {
             **request.session["recognition_review_active"], "consumed": True,
@@ -2454,17 +2485,22 @@ def ai_text_parse(request: HttpRequest) -> JsonResponse:
         return JsonResponse({"error": {"code": "invalid_payload", "message": "Text is too long."}}, status=400)
     attempt_id = str(uuid.uuid4())
     _recognition_capture(user, attempt_id=attempt_id, source="text", raw_text=text, provider="text")
-    try:
-        parsed = request_ai_text_parse(text=text, default_currency=str(user.base_currency or "UAH"))
-        parsed = guard_ai_text_intent(parsed, text)
-        suggestion = build_ai_text_suggestion(user, parsed)
-    except MiniAppAiTextError as exc:
-        _recognition_update(user, attempt_id, "failed", error_code="ai_text_unavailable")
-        return JsonResponse({"error": {"code": "ai_text_unavailable", "message": str(exc)}}, status=exc.status)
-    except MiniAppTransactionError as exc:
-        return _transaction_error_response(exc)
-    _recognition_update(user, attempt_id, "redirect" if suggestion.get("mode") == "redirect" else "parsed", provider_result=parsed, normalized_result=suggestion)
-    return _json_ok({"ok": True, "suggestion": suggestion, "recognition_attempt_id": attempt_id})
+    from dashboard.ai_usage import parse_observation
+    with parse_observation(user, channel='text', event_key=attempt_id, decision=_access) as observation:
+        try:
+            parsed = request_ai_text_parse(text=text, default_currency=str(user.base_currency or "UAH"))
+            observation.capture(parsed)
+            parsed = guard_ai_text_intent(parsed, text)
+            suggestion = build_ai_text_suggestion(user, parsed)
+        except MiniAppAiTextError as exc:
+            observation.capture(exc)
+            _recognition_update(user, attempt_id, "failed", error_code="ai_text_unavailable")
+            return JsonResponse({"error": {"code": "ai_text_unavailable", "message": str(exc)}}, status=exc.status)
+        except MiniAppTransactionError as exc:
+            return _transaction_error_response(exc)
+        observation.result(request, suggestion)
+        _recognition_update(user, attempt_id, "redirect" if suggestion.get("mode") == "redirect" else "parsed", provider_result=parsed, normalized_result=suggestion)
+        return _json_ok({"ok": True, "suggestion": suggestion, "recognition_attempt_id": attempt_id})
 
 
 @csrf_exempt
@@ -2489,26 +2525,31 @@ def ai_voice_parse(request: HttpRequest) -> JsonResponse:
 
     attempt_id = str(uuid.uuid4())
     _recognition_capture(user, attempt_id=attempt_id, source="voice", raw_bytes=audio_bytes, mime_type=mime_type, provider="voice")
-    try:
-        result = request_ai_voice_parse(
-            audio_bytes=audio_bytes,
-            mime_type=mime_type,
-            default_currency=str(user.base_currency or "UAH"),
-        )
-        parsed = result.get("parsed")
-        if not isinstance(parsed, dict):
-            raise MiniAppAiVoiceError("Voice recognition returned an invalid response.")
-        transcript = str(result.get("transcript") or "").strip()[:AI_TEXT_MAX_LENGTH]
-        parsed = guard_ai_text_intent(parsed, transcript)
-        suggestion = build_ai_text_suggestion(user, parsed)
-    except MiniAppAiVoiceError as exc:
-        _recognition_update(user, attempt_id, "failed", error_code="invalid_payload" if exc.status == 400 else "ai_voice_unavailable")
-        code = "invalid_payload" if exc.status == 400 else "ai_voice_unavailable"
-        return JsonResponse({"error": {"code": code, "message": str(exc)}}, status=exc.status)
-    except MiniAppTransactionError as exc:
-        return _transaction_error_response(exc)
-    _recognition_update(user, attempt_id, "redirect" if suggestion.get("mode") == "redirect" else "parsed", provider_result=result, normalized_result={"transcript": transcript, "suggestion": suggestion})
-    return _json_ok({"ok": True, "transcript": transcript, "suggestion": suggestion, "recognition_attempt_id": attempt_id})
+    from dashboard.ai_usage import parse_observation
+    with parse_observation(user, channel='voice', event_key=attempt_id, decision=_access) as observation:
+        try:
+            result = request_ai_voice_parse(
+                audio_bytes=audio_bytes,
+                mime_type=mime_type,
+                default_currency=str(user.base_currency or "UAH"),
+            )
+            observation.capture(result)
+            parsed = result.get("parsed")
+            if not isinstance(parsed, dict):
+                raise MiniAppAiVoiceError("Voice recognition returned an invalid response.")
+            transcript = str(result.get("transcript") or "").strip()[:AI_TEXT_MAX_LENGTH]
+            parsed = guard_ai_text_intent(parsed, transcript)
+            suggestion = build_ai_text_suggestion(user, parsed)
+        except MiniAppAiVoiceError as exc:
+            observation.capture(exc)
+            _recognition_update(user, attempt_id, "failed", error_code="invalid_payload" if exc.status == 400 else "ai_voice_unavailable")
+            code = "invalid_payload" if exc.status == 400 else "ai_voice_unavailable"
+            return JsonResponse({"error": {"code": code, "message": str(exc)}}, status=exc.status)
+        except MiniAppTransactionError as exc:
+            return _transaction_error_response(exc)
+        observation.result(request, suggestion)
+        _recognition_update(user, attempt_id, "redirect" if suggestion.get("mode") == "redirect" else "parsed", provider_result=result, normalized_result={"transcript": transcript, "suggestion": suggestion})
+        return _json_ok({"ok": True, "transcript": transcript, "suggestion": suggestion, "recognition_attempt_id": attempt_id})
 
 
 @csrf_exempt
@@ -2550,43 +2591,49 @@ def ai_image_parse(request: HttpRequest) -> JsonResponse:
             status=400,
         )
 
-    try:
-        parsed = request_ai_image_parse(
-            image_bytes=image_bytes,
-            mime_type=mime_type,
-            default_currency=str(user.base_currency or "UAH"),
-            catalog=build_ai_image_catalog(user),
-        )
-        if str(parsed.get("mode") or "").strip().lower() == "statement_expenses":
-            batch = build_ai_image_batch(user, parsed, batch_id=secrets.token_urlsafe(16))
-            batch["identity_scope"] = _identity_scope_binding(user)
-            _save_session_ai_image_batch(request, batch)
-            suggestion = _ai_image_batch_payload(batch) or {"mode": "batch"}
-        else:
-            suggestion = build_ai_image_suggestion(user, parsed)
-            if suggestion.get("mode") == "transaction":
-                suggestion["recognition_review"] = issue_review(
-                    _identity_scope_binding(user), suggestion, attempt_id=attempt_id
-                )
-                request.session["recognition_review_active"] = {
-                    "attempt_id": attempt_id,
-                    "review_nonce": suggestion["recognition_review"]["review_nonce"],
-                    "source_fingerprint": suggestion["recognition_review"]["source_fingerprint"],
-                    "consumed": False,
-                }
-                request.session.modified = True
-    except ReviewError as exc:
-        _recognition_update(user, attempt_id, "failed", error_code="invalid_suggestion")
-        return JsonResponse({"error": {"code": "invalid_suggestion", "message": str(exc)}}, status=400)
-    except MiniAppAiImageError as exc:
-        _recognition_update(user, attempt_id, "failed", error_code="invalid_payload" if exc.status == 400 else "ai_image_unavailable")
-        code = "invalid_payload" if exc.status == 400 else "ai_image_unavailable"
-        return JsonResponse({"error": {"code": code, "message": str(exc)}}, status=exc.status)
-    except MiniAppTransactionError as exc:
-        _recognition_update(user, attempt_id, "failed", error_code="invalid_suggestion")
-        return _transaction_error_response(exc)
-    _recognition_update(user, attempt_id, "redirect" if suggestion.get("mode") == "redirect" else "parsed", provider_result=parsed, normalized_result=suggestion)
-    return _json_ok({"ok": True, "suggestion": suggestion, "recognition_attempt_id": attempt_id})
+    from dashboard.ai_usage import parse_observation
+    with parse_observation(user, channel='photo', event_key=attempt_id, decision=_access) as observation:
+        try:
+            parsed = request_ai_image_parse(
+                image_bytes=image_bytes,
+                mime_type=mime_type,
+                default_currency=str(user.base_currency or "UAH"),
+                catalog=build_ai_image_catalog(user),
+            )
+            observation.capture(parsed)
+            if str(parsed.get("mode") or "").strip().lower() == "statement_expenses":
+                batch = build_ai_image_batch(user, parsed, batch_id=secrets.token_urlsafe(16))
+                batch['recognition_attempt_id'] = attempt_id
+                batch["identity_scope"] = _identity_scope_binding(user)
+                _save_session_ai_image_batch(request, batch)
+                suggestion = _ai_image_batch_payload(batch) or {"mode": "batch"}
+            else:
+                suggestion = build_ai_image_suggestion(user, parsed)
+                if suggestion.get("mode") == "transaction":
+                    suggestion["recognition_review"] = issue_review(
+                        _identity_scope_binding(user), suggestion, attempt_id=attempt_id
+                    )
+                    request.session["recognition_review_active"] = {
+                        "attempt_id": attempt_id,
+                        "review_nonce": suggestion["recognition_review"]["review_nonce"],
+                        "source_fingerprint": suggestion["recognition_review"]["source_fingerprint"],
+                        "consumed": False,
+                    }
+                    request.session.modified = True
+        except ReviewError as exc:
+            _recognition_update(user, attempt_id, "failed", error_code="invalid_suggestion")
+            return JsonResponse({"error": {"code": "invalid_suggestion", "message": str(exc)}}, status=400)
+        except MiniAppAiImageError as exc:
+            observation.capture(exc)
+            _recognition_update(user, attempt_id, "failed", error_code="invalid_payload" if exc.status == 400 else "ai_image_unavailable")
+            code = "invalid_payload" if exc.status == 400 else "ai_image_unavailable"
+            return JsonResponse({"error": {"code": code, "message": str(exc)}}, status=exc.status)
+        except MiniAppTransactionError as exc:
+            _recognition_update(user, attempt_id, "failed", error_code="invalid_suggestion")
+            return _transaction_error_response(exc)
+        observation.result(request, suggestion)
+        _recognition_update(user, attempt_id, "redirect" if suggestion.get("mode") == "redirect" else "parsed", provider_result=parsed, normalized_result=suggestion)
+        return _json_ok({"ok": True, "suggestion": suggestion, "recognition_attempt_id": attempt_id})
 
 
 @require_GET
@@ -2705,6 +2752,15 @@ def transaction_confirm(request: HttpRequest) -> JsonResponse:
     drafts[draft_id] = entry
     _save_session_transaction_drafts(request, drafts)
     batch_payload = _commit_ai_image_batch_item(request, batch_context)
+    if not idempotent:
+        # Repeat use belongs to activity history, independent of funnel attribution.
+        try:
+            from dashboard.activity import record_activity
+            from dashboard.recognition import confirmed
+            confirmed(entry)
+            record_activity(user, feature='transaction_confirmed')
+        except Exception:
+            logger.warning('Confirmed activity collection unavailable')
     record_request_server_event(
         request,
         user=user,
@@ -3119,7 +3175,7 @@ def bootstrap(request: HttpRequest) -> JsonResponse:
     authorized = _authorized_user_or_blocked(request)
     if isinstance(authorized, JsonResponse):
         return authorized
-    user, _access = authorized
+    user, access = authorized
     try:
         period = resolve_period(request.GET, locale=locale_for_user(user))
     except ValueError:
@@ -3132,7 +3188,7 @@ def bootstrap(request: HttpRequest) -> JsonResponse:
             },
             status=400,
         )
-    payload = build_bootstrap(user, period)
+    payload = build_bootstrap(user, period, access=access)
     from miniapp.investments_canary_boundary import dashboard_entry_url
 
     entry_url = dashboard_entry_url(request, user)

@@ -22,15 +22,14 @@ class PwaFunnelStageTests(SimpleTestCase):
         )
 
         self.assertEqual(
-            [row["event_name"] for row in rows[:4]],
+            [row["event_name"] for row in rows],
             [
                 "landing_view",
                 "landing_primary_cta_click",
                 "auth_success",
-                "onboarding_confirmed",
             ],
         )
-        self.assertEqual([row["value"] for row in rows[:4]], [3, 2, 1, 0])
+        self.assertEqual([row["value"] for row in rows], [3, 2, 1])
         self.assertEqual(rows[1]["overall_percent"], 66.7)
         self.assertEqual(rows[2]["previous_percent"], 50.0)
 
@@ -79,45 +78,22 @@ class PwaFunnelStageTests(SimpleTestCase):
         self.assertEqual(report["excluded_internal"], 1)
         self.assertEqual(report["stages"][0]["value"], 1)
 
-    @patch("dashboard.funnel.funnel_excluded_telegram_ids", return_value=set())
-    @patch("dashboard.funnel.FunnelEvent")
-    @patch("dashboard.funnel.AcquisitionSession")
-    def test_orm_report_projects_only_privacy_safe_dimensions(
-        self,
-        acquisition_model,
-        event_model,
-        _excluded_ids,
-    ) -> None:
-        acquisition_values = acquisition_model.objects.filter.return_value.values
-        acquisition_values.return_value = [
-            {
-                "id": "real",
-                "user_id": 100,
-                "user__admin_state__is_test_user": False,
-                "canary_owned": False,
-                "automation_status": "unknown",
-            }
-        ]
-        event_values = event_model.objects.filter.return_value.values
-        event_values.return_value = [
-            {"acquisition_session_id": "real", "event_name": "landing_view"}
-        ]
-
-        report = build_pwa_funnel_report(
-            start_at="2026-09-01",
-            end_at="2026-10-01",
-            include_test_users=False,
-        )
-
-        self.assertEqual(report["stages"][0]["value"], 1)
-        acquisition_values.assert_called_once_with(
-            "id",
-            "user_id",
-            "user__admin_state__is_test_user",
-            "canary_owned",
-            "automation_status",
-        )
-        event_values.assert_called_once_with("acquisition_session_id", "event_name")
+    def test_orm_report_projects_only_privacy_safe_dimensions(self) -> None:
+        from dashboard.funnel import funnel_statement
+        from dashboard.tests_investor_metrics import SEPTEMBER, OCTOBER
+        query, params = funnel_statement(start_at=SEPTEMBER, end_at=OCTOBER, include_test_users=False)
+        for field in ('is_test_user', 'canary_owned', 'automation_status', 'recorded_at', 'event_name'):
+            self.assertIn(field, query)
+        for field in ('payload_hash', 'idempotency_key', 'utm_content', 'partner_offer_snapshot', 'username'):
+            self.assertNotIn(field, query)
+        self.assertIn('landing_view', params)
+        self.assertNotIn('landing_view', query)
+        with patch('dashboard.funnel.connection') as connection:
+            cursor = connection.cursor.return_value.__enter__.return_value
+            cursor.fetchone.return_value = (1, 0, 0, 0, 0, 1, 0, 0)
+            report = build_pwa_funnel_report(start_at=SEPTEMBER, end_at=OCTOBER, include_test_users=False)
+            cursor.execute.assert_called_once_with(query, params)
+        self.assertEqual(report['stages'][0]['value'], 1)
 
     @patch(
         "dashboard.services.build_pwa_funnel_report",
@@ -137,6 +113,7 @@ class PwaFunnelStageTests(SimpleTestCase):
                 "pwa_funnel": {
                     "available": True,
                     "cohort_sessions": 3,
+                    "direct_auth_sessions": 2,
                     "anonymous_unclassified": 1,
                     "excluded_internal": 2,
                     "excluded_automation": 4,
@@ -153,6 +130,7 @@ class PwaFunnelStageTests(SimpleTestCase):
         )
 
         self.assertIn("PWA-воронка залучення", html)
+        self.assertIn("Прямі входи без лендингу: 2", html)
         self.assertIn("Анонімні / некласифіковані: 1", html)
         self.assertIn("Landing view", html)
         self.assertNotIn("payment.raw_payload", html)

@@ -39,11 +39,12 @@ class SupportMessageInline(admin.TabularInline):
 
 @admin.register(SupportCase, site=admin_site)
 class SupportCaseAdmin(AuditedModelAdmin):
+    from dashboard.drilldown import SupportQueue
     audit_object_type = "support_case"
     list_display = ("user_display", "subject_display", "status_display", "priority_display", "category_display", "assigned_admin", "updated_at", "reply_link")
     list_display_links = ("subject_display",)
     search_fields = ("subject", "user__username", "user__tg_user_id", "internal_notes")
-    list_filter = ("status", "category", "priority", "assigned_admin", "created_at", "updated_at")
+    list_filter = (SupportQueue, "status", "category", "priority", "assigned_admin", "created_at", "updated_at")
     readonly_fields = ("created_at", "updated_at", "closed_at", "reply_actions")
     inlines = (SupportMessageInline,)
     fieldsets = (

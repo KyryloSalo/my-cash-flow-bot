@@ -1,0 +1,29 @@
+[Unit]
+Description=Vydno operator-side host monitor evidence exporter
+After=local-fs.target
+
+[Service]
+Type=oneshot
+User=vydno-monitor
+Group=vydno-monitor
+WorkingDirectory=/opt/vydno/current
+ExecStart=/usr/bin/python3 /opt/vydno/current/ops/monitor_host.py --output /var/lib/vydno-monitor/output/evidence.json --disk-path / --external /var/lib/vydno-monitor-input/external.json --journey /var/lib/vydno-monitor-input/journey.json --authenticated /var/lib/vydno-monitor-input/isolated.json --backup /var/lib/vydno-monitor-input/backup.json --restore /var/lib/vydno-monitor-input/restore.json
+StateDirectory=vydno-monitor
+StateDirectoryMode=0755
+UMask=0077
+TimeoutStartSec=25
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+PrivateNetwork=true
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+CapabilityBoundingSet=
+ReadOnlyPaths=/var/lib/vydno-monitor-input
+ReadWritePaths=/var/lib/vydno-monitor

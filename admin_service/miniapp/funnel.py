@@ -482,12 +482,27 @@ def record_server_event(
         "outcome": _bounded_slug(outcome, field="outcome"),
         "placement": _bounded_slug(placement, field="placement"),
     }
+    if event_name == 'first_transaction_confirmed' and acquisition.user_id:
+        return _record_first_transaction(acquisition, key, payload)
     return _create_event_once(
         acquisition=acquisition,
         idempotency_key=key,
         source=FunnelEvent.Source.SERVER,
         payload=payload,
     )
+
+
+@transaction.atomic
+def _record_first_transaction(acquisition, key, payload):
+    # Serialize different acquisition sessions only after validating the event.
+    person = TelegramUser.objects.select_for_update().get(tg_user_id=acquisition.user_id)
+    existing = FunnelEvent.objects.filter(
+        acquisition_session__user_id=person.pk, event_name=payload['event_name'],
+    ).order_by('recorded_at', 'pk').first()
+    if existing:
+        return existing, False
+    return _create_event_once(acquisition=acquisition, idempotency_key=key,
+                              source=FunnelEvent.Source.SERVER, payload=payload)
 
 
 def _ensure_durable_registration_attribution(

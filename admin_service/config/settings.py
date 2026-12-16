@@ -122,6 +122,7 @@ INSTALLED_APPS = [
     "django.contrib.postgres",
     "axes",
     "dashboard",
+    "common",
     "users",
     "transactions",
     "categories",
@@ -140,9 +141,15 @@ INSTALLED_APPS = [
     "investments.apps.InvestmentsConfig",
 ]
 
+# Optional read-only mount from an operator-owned independent exporter.
+MONITOR_EVIDENCE_FILE = env("MONITOR_EVIDENCE_FILE", "") or ""
+MONITOR_FALLBACK_WEBHOOK = configured_secret("MONITOR_FALLBACK_WEBHOOK")
+
 MIDDLEWARE = [
+    "common.monitor_metrics.RequestMetricsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
+    "dashboard.activity.ActivityMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
@@ -247,6 +254,11 @@ CELERY_BROKER_TRANSPORT_OPTIONS = {"socket_connect_timeout": 2, "socket_timeout"
 CELERY_BEAT_SCHEDULER = "common.scheduler:HeartbeatScheduler"
 CELERY_IMPORTS = ("common.tasks", "gamification.tasks")
 CELERY_BEAT_SCHEDULE = {
+    "activity-overview": {"task": "dashboard.refresh_activity_overview", "schedule": 60.0, "options": {"expires": 50}},
+    "recurring-snapshot": {"task": "dashboard.capture_recurring", "schedule": crontab(minute=10), "options": {"expires": 1800}},
+    "monitor-collect": {"task": "common.monitor_collect", "schedule": 60.0, "options": {"expires": 50}},
+    "monitor-deliver": {"task": "common.monitor_deliver", "schedule": 60.0, "options": {"expires": 50}},
+    "monitor-daily-digest": {"task": "common.monitor_daily_digest", "schedule": crontab(hour=9, minute=0)},
     "scheduler-probe": {"task": "common.scheduler_probe", "schedule": 30.0, "options": {"expires": 60}},
     "gamification-process-events": {
         "task": "gamification.process_events",

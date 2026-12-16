@@ -1,0 +1,9 @@
+{% extends "admin/base_site.html" %}
+{% block content %}
+{% for section in app_list %}
+  {% if section.app_label != 'workspace' %}
+  <section class="mb-6"><h2 class="font-semibold">{{ section.name }}</h2>
+  {% for item in section.models %}{% if item.admin_url %}<p class="py-2"><a class="underline" href="{{ item.admin_url }}">{{ item.name }}</a></p>{% endif %}{% endfor %}</section>
+  {% endif %}
+{% endfor %}
+{% endblock %}

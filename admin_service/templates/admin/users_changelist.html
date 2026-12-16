@@ -224,11 +224,22 @@
       min-width: 0;
     }
   }
+  .bulk-tag-shell[hidden] {display:none!important}
+  @media(max-width:760px){
+    #result_list tbody tr {display:grid!important;grid-template-columns:40px minmax(0,1fr) minmax(0,1fr);align-items:center;gap:3px 6px;padding:9px!important;margin:0!important}
+    #result_list tbody tr > * {display:block!important;border:none!important;padding:1px!important;min-width:0;white-space:normal!important;overflow-wrap:anywhere;font-size:13px}
+    #result_list tbody tr > *::before,#result_list tbody tr .field-tags_display,#result_list tbody tr .field-user_status,#result_list tbody tr .field-quick_actions {display:none!important}
+    #result_list tbody tr .field-tag_select {grid-row:1/3;grid-column:1}
+    #result_list tbody tr .field-full_name_display {grid-row:1;grid-column:2;font-weight:700}
+    #result_list tbody tr .field-username_display {grid-row:2;grid-column:2}
+    #result_list tbody tr .field-last_seen_short {font-size:11px}
+    #result_list tbody tr .field-full_name_display a {text-decoration:underline}
+  }
 </style>
 {% endblock %}
 
 {% block result_list %}
-  <details class="bulk-tag-shell">
+  <details class="bulk-tag-shell" hidden>
     <summary class="bulk-tag-summary">
       <strong>Масові теги</strong>
       <span class="bulk-tag-hint">Оберіть користувачів галочками, потім знайдіть або створіть тег.</span>
@@ -281,6 +292,13 @@
 
   <script>
     (function () {
+      const bar = document.querySelector('.bulk-tag-shell');
+      function syncTags() {
+        bar.hidden = !document.querySelector('input[name="_selected_action"]:checked');
+      }
+      document.addEventListener('change', syncTags);
+      window.addEventListener('pageshow', syncTags);
+      syncTags();
       const picker = document.getElementById('tag-picker');
       const control = document.getElementById('tag-picker-control');
       const value = document.getElementById('tag-picker-value');

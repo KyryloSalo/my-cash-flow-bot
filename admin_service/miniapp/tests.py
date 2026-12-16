@@ -616,6 +616,36 @@ class MiniAppTests(TestCase):
         self.assertEqual(session.get("miniapp_auth_mode"), miniapp_auth.BROWSER_AUTH_MODE)
         self.assertGreater(session.get_expiry_age(), 170 * 24 * 60 * 60)
 
+    def test_late_profile_read_does_not_erase_a_new_transaction_draft(self):
+        from django.contrib.sessions.middleware import SessionMiddleware
+        from django.test import RequestFactory
+
+        self._grant_full_access()
+        account = self._create_account()
+        category = self._create_category(kind='expense')
+        login = miniapp_auth.build_browser_login_token(self.user.pk)
+        self.assertEqual(self.client.get(f'/app/login/{login}/').status_code, 302)
+        # Start a concurrent profile read, then let its response finish last.
+        read = RequestFactory().get('/app/api/profile')
+        read.COOKIES = {key: value.value for key, value in self.client.cookies.items()}
+        middleware = SessionMiddleware(miniapp_views.profile)
+        middleware.process_request(read)
+        profile = miniapp_views.profile(read)
+        self.assertEqual(profile.status_code, 200)
+        draft = self.client.post('/app/api/transactions/draft', data={
+            'kind': 'expense', 'amount': '1', 'account_id': account.pk,
+            'category_id': category.pk, 'transaction_date': timezone.localdate().isoformat(),
+        }, content_type='application/json')
+        self.assertEqual(draft.status_code, 200)
+        middleware.process_response(read, profile)
+        self.assertFalse(Transaction.objects.exists())
+        result = self.client.post('/app/api/transactions/confirm', data={
+            'draft_id': draft.json()['draft']['draft_id'], 'idempotency_key': 'profile-overlap-01',
+        }, content_type='application/json')
+        self.assertEqual(result.status_code, 200, result.json().get('error', {}).get('code'))
+        self.assertEqual(Transaction.objects.count(), 1)
+        self.assertEqual(WriteReceipt.objects.count(), 1)
+
     def test_browser_login_link_reuses_existing_same_user_session(self):
         token = miniapp_auth.build_browser_login_token(self.user.tg_user_id, nonce="n" * 18)
 
@@ -703,6 +733,62 @@ class MiniAppTests(TestCase):
         account.refresh_from_db()
         self.assertEqual(account.balance, Decimal("1000.00"))
         self.assertEqual(Transaction.objects.count(), 0)
+
+    def test_recognition_corrections_and_confirmations_by_channel(self):
+        from dashboard.activity import summary
+        from dashboard.models import AIUsage
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.template.loader import render_to_string
+        self._grant_full_access()
+        account = self._create_account()
+        category = self._create_category(kind='expense', name='Food')
+        self.assertEqual(self.client.post('/app/api/auth/dev').status_code, 200)
+        fields = dict(kind='expense', amount='11.00', currency='UAH', account_id=account.id,
+                      category_id=category.id, transaction_date=timezone.localdate().isoformat(), comment='PRIVATE')
+
+        def post(path, data):
+            response = self.client.post('/app/api/'+path, data=json.dumps(data), content_type='application/json')
+            self.assertEqual(response.status_code, 200, response.content[:200])
+            return response.json()
+
+        with patch('miniapp.views.request_ai_text_parse', return_value={'_ai_usage': {
+                'provider':'openai', 'receipt_key':'openai:'+'a'*64}}), \
+             patch('miniapp.views.guard_ai_text_intent', side_effect=lambda p, t: p), \
+             patch('miniapp.views.build_ai_text_suggestion', return_value=dict(fields, mode='transaction')):
+            text = post('ai-text/parse', {'text': 'PRIVATE'})
+        with patch('miniapp.views.detect_ai_voice_mime', return_value='audio/ogg'), \
+             patch('miniapp.views.request_ai_voice_parse', return_value={'transcript':'PRIVATE','parsed':{}}), \
+             patch('miniapp.views.guard_ai_text_intent', side_effect=lambda p, t: p), \
+             patch('miniapp.views.build_ai_text_suggestion', return_value=dict(fields, mode='transaction')):
+            voice = self.client.post('/app/api/ai-voice/parse', {'audio':SimpleUploadedFile('offline.ogg', b'PRIVATE')})
+            self.assertEqual(voice.status_code, 200)
+        with patch('miniapp.views.detect_ai_image_mime', return_value='image/png'), \
+             patch('miniapp.views.normalize_ai_image_upload', return_value=(b'PRIVATE', 'image/png')), \
+             patch('miniapp.views.request_ai_image_parse', return_value={'mode':'single_tx'}), \
+             patch('miniapp.views.build_ai_image_suggestion', return_value=dict(fields, mode='transaction')):
+            photo = self.client.post('/app/api/ai-image/parse', {'image':SimpleUploadedFile('offline.png', b'PRIVATE')})
+            self.assertEqual(photo.status_code, 200)
+        for channel, parsed, amount in [('text', text, '12'), ('voice', voice.json(), '11'), ('photo', photo.json(), '14')]:
+            values = dict(fields, amount=amount, category_id=str(category.id))
+            data = dict(values, recognition_attempt_id=parsed['recognition_attempt_id'])
+            if channel == 'photo':
+                review = parsed['suggestion']['recognition_review']
+                data['recognition_review'] = dict(token=review['token'], values=values,
+                                                  acknowledgements=[i['id'] for i in review['issues']])
+            draft = post('transactions/draft', data)['draft']
+            body = {'draft_id':draft['draft_id'], 'idempotency_key':'synthetic-retry-'+channel}
+            self.assertFalse(post('transactions/confirm', body)['idempotent'])
+            self.assertTrue(post('transactions/confirm', body)['idempotent'])
+        self.assertEqual(Transaction.objects.count(), 3)
+        report = summary(use_cache=False)
+        rows = {row['channel']: (row['attempts'], row['parsed'], row['corrected'], row['confirmed'])
+                for row in report.get('recognition', [])}
+        self.assertEqual(rows, {'text':(1,1,1,1), 'voice':(1,1,0,1), 'photo':(1,1,1,1)})
+        self.assertNotIn('PRIVATE', str(list(AIUsage.objects.values())))
+        self.assertTrue(AIUsage.objects.filter(event_key='openai:'+'a'*64).exists())
+        html = render_to_string('dashboard/analytics.html', {'activity':report})
+        for label in ('Виправлено', 'Підтверджено', 'Голос', 'Текст'):
+            self.assertIn(label, html)
 
     def test_transaction_confirm_writes_once_and_reuses_committed_draft(self):
         self._grant_full_access()
@@ -1431,6 +1517,22 @@ class MiniAppTests(TestCase):
         self.assertEqual(debt.status, "closed")
         self.assertIsNotNone(debt.closed_at)
         self.assertEqual(WriteReceipt.objects.count(), 4)
+
+    def test_bootstrap_uses_one_fresh_access_decision_per_request(self):
+        from miniapp import services
+
+        self._grant_full_access()
+        self.assertEqual(self.client.post('/app/api/auth/dev', data='{}', content_type='application/json').status_code, 200)
+        with patch.object(services, 'resolve_access_decision', wraps=services.resolve_access_decision) as decisions:
+            page = self.client.get('/app/api/bootstrap')
+            self.assertEqual(page.status_code, 200)
+            self.assertEqual(page.json()['access']['mode'], 'active')
+            self.assertEqual(decisions.call_count, 1)
+            UserAdminState.objects.filter(telegram_user_id=self.user.pk).update(is_blocked=True)
+            denied = self.client.get('/app/api/bootstrap')
+            self.assertEqual(denied.status_code, 403)
+            self.assertNotIn('overview', denied.json())
+            self.assertEqual(decisions.call_count, 2)
 
     def test_bootstrap_excludes_transfers_from_expenses(self):
         self._grant_full_access()

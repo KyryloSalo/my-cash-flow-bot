@@ -12,6 +12,7 @@ class MiniAppAiVoiceError(Exception):
     def __init__(self, message: str, *, status: int = 503) -> None:
         super().__init__(message)
         self.status = status
+        self.ai_usage = {}
 
 
 def _http_error_detail(exc: HTTPError) -> str | None:
@@ -54,10 +55,15 @@ def request_ai_voice_parse(*, audio_bytes: bytes, mime_type: str, default_curren
         with urlopen(request, timeout=int(settings.MINIAPP_BOT_INTERNAL_AI_TIMEOUT_SECONDS)) as response:
             body = response.read()
     except HTTPError as exc:
+        from .ai_usage_client import error_usage
+        def failure(message, *, status=503):
+            error = MiniAppAiVoiceError(message, status=status)
+            error.ai_usage = error_usage(exc)
+            return error
         if exc.code in {400, 413}:
             message = _http_error_detail(exc) or "Voice message could not be processed."
-            raise MiniAppAiVoiceError(message, status=400) from exc
-        raise MiniAppAiVoiceError("Voice recognition is temporarily unavailable.") from exc
+            raise failure(message, status=400) from exc
+        raise failure("Voice recognition is temporarily unavailable.") from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise MiniAppAiVoiceError("Voice recognition is temporarily unavailable.") from exc
 

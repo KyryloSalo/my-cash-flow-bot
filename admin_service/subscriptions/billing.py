@@ -1380,6 +1380,9 @@ def _extend_paid_subscription(payment: Payment, *, provider: str = MONO_PROVIDER
         "granted_at": _serialize_datetime(now), "days": int(settings.MONO_RENEWAL_PERIOD_DAYS),
     }}
     payment.save(update_fields=["subscription", "raw_payload", "updated_at"])
+    if provider != 'canary':
+        from dashboard.people import track_access
+        track_access(payment.user_id, 'paid')
     return subscription
 
 
@@ -1478,6 +1481,9 @@ def _handle_bind_success(payment: Payment, payload: dict[str, Any], *, apply_eff
             trial_days=int(partner_claim.trial_days), mode="bind", trial_granted=True)
         PartnerTrialClaim.objects.filter(pk=partner_claim.pk, activated_at__isnull=True).update(activated_at=timezone.now())
         finalize_paid_consent(payment=canonical, first_renewal_at=None)
+        if provider != 'canary':
+            from dashboard.people import track_access
+            track_access(payment.user_id, 'partner')
         logger.info("bind_activation_completed payment_id=%s mandate_payment_id=%s claim_id=%s",
                     canonical.pk, payment.pk, partner_claim.pk)
         return
@@ -1505,6 +1511,9 @@ def _handle_bind_success(payment: Payment, payload: dict[str, Any], *, apply_eff
     if trial_granted and subscription is not None:
         if partner_claim is not None:
             PartnerTrialClaim.objects.filter(pk=partner_claim.pk, activated_at__isnull=True).update(activated_at=timezone.now())
+        if provider != 'canary':
+            from dashboard.people import track_access
+            track_access(payment.user_id, 'partner' if partner_claim is not None else 'trial')
         support_note = ""
         if failure_reason:
             support_note = "Картку для автосписань не вдалося зберегти. Напишіть у підтримку, щоб ми допомогли."

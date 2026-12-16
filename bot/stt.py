@@ -45,6 +45,8 @@ async def transcribe_audio_bytes(
         )
         r.raise_for_status()
         payload = r.json()
+        from ai_usage import capture_provider
+        capture_provider(payload, request_id=getattr(r, 'headers', {}).get('x-request-id'))
         text = (payload.get("text") or "").strip()
         if not text:
             raise RuntimeError("Empty STT result")

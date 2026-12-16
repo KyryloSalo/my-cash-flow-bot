@@ -27,7 +27,7 @@ class CardAccessTests(SimpleTestCase):
             patch.object(services.BillingProfile.objects, "filter") as profiles,
             patch.object(services.Payment.objects, "filter") as payments,
             patch.object(services, "_resolve_finance_scope", return_value=SimpleNamespace(is_family=family, role="member", family_id=3)),
-            patch.object(services, "_family_sponsor_has_access", return_value=sponsor),
+            patch.object(services, "_family_entitlement", return_value=(sponsor, None, 'family' if sponsor else 'unknown')),
             patch.object(services, "activated_course_bonus", return_value=None),
             patch.object(services, "partner_offer_for_user", return_value={"trial_days": 90}),
         ):

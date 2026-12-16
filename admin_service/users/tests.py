@@ -1248,6 +1248,12 @@ class UserAdminToolsTests(TestCase):
             )
 
     def test_hard_delete_removes_test_user_and_related_runtime_records(self):
+        from dashboard.models import ActivityDay, FirstAccess, RecurringMember, RecurringSnapshot
+        now = timezone.now()
+        FirstAccess.objects.create(user=self.user, granted_at=now, source='paid')
+        ActivityDay.objects.create(user=self.user, day=timezone.localdate(now), feature='open', first_seen=now, last_seen=now)
+        snapshot = RecurringSnapshot.objects.create(day=timezone.localdate(now), captured_at=now, population=1)
+        RecurringMember.objects.create(snapshot=snapshot, owner=self.user, currency='UAH', monthly=100)
         mark_user_as_test_user(user=self.user, admin_user=self.superuser, notes="hard delete")
         other_user = TelegramUser.objects.create(
             tg_user_id=555002,
@@ -1502,6 +1508,9 @@ class UserAdminToolsTests(TestCase):
         self.assertFalse(SupportMessage.objects.filter(case=support_case).exists())
         self.assertFalse(FeedbackItem.objects.filter(user_id=self.user.tg_user_id).exists())
         self.assertFalse(PollRecipient.objects.filter(user_id=self.user.tg_user_id).exists())
+        self.assertFalse(ActivityDay.objects.filter(user_id=self.user.pk).exists())
+        self.assertFalse(FirstAccess.objects.filter(user_id=self.user.pk).exists())
+        self.assertIsNone(snapshot.members.get().owner_id)
         self.assertFalse(PollResponse.objects.filter(user_id=self.user.tg_user_id).exists())
         self.assertFalse(Account.objects.filter(tg_user_id=self.user.tg_user_id).exists())
         self.assertFalse(Category.objects.filter(user_id=self.user.tg_user_id).exists())

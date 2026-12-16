@@ -11,6 +11,7 @@ class MiniAppAiTextError(Exception):
     def __init__(self, message: str, *, status: int = 503) -> None:
         super().__init__(message)
         self.status = status
+        self.ai_usage = {}
 
 
 def request_ai_text_parse(*, text: str, default_currency: str) -> dict[str, object]:
@@ -33,9 +34,14 @@ def request_ai_text_parse(*, text: str, default_currency: str) -> dict[str, obje
         with urlopen(request, timeout=int(settings.MINIAPP_BOT_INTERNAL_TIMEOUT_SECONDS)) as response:
             body = response.read()
     except HTTPError as exc:
+        from .ai_usage_client import error_usage
+        def failure(message, *, status=503):
+            error = MiniAppAiTextError(message, status=status)
+            error.ai_usage = error_usage(exc)
+            return error
         if exc.code == 400:
-            raise MiniAppAiTextError("Text could not be processed.", status=400) from exc
-        raise MiniAppAiTextError("Text recognition is temporarily unavailable.") from exc
+            raise failure("Text could not be processed.", status=400) from exc
+        raise failure("Text recognition is temporarily unavailable.") from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise MiniAppAiTextError("Text recognition is temporarily unavailable.") from exc
 

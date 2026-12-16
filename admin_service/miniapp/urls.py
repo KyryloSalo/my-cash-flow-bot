@@ -6,6 +6,7 @@ from miniapp import investments_canary_boundary
 
 urlpatterns = [
     path("", views.index, name="index"),
+    path("api/telemetry/js-error", views.report_js_error, name="report-js-error"),
     path("investments/", investments_canary_boundary.shell, name="investments-canary"),
     path("api/investments/", include(investments_canary_boundary.api_urlpatterns())),
     path("api/gamification/", include(("gamification.urls", "gamification"), namespace="gamification")),

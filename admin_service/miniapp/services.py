@@ -544,6 +544,17 @@ def _subscription_waives_card(subscription: Subscription | None) -> bool:
 
 
 def _family_sponsor_has_access(family_id: int) -> bool:
+    return _family_entitlement(family_id)[0]
+
+
+def _usage_plan(subscription: Subscription | None) -> str:
+    if not subscription or getattr(subscription, 'canary_owned', False):
+        return 'unknown'
+    plan = getattr(subscription, 'plan', '') or ''
+    return plan if re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9:._-]{0,31}', plan) else 'unknown'
+
+
+def _family_entitlement(family_id: int) -> tuple[bool, datetime | None, str]:
     # Both the canonical family owner and their active owner membership must agree.
     with connection.cursor() as cursor:
         cursor.execute("""
@@ -553,24 +564,44 @@ def _family_sponsor_has_access(family_id: int) -> bool:
         """, [family_id])
         row = cursor.fetchone()
     if row is None:
-        return False
+        return False, None, 'unknown'
     owner_id = int(row[0])
     if UserAdminState.objects.filter(telegram_user_id=owner_id).filter(Q(is_blocked=True) | Q(status="banned")).exists():
-        return False
+        return False, None, 'unknown'
     subscription = Subscription.objects.filter(user_id=owner_id).order_by("-created_at", "-id").first()
     if subscription is None:
-        return False
+        return False, None, 'unknown'
     profile = BillingProfile.objects.filter(user_id=owner_id).first()
     if not (_subscription_waives_card(subscription) or (profile and profile.card_token and profile.status == BillingProfile.Status.ACTIVE)):
-        return False
+        return False, None, 'unknown'
     soft = subscription.status == "expired" and _is_soft_grace_reason(profile.last_failure_reason if profile else "")
-    return (
+    active = (
         _billing_access_mode(subscription_status=subscription.status, expires_at=subscription.expires_at, grace_expires_at=subscription.grace_expires_at, soft_grace_active=soft) == "full"
         and (subscription.status in PERSONAL_FULL_STATUSES or soft)
     )
+    until = subscription.grace_expires_at if soft and subscription.grace_expires_at else subscription.expires_at
+    return (True, until, _usage_plan(subscription)) if active else (False, None, 'unknown')
+
+
+@dataclass(frozen=True, slots=True)
+class AccessDecision:
+    """Only payload is public. The effective deadline and plan can belong to the sponsor."""
+    payload: dict[str, object]
+    deadline: datetime | None
+    usage_plan: str
 
 
 def resolve_access(user: TelegramUser) -> dict[str, object]:
+    return resolve_access_decision(user).payload
+
+
+def resolve_access_with_deadline(user: TelegramUser) -> tuple[dict[str, object], datetime | None]:
+    """Return the effective deadline separately; never add owner billing data to the PWA payload."""
+    decision = resolve_access_decision(user)
+    return decision.payload, decision.deadline
+
+
+def resolve_access_decision(user: TelegramUser) -> AccessDecision:
     locale = locale_for_user(user)
     admin_state = UserAdminState.objects.filter(telegram_user_id=user.tg_user_id).first()
     subscription = Subscription.objects.filter(user_id=user.tg_user_id).order_by("-created_at").first()
@@ -599,7 +630,9 @@ def resolve_access(user: TelegramUser) -> dict[str, object]:
     access_scope = str(admin_state.access_scope if admin_state else UserAdminState.AccessScope.PAYWALL)
     is_blocked = bool(admin_state.is_blocked or getattr(admin_state, "status", "") == "banned") if admin_state else False
     scope = _resolve_finance_scope(user, refresh=True)
-    sponsored = not is_blocked and scope.is_family and scope.role != "owner" and _family_sponsor_has_access(scope.family_id)
+    sponsored, family_until, family_plan = False, None, 'unknown'
+    if not is_blocked and scope.is_family and scope.role != "owner":
+        sponsored, family_until, family_plan = _family_entitlement(scope.family_id)
     # A family member consumes the owner's entitlement, not a personal card mandate.
     card_required = card_required and not sponsored
     personal_full = not card_required and billing_access_mode == "full" and (subscription_status in PERSONAL_FULL_STATUSES or soft_grace_active)
@@ -728,7 +761,14 @@ def resolve_access(user: TelegramUser) -> dict[str, object]:
             )
             billing_banner = entry_message
 
-    return {
+    deadline = None
+    usage_plan = 'unknown'
+    if mode == 'active':
+        deadline = family_until if sponsored else (grace_expires_at if soft_grace_active else expires_at)
+        usage_plan = family_plan if sponsored else _usage_plan(subscription)
+    elif mode == 'grace_read_only':
+        deadline = grace_expires_at
+    payload = {
         "activation_state": activation_state,
         "locale": locale,
         "mode": mode,
@@ -760,6 +800,7 @@ def resolve_access(user: TelegramUser) -> dict[str, object]:
         "entry_title": entry_title,
         "entry_message": entry_message,
     }
+    return AccessDecision(payload, deadline, usage_plan)
 
 
 def reminder_settings_payload(setting) -> dict[str, object]:
@@ -3849,8 +3890,10 @@ def build_overview_from_previews(
     }
 
 
-def build_bootstrap(user: TelegramUser, period: PeriodSelection) -> dict[str, object]:
-    access = resolve_access(user)
+def build_bootstrap(
+    user: TelegramUser, period: PeriodSelection, *, access: dict[str, object],
+) -> dict[str, object]:
+    """Use the public access payload and finance scope resolved together for this request."""
     flow_preview = build_flow_preview(user, period)
     categories_preview = build_categories_preview(user, period)
     activity_preview = build_activity_preview(user, period)

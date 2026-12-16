@@ -1,0 +1,9 @@
+<section aria-label="Активність продукту" class="module">
+<h2>Активність продукту</h2>
+<p>Збір історії: {{ activity.collecting_since|date:"d.m.Y"|default:"ще немає подій" }}. Оновлено {{ activity.generated_at|date:"d.m.Y H:i:s T" }}; кеш до 60 с.</p>
+{% if activity.collecting_since %}
+<p>Онлайн за 5 / 60 хв: <strong>{{ activity.online_5m }} / {{ activity.online_60m }}</strong>. Люди за день / 7 / 30 днів: <strong>{{ activity.dau }} / {{ activity.wau }} / {{ activity.mau }}</strong>.</p>
+<p>Неактивні понад 7 / 30 днів серед раніше помічених: {{ activity.inactive_7d }} / {{ activity.inactive_30d }}.</p>
+{% else %}<p>Історія до початку збору невідома. Вхід не дорівнює корисній дії.</p>{% endif %}
+{% url 'admin:control_analytics' as analytics_url %}{% if analytics_url and not detailed %}<p><a href="{{ analytics_url }}">Продукт і аналітика</a></p>{% endif %}
+</section>

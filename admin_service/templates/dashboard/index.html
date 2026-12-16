@@ -328,14 +328,48 @@
     .dashboard-command-control button { width: 100%; }
     .dashboard-disclosure > summary { align-items: flex-start; }
   }
+  html:not(.dark) #content-main.dashboard-shell {
+    --dash-bg:#f4f7fa; --dash-surface:#fff; --dash-surface-strong:#eef4f8;
+    --dash-border:#c5d2df; --dash-muted:#455a71; --dash-text:#132c41;
+    --dash-green:#006547; --dash-blue:#125cab; --dash-red:#a31e38; --dash-amber:#824a00;
+  }
+  #content-main.dashboard-shell { gap:12px; grid-template-columns:minmax(0,1fr); font-variant-numeric:tabular-nums; }
+  #content-main.dashboard-shell :is(h1,h2,.dashboard-kpi-value) { color:var(--dash-text); }
+  #content-main.dashboard-shell :is(.dashboard-kpi,.dashboard-panel,.dashboard-disclosure,.dashboard-command,.dashboard-filter,.dashboard-attention) { background:var(--dash-surface); color:var(--dash-text); }
+  #content-main.dashboard-shell .dashboard-attention--danger strong {color:var(--dash-red)}
+  #content-main.dashboard-shell .dashboard-attention-grid {grid-template-columns:repeat(auto-fit,minmax(min(158px,100%),1fr))}
+  #content-main.dashboard-shell .dashboard-presets {display:flex;flex-wrap:wrap;gap:6px}
+  #content-main.dashboard-shell .dashboard-preset {background:var(--dash-surface-strong);color:var(--dash-text)}
+  #content-main.dashboard-shell .dashboard-preset--active {background:var(--dash-blue);color:var(--dash-surface)}
+  #content-main.dashboard-shell .dashboard-attention span {color:var(--dash-text)}
+  #content-main.dashboard-shell :is(.dashboard-action--primary,.dashboard-filter-button) {background:var(--dash-green);color:var(--dash-surface)}
+  #content-main.dashboard-shell :is(.dashboard-command input,.dashboard-custom-period input) {background:var(--dash-surface-strong);color:var(--dash-text)}
+  #content-main.dashboard-shell input::placeholder {color:var(--dash-muted);opacity:1}
+  #live-overview {padding:12px 16px;border-left:4px solid var(--dash-blue);background:var(--dash-surface-strong)}
+  .watch-line {display:flex;align-items:baseline;gap:6px 24px;flex-wrap:wrap;margin-bottom:6px}
+  .watch-line h2 {font-weight:700;font-size:18px}
+  .watch-line a {color:var(--dash-blue);text-decoration:underline;text-underline-offset:3px}
+  #live-overview small,.watch-meta {color:var(--dash-muted)}
+  #content-main.dashboard-shell :focus-visible {outline:2px solid var(--dash-blue);outline-offset:3px}
+  @media(max-width:700px){
+    #content-main.dashboard-shell .dashboard-topbar-copy,.dashboard-command-hint {display:none}
+    #content-main.dashboard-shell .dashboard-action {min-height:34px;padding:6px;width:auto}
+    #content-main.dashboard-shell .dashboard-actions {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:6px}
+    #content-main.dashboard-shell .dashboard-action {min-height:42px}
+    #content-main.dashboard-shell .dashboard-command {grid-template-columns:minmax(0,1fr)}
+    #content-main.dashboard-shell .dashboard-command form {width:100%;min-width:0}
+    #content-main.dashboard-shell .dashboard-command input {font-size:16px;width:100%}
+    #content-main.dashboard-shell .dashboard-command {padding:10px}
+    #content-main.dashboard-shell .dashboard-kpis {grid-template-columns:minmax(0,1fr)}
+    #content-main.dashboard-shell .dashboard-preset {padding:7px 9px}
+  }
 </style>
 
 <div id="content-main" class="dashboard-shell">
   <header class="dashboard-topbar">
     <div>
-      <p class="dashboard-eyebrow">Робочий стіл</p>
       <h1>Щоденний контроль</h1>
-      <p class="dashboard-topbar-copy">Ризики, користувачі та гроші без технічного шуму · {{ period.label }}</p>
+      <p class="dashboard-topbar-copy">Огляд власника</p>
     </div>
     <div class="dashboard-actions">
       {% for action in quick_actions %}
@@ -365,22 +399,46 @@
     <p class="dashboard-alert" role="alert">Частина даних недоступна або неповна. Невідомі значення не є нулями. {{ data_quality.reason }}</p>
   {% endif %}
 
-  <details class="dashboard-disclosure">
+  <section id="live-overview" aria-label="Зараз">
+    <div class="watch-line">
+      <h2>Зараз</h2>
+      <a href="{% url 'admin:system_health' %}">Система: <strong>{{ monitor.status|default:"Немає даних" }}</strong> {{ monitor.updated_at|date:"H:i T" }}</a>
+      <a href="{% url 'admin:control_analytics' as report %}{{ report }}">Активність за 5 / 60 хв:
+        {% if activity.state == 'fresh' %}<strong>{{ activity.online_5m }} / {{ activity.online_60m }}</strong> · {{ activity.generated_at|date:"H:i:s T" }}
+        {% elif activity.state == 'pending' %}Очікуємо на перше оновлення
+        {% elif activity.state == 'stale' %}Дані застаріли · {{ activity.generated_at|date:"d.m H:i T" }}
+        {% else %}Недоступно{% endif %}</a>
+      <a href="{{ refresh_url|default:'?' }}">Оновити</a>
+    </div>
+    {% for incident in monitor.incidents %}<p class="dashboard-error"><a href="{{ incident.url }}">{{ incident.title }}: {{ incident.detail }}</a></p>{% endfor %}
+    <div class="watch-line"><strong>Потребує дії</strong>
+      {% url 'admin:payment_watch' as watch_url %}
+      {% if watch_url %}
+        <a href="{{ watch_url }}?kind=missing">Оплата без доступу: <strong>{{ payment_watch.missing|default_if_none:"немає даних" }}</strong></a>
+        <a href="{{ watch_url }}?kind=delayed">Обробка понад 5 хв: <strong>{{ payment_watch.delayed|default_if_none:"немає даних" }}</strong></a>
+      {% endif %}
+      {% for q in queues %}<a href="{{ q.url }}">{{ q.label }}: <strong>{{ q.count }}</strong>{% if q.oldest %} (найстаріше: {{ q.oldest|timesince }}){% endif %}</a>{% empty %}Черги підтримки недоступні{% endfor %}
+    </div>
+    <small>Поточний стан без тестових користувачів. Період нижче на нього не впливає.</small>
+  </section>
+      <nav class="dashboard-presets" aria-label="Швидкий вибір періоду">
+        {% for preset in period.preset_links %}
+          <a class="dashboard-preset{% if preset.active %} dashboard-preset--active{% endif %}" href="{{ preset.url }}">{{ preset.label }}</a>
+        {% endfor %}
+      </nav>
+  <p class="watch-meta">{{ period.label }} · {{ data_scope_label }} · порівняння з {{ period.previous_label }} · запит {{ data_quality.retrieved_at|date:"H:i:s T" }}</p>
+  {% if period_ttl %}<p class="watch-meta">Показники за період можуть відставати до {{ period_ttl }} с. «Оновити» перерахує їх одразу.</p>{% endif %}
+  <details class="dashboard-disclosure" {% if period.error %}open{% endif %}>
     <summary>
       <span class="dashboard-disclosure-title">
-        <strong>Період і склад даних</strong>
-        <span>{{ period.label }} · {{ data_scope_label }} · порівняння з {{ period.previous_label }}</span>
+        <strong>Власні дати й тестові користувачі</strong>
+
       </span>
       <span class="dashboard-disclosure-action" aria-hidden="true"></span>
     </summary>
     <div class="dashboard-disclosure-content">
   <section class="dashboard-filter" aria-label="Фільтр періоду">
     <div class="dashboard-filter-row">
-      <nav class="dashboard-presets" aria-label="Швидкий вибір періоду">
-        {% for preset in period.preset_links %}
-          <a class="dashboard-preset{% if preset.active %} dashboard-preset--active{% endif %}" href="{{ preset.url }}">{{ preset.label }}</a>
-        {% endfor %}
-      </nav>
       <form class="dashboard-custom-period" method="get" action="{{ custom_period_url }}">
         <input type="hidden" name="period" value="custom">
         {% if include_test_users %}<input type="hidden" name="include_test_users" value="1">{% endif %}
@@ -416,7 +474,7 @@
     <div class="dashboard-section-header">
       <div>
         <h2>Контроль ризиків</h2>
-        <p>Нуль — лише успішно прочитаний лічильник. «Недоступно» не означає відсутність проблем.</p>
+        <p>Події за період, а не відкриті інциденти. Помилки бота можуть входити в інші групи.</p>
       </div>
     </div>
     <div class="dashboard-attention-grid">
@@ -438,7 +496,7 @@
     </div>
     <div class="dashboard-kpis dashboard-kpis--daily">
       {% for card in daily_kpis %}
-        <a class="dashboard-kpi" href="{{ card.url }}">
+        <a class="dashboard-kpi" {% if card.url and card.available %}href="{{ card.url }}"{% endif %}>
           <div>
             <span class="dashboard-kpi-label">{{ card.label }}</span>
             <strong class="dashboard-kpi-value">{{ card.value|default_if_none:"Недоступно" }}</strong>
@@ -464,7 +522,7 @@
     <div class="dashboard-disclosure-content">
       <div class="dashboard-kpis">
         {% for card in finance_kpis %}
-          <a class="dashboard-kpi" href="{{ card.url }}">
+          <a class="dashboard-kpi" {% if card.url and card.available %}href="{{ card.url }}"{% endif %}>
             <div>
               <span class="dashboard-kpi-label">{{ card.label }}</span>
               <strong class="dashboard-kpi-value">{{ card.value|default_if_none:"Недоступно" }}</strong>
@@ -491,7 +549,7 @@
     <div class="dashboard-disclosure-content">
       <div class="dashboard-kpis">
         {% for card in product_kpis %}
-          <a class="dashboard-kpi" href="{{ card.url }}">
+          <a class="dashboard-kpi" {% if card.url and card.available %}href="{{ card.url }}"{% endif %}>
             <div>
               <span class="dashboard-kpi-label">{{ card.label }}</span>
               <strong class="dashboard-kpi-value">{{ card.value|default_if_none:"Недоступно" }}</strong>
@@ -563,12 +621,14 @@
     <div class="dashboard-panel-heading">
       <div>
         <h2 id="pwa-funnel-title">PWA-воронка залучення</h2>
-        <p>Унікальні acquisition sessions за first-party events. Суми, баланси, рахунки, карткові й provider-дані не збираються.</p>
+        <p>Від перегляду лендингу до входу в межах однієї сесії. Відсотки рахуємо від сесій з переглядом лендингу.</p>
+        <a href="/analytics/#registration-access">Доступ і перша дія за людьми в усіх сесіях</a>
       </div>
     </div>
     {% if pwa_funnel.available %}
       <p class="dashboard-kpi-detail">
-        Когорта: {{ pwa_funnel.cohort_sessions }} ·
+        Усього сесій: {{ pwa_funnel.cohort_sessions }} ·
+        Прямі входи без лендингу: {{ pwa_funnel.direct_auth_sessions }} ·
         Анонімні / некласифіковані: {{ pwa_funnel.anonymous_unclassified }} ·
         Виключено internal/test: {{ pwa_funnel.excluded_internal }} ·
         Виключено automation: {{ pwa_funnel.excluded_automation }}
@@ -578,9 +638,9 @@
           <div class="dashboard-funnel-row">
             <div class="dashboard-funnel-meta">
               <span>{{ stage.label }}</span>
-              <strong>{{ stage.value }} · {{ stage.overall_percent }}% від когорти · {{ stage.previous_percent }}% від попереднього</strong>
+              <strong>{{ stage.value }}{% if stage.overall_percent != None %} · {{ stage.overall_percent }}% від переглядів{% else %} · Немає бази{% endif %}{% if not forloop.first and stage.previous_percent != None %} · {{ stage.previous_percent }}% від попереднього кроку{% endif %}</strong>
             </div>
-            <div class="dashboard-funnel-track"><div class="dashboard-funnel-fill" style="width: {{ stage.overall_percent|unlocalize }}%"></div></div>
+            {% if stage.overall_percent != None %}<div class="dashboard-funnel-track"><div class="dashboard-funnel-fill" style="width: {{ stage.overall_percent|unlocalize }}%"></div></div>{% endif %}
           </div>
         {% endfor %}
       </div>
@@ -616,24 +676,11 @@
     </div>
   </details>
 
-  <section class="dashboard-panel">
-      <div class="dashboard-panel-heading">
-        <div>
-          <h2>Стан системи</h2>
-          <p>Поточна доступність ключових сервісів.</p>
-        </div>
-        <a class="dashboard-link" href="{% url 'admin:system_health' %}">Деталі →</a>
-      </div>
-      <div class="dashboard-health">
-        {% for item in health_items %}
-          <div class="dashboard-health-row">
-            <span>{{ item.label }}</span>
-            <strong class="{% if item.status == 'OK' %}status-ok{% elif item.status == 'Попередження' %}status-warning{% else %}status-failed{% endif %}">{{ item.status }}</strong>
-            {% if item.detail %}<small>{{ item.detail }}</small>{% endif %}
-          </div>
-        {% endfor %}
-      </div>
-  </section>
+  <details class="dashboard-disclosure"><summary>Доставка за каналами</summary>
+    <div class="dashboard-disclosure-content">
+      <p>За датою створення. Відправлено не означає прочитано.</p>
+      {% for c in channels %}<p><strong>{{ c.channel }}</strong>: очікує {{ c.pending }}, надіслано {{ c.sent }}, помилок {{ c.failed }}, заблоковано або недійсні {{ c.blocked }}, невідомо {{ c.unknown }}, пропущено {{ c.skipped }}.</p>{% empty %}Дані недоступні{% endfor %}
+    </div></details>
 
   <details class="dashboard-disclosure">
     <summary>

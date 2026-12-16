@@ -280,14 +280,17 @@ class BindLifecycleTests(TestCase):
         return {"invoiceId":self.payment.provider_payment_id,"status":"success",
             "amount":100,"ccy":980,"modifiedDate":"2026-11-14T08:00:00Z"}
     def test_late_token_activates_partner_once(self):
+        from dashboard.models import FirstAccess
         with patch("subscriptions.billing._resolve_paid_save_card_payload", return_value=("", {})):
             billing.process_monobank_event(self.event())
         self.assertFalse(Subscription.objects.filter(user=self.user).exists())
+        self.assertFalse(FirstAccess.objects.filter(user=self.user).exists())
         with patch("subscriptions.billing._resolve_paid_save_card_payload", return_value=("synthetic", {})):
             billing.process_monobank_event(self.event())
             billing.process_monobank_event(self.event())
         self.claim.refresh_from_db()
         self.assertIsNotNone(self.claim.activated_at)
+        self.assertEqual(FirstAccess.objects.get(user=self.user).source, 'partner')
         sub = Subscription.objects.get(user=self.user)
         self.assertEqual(sub.trial_days,51)
         self.assertFalse(sub.auto_renew)

@@ -436,6 +436,8 @@ def accept_family_invite(user: TelegramUser, *, token: str) -> dict[str, object]
                 [user_id],
             )
         _refresh_access_projection(user_id)
+        from dashboard.people import track_access
+        track_access(user_id, 'family')
         user.__dict__.pop("_miniapp_finance_scope", None)
     return build_family_payload(user)
 

@@ -729,21 +729,30 @@ def admin_notifications_view(admin_site, request):
 
 def healthcheck_view(admin_site, request):
     require_admin_action(request.user, "health_view")
+    from common.monitoring import overview, trend
+    from common.tasks import monitor_collect
 
-    result = run_admin_healthcheck(admin_user=request.user, record_event=request.method == "POST")
     if request.method == "POST":
-        create_audit_log(
-            request=request,
-            admin_user=request.user,
-            action="healthcheck_run",
-            object_type="system_health",
-            object_id="admin",
-            after={"summary_status": result["summary_status"]},
-        )
-        messages.success(request, f"Перевірку завершено: {result['summary_status']}.")
+        # Coalesce manual refreshes: the scheduled collector remains the source
+        # of truth and a click must never synchronously contact dependencies.
+        from django.core.cache import cache
+        from celery.exceptions import CeleryError
+        if cache.add("monitor:manual-refresh", True, 60):
+            try:
+                monitor_collect.delay()
+            except (CeleryError, OSError):
+                cache.delete("monitor:manual-refresh")
+                messages.error(request, "Не вдалося поставити перевірку в чергу. Останній знімок збережено.")
+            else:
+                messages.success(request, "Фонову перевірку поставлено в чергу. Оновіть сторінку за хвилину.")
+    window = request.GET.get("window", "1h")
+    if window not in ("1h", "24h", "7d", "30d"):
+        window = "1h"
     context = {
         **admin_site.each_context(request),
-        "title": "Перевірка системи",
-        "health_result": result,
+        "title": "Стан системи",
+        "monitor": overview(),
+        "monitor_trend": trend(window),
+        "monitor_window": window,
     }
     return TemplateResponse(request, "admin/healthcheck.html", context)

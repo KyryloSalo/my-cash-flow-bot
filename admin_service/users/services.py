@@ -1050,6 +1050,13 @@ def _delete_privacy_identity_rows(
 
     params = [user_id]
     _delete_private_investment_rows(user_id=user_id, stats=stats, existing_tables=existing_tables)
+    # This path deletes users through SQL, bypassing Django's relationship collector.
+    for table in ('dashboard_activityday', 'dashboard_firstaccess'):
+        if table in existing_tables:
+            _delete_rows(table_name=table, where_sql='user_id = %s', params=params, existing_tables=existing_tables)
+    if 'dashboard_recurringmember' in existing_tables:
+        from dashboard.models import RecurringMember
+        RecurringMember.objects.filter(owner_id=user_id).update(owner_id=None)
     stats.deleted_registration_attributions = _delete_rows(
         table_name="durable_registration_attributions",
         where_sql="telegram_user_id = %s",

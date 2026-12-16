@@ -38,21 +38,29 @@ class CashFlowAdminSite(UnfoldAdminSite):
     technical_menu_structure = TECHNICAL_MENU_SECTIONS
 
     def index(self, request, extra_context=None):
-        from dashboard.services import build_dashboard_context
+        context = self.each_context(request)
+        context['app_list'] = context['available_apps']
+        if not request.user.is_superuser:
+            # Only owners may read cross-domain aggregates and recent customer records.
+            request.current_app = self.name
+            return TemplateResponse(request, 'dashboard/workspace.html', {
+                **context, 'title': self.index_title,
+            })
+        from dashboard.services import owner_dashboard_context
 
-        context = {
-            **self.each_context(request),
-            **build_dashboard_context(request),
-            "app_list": self.get_app_list(request),
-        }
+        context.update(owner_dashboard_context(request))
         if extra_context:
             context.update(extra_context)
         request.current_app = self.name
         return TemplateResponse(request, self.index_template, context)
 
     def get_urls(self):
+        from dashboard.activity import analytics
+        from dashboard.payment_watch import view as payment_watch
         urls = super().get_urls()
         custom_urls = [
+            path('analytics/', self.admin_view(analytics), name='control_analytics'),
+            path('payment-watch/', self.admin_view(payment_watch), name='payment_watch'),
             path("qa-tools/", self.admin_view(self.qa_tools_view), name="qa_tools"),
             path("manual-message/", self.admin_view(self.manual_message_view), name="manual_message"),
             path("my-test-user/", self.admin_view(self.my_test_user_view), name="my_test_user"),
@@ -118,6 +126,11 @@ class CashFlowAdminSite(UnfoldAdminSite):
     def _build_custom_item(self, request, model_key: str, label: str) -> dict | None:
         if model_key == "dashboard":
             return self._custom_item(name=label, object_name="Dashboard", url=reverse("admin:index"))
+
+        if model_key == 'custom:analytics':
+            if not request.user.is_superuser:
+                return None
+            return self._custom_item(name=label, object_name='Analytics', url=reverse('admin:control_analytics'))
 
         if model_key == "custom:bot_errors":
             if not can_admin_action(request.user, "health_view"):

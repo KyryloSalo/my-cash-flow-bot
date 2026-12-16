@@ -351,6 +351,9 @@ def sensitive_action_auth_is_fresh(
 
 
 def get_session_user(request: HttpRequest) -> TelegramUser:
+    # Login sets the cookie lifetime and the absolute UserAuthSession deadline.
+    # Even setting the same expiry dirties Django's whole session: a late read
+    # can then overwrite a concurrent financial draft with a stale snapshot.
     tg_user_id = get_session_tg_user_id(request)
     user = TelegramUser.objects.filter(tg_user_id=tg_user_id).first()
     if user is None:
@@ -366,8 +369,6 @@ def get_session_user(request: HttpRequest) -> TelegramUser:
             expires_at__gt=timezone.now(),
         ).exists():
             raise MiniAppSessionError("Mini App session revoked.")
-    if auth_mode in {BROWSER_AUTH_MODE, "telegram_oidc"}:
-        request.session.set_expiry(browser_session_age_seconds())
     return user
 
 
