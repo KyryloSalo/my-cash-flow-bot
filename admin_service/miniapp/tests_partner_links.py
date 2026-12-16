@@ -430,11 +430,12 @@ class PartnerLinkAdminTests(SimpleTestCase):
         self.assertTrue({"public_link", "unique_visitors", "onboarding_conversions", "first_transaction_conversions"}.issubset(model_admin.readonly_fields))
 
     def test_partner_links_have_a_primary_admin_navigation_entry(self) -> None:
-        menu_items = {
-            model_key: label
+        partner_entries = [
+            (section.key, section.label, label)
             for section in PRIMARY_MENU_SECTIONS
             for model_key, label in section.items
-        }
+            if model_key == "miniapp.PartnerLink"
+        ]
 
-        self.assertEqual(menu_items["miniapp.PartnerLink"], "Партнерські посилання")
-        self.assertEqual(ADMIN_PAGE_METADATA["miniapp.PartnerLink"]["section"], "Користувачі")
+        self.assertEqual(partner_entries, [("product", "Продукт і залучення", "Партнерські посилання")])
+        self.assertEqual(ADMIN_PAGE_METADATA["miniapp.PartnerLink"]["section"], "Продукт і залучення")
