@@ -115,6 +115,12 @@ def collect_host(*, proc_root=Path('/proc'), disk_path=Path('/'), sleep=time.sle
             result['disk_free_percent'] = 100 * disk.free / disk.total
     except OSError:
         pass
+    try:
+        uptime = float((Path(proc_root) / 'uptime').read_text().split()[0])
+        if numeric(uptime):
+            result['uptime_seconds'] = uptime
+    except (OSError, ValueError, IndexError):
+        pass
     return result
 
 
@@ -229,6 +235,11 @@ def aggregate(host, *, now, external=None, journey=None, authenticated=None):
     result = {key: value for key, value in host.items()
               if key in ('cpu_percent', 'ram_used_percent', 'disk_free_percent')
               and numeric(value, percent=True)}
+    if numeric(host.get('uptime_seconds')):
+        result['uptime_seconds'] = host['uptime_seconds']
+    for key in ('containers_running', 'containers_unhealthy'):
+        if numeric(host.get(key), integer=True):
+            result[key] = host[key]
     observations = [now]
     for path, source, key in (
         (external, 'independent-http-monitor', 'external_pwa_failures'),
@@ -272,7 +283,7 @@ def atomic_json(path, value, *, mode=0o644):
             temporary.unlink(missing_ok=True)
 
 
-def main(argv=None):
+def main(argv=None, *, extra_host=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True, help='Same file as application MONITOR_EVIDENCE_FILE')
     parser.add_argument('--proc-root', type=Path, default=Path('/proc'))
@@ -291,6 +302,7 @@ def main(argv=None):
     if any(args.output.resolve() == path.resolve() for path in inputs):
         parser.error('Output must not overwrite an input receipt')
     host = collect_host(proc_root=args.proc_root, disk_path=args.disk_path)
+    host.update(extra_host or {})
     now = dt.datetime.now(dt.timezone.utc)
     result = aggregate(host, now=now, external=args.external, journey=args.journey, authenticated=args.authenticated)
     result.update(receipt_ages(now=now, backup=args.backup, restore=args.restore))

@@ -229,6 +229,19 @@ jobs:
           python ops/readiness_smoke.py
 
           mkdir -p deployment-evidence
+          # Independent runner, public read-only signals; not evidence of live login.
+          python ops/monitor_external.py --url https://vydno.capital/app/ --marker onboardingShell \
+            --state "$RUNNER_TEMP/release-monitor-state.json" \
+            --evidence deployment-evidence/monitor-external.json \
+            --journey deployment-evidence/monitor-startup.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          external = json.loads(Path('deployment-evidence/monitor-external.json').read_text())
+          startup = json.loads(Path('deployment-evidence/monitor-startup.json').read_text())
+          if external['external_pwa_failures'] != 0 or startup['public_startup_failures'] != 0:
+              raise SystemExit('Independent release monitor check failed; promotion blocked')
+          PY
           python - <<'PY'
           import datetime as dt
           import json
@@ -259,6 +272,8 @@ jobs:
           name: production-deployment-${{ github.event.inputs.release_sha }}
           path: |
             deployment-evidence/deployment.json
+            deployment-evidence/monitor-external.json
+            deployment-evidence/monitor-startup.json
             backup-evidence/backup-receipt.json
           if-no-files-found: error
           retention-days: 90

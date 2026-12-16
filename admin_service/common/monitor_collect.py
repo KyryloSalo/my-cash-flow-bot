@@ -69,6 +69,7 @@ def evidence_checks(evidence):
         ("cpu_percent", "CPU сервера", lambda v: v > 90, "%"),
         ("ram_used_percent", "RAM сервера", lambda v: v > 90, "%"),
         ("disk_free_percent", "Вільний диск сервера", lambda v: v < 15, "%"),
+        ("uptime_seconds", "Час роботи сервера", lambda v: False, "с"),
         ("external_pwa_failures", "Зовнішня доступність PWA", lambda v: v >= 2, "послідовних збоїв"),
         ("backup_age_seconds", "Підтверджена позасерверна копія", lambda v: v > 7200, "с від підтвердження"),
         ("restore_age_seconds", "Перевірка відновлення", lambda v: v > 30 * 86400, "с від перевірки"),
@@ -96,6 +97,17 @@ def evidence_checks(evidence):
         results.append(check(title, "Попередження" if failed else "OK", detail))
         metrics[key] = value
         signals.append((key, title, detail, failed))
+    running = evidence.get('containers_running')
+    unhealthy = evidence.get('containers_unhealthy')
+    title = 'Контейнери Docker'
+    if fresh and all(type(n) is int and 0 <= n <= 8 for n in (running, unhealthy)):
+        failed = running != 8 or unhealthy > 0
+        detail = f'Працюють: {running}/8; нездорові: {unhealthy}; {observed.isoformat()}'
+        metrics.update(containers_running=running, containers_unhealthy=unhealthy)
+        results.append(check(title, 'Попередження' if failed else 'OK', detail))
+        signals.append(('container_health', title, detail, failed))
+    else:
+        results.append(check(title, 'Немає даних', 'Немає свіжих даних про стан контейнерів.'))
     return results, metrics, signals
 
 

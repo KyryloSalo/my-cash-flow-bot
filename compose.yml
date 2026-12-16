@@ -117,6 +117,7 @@ services:
       TELEGRAM_OIDC_REDIRECT_URI: https://vydno.capital/app/auth/telegram/callback
       MONO_WEBHOOK_VERIFY_SIGNATURES: 'true'
       ADMIN_TRUSTED_PROXY_IPS: 172.29.247.2
+      MONITOR_EVIDENCE_FILE: /run/vydno-monitor/evidence.json
     depends_on:
       db:
         condition: service_healthy
@@ -132,6 +133,7 @@ services:
     volumes:
     - recognition_private:/var/lib/recognition-quality
     - admin_static:/app/staticfiles
+    - /var/lib/vydno-monitor/output:/run/vydno-monitor:ro
     - ${DJANGO_SECRET_HOST_PATH:-/opt/my-cash-flow-bot/runtime-secrets/django_secret_key}:/run/secrets/django_secret_key:ro
     - ${TELEGRAM_OIDC_CLIENT_ID_HOST_PATH:-/opt/my-cash-flow-bot/runtime-secrets/telegram_oidc_client_id}:/run/secrets/telegram_oidc_client_id:ro
     - ${TELEGRAM_OIDC_CLIENT_SECRET_HOST_PATH:-/opt/my-cash-flow-bot/runtime-secrets/telegram_oidc_client_secret}:/run/secrets/telegram_oidc_client_secret:ro
@@ -169,6 +171,7 @@ services:
       LEGACY_ADMIN_DOMAIN: cashflowbot.mygpttest.space
       DJANGO_ALLOWED_HOSTS: 127.0.0.1,localhost,admin,vydno.capital,admin.vydno.capital,cashflowbot.mygpttest.space
       DJANGO_SECRET_KEY_FILE: /run/secrets/django_secret_key
+      MONITOR_EVIDENCE_FILE: /run/vydno-monitor/evidence.json
     depends_on:
       db:
         condition: service_healthy
@@ -187,6 +190,7 @@ services:
     image: mcf-admin:${RELEASE_ID:-local}
     volumes:
     - recognition_private:/var/lib/recognition-quality
+    - /var/lib/vydno-monitor/output:/run/vydno-monitor:ro
     - ${DJANGO_SECRET_HOST_PATH:-/opt/my-cash-flow-bot/runtime-secrets/django_secret_key}:/run/secrets/django_secret_key:ro
     logging:
       driver: json-file

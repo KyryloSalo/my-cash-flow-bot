@@ -1,0 +1,53 @@
+#content-main.dashboard-shell {gap:20px;--dash-blue:#3276cf}
+#content-main .dashboard-topbar-copy {display:none}
+#content-main .dashboard-topbar h1 {font-size:28px;letter-spacing:-.7px;font-weight:750}
+#content-main .owner-live {border:1px solid var(--dash-border);border-radius:18px;background:var(--dash-surface);overflow:hidden}
+#content-main .owner-heading {padding:20px 22px 8px;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#content-main .owner-heading h2 {font-size:19px;font-weight:750;color:var(--dash-text);margin:0 0 4px}
+#content-main .owner-caption {font-size:12px;color:var(--dash-muted)}
+#content-main .owner-fresh {font-size:12px;padding:7px 10px;border:1px solid var(--dash-border);border-radius:7px;color:var(--dash-muted);text-decoration:none}
+#content-main .owner-fresh.owner-state-fresh {color:var(--dash-green)}
+#content-main .owner-resources {display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) minmax(145px,.8fr);padding:12px 22px 18px;gap:22px}
+#content-main .owner-resource {min-width:0}
+#content-main .owner-resource-top {display:flex;justify-content:space-between;align-items:baseline;gap:6px;color:var(--dash-muted);font-size:11px}
+#content-main .owner-resource h3 {font-size:14px;font-weight:650;color:var(--dash-text);margin:0}
+#content-main .owner-number {font-size:38px;letter-spacing:-1.3px;font-weight:650;line-height:1.4;color:var(--dash-text)}
+#content-main .owner-spark {width:100%;height:64px;overflow:visible}
+#content-main .owner-spark polyline {fill:none;stroke:var(--dash-blue);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+#content-main .owner-spark .owner-gridline {fill:none;stroke:var(--dash-border);stroke-width:.7}
+#content-main .owner-resource small {font-size:10px;color:var(--dash-muted)}
+#content-main .owner-resource.owner-unknown .owner-spark polyline {stroke:var(--dash-muted)}
+#content-main .owner-runtime {border-left:1px solid var(--dash-border);padding-left:20px;display:flex;flex-direction:column;justify-content:space-between;gap:6px;font-size:12px;color:var(--dash-muted)}
+#content-main .owner-runtime strong {font-size:22px;font-weight:650;color:var(--dash-text)}
+#content-main .owner-runtime a {color:var(--dash-blue);font-size:11px;text-decoration:underline}
+#content-main .owner-services {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));background:var(--dash-surface-strong);border-top:1px solid var(--dash-border)}
+#content-main .owner-service {padding:13px 15px;display:grid;gap:6px;text-decoration:none;color:var(--dash-text);font-size:12px;min-width:0}
+#content-main .owner-service>span {display:flex;gap:7px;align-items:center;font-weight:650}
+#content-main .owner-service strong {font-size:10px;color:var(--dash-muted);font-weight:500}
+#content-main .owner-dot {width:6px;height:6px;background:var(--dash-amber);border-radius:50%;flex-shrink:0}
+#content-main .owner-dot.owner-ok {background:var(--dash-green)}
+#content-main .owner-dot.owner-failed {background:var(--dash-red)}
+#content-main .owner-dot.owner-unknown {background:#8995a7}
+#content-main .owner-dot.owner-warning {background:var(--dash-amber);padding:0}
+#content-main .owner-provenance {margin:0;padding:10px 22px;font-size:10px}
+#content-main .owner-warning {margin:0;padding:10px 22px;color:var(--dash-amber);font-size:12px}
+#content-main.dashboard-shell .dashboard-kpi-label {font-size:13px;text-transform:none;letter-spacing:0;color:var(--dash-muted);font-weight:500}
+#content-main.dashboard-shell .dashboard-kpi {min-height:132px;border-radius:12px;padding:18px;gap:10px;transition:none}
+#content-main.dashboard-shell .dashboard-kpi:hover {transform:none}
+#content-main.dashboard-shell .dashboard-kpi-detail {font-size:11px}
+#content-main.dashboard-shell .dashboard-command {padding:12px 16px;border-radius:10px;background:transparent}
+#content-main.dashboard-shell .dashboard-command form {display:flex;align-items:center;gap:18px;width:100%}
+#content-main.dashboard-shell .dashboard-command-control {flex:1}
+#content-main.dashboard-shell .dashboard-command label {font-size:12px;white-space:nowrap}
+#content-main.dashboard-shell .dashboard-command-hint {display:none}
+#content-main.dashboard-shell .dashboard-disclosure {border-radius:10px}
+#content-main.dashboard-shell .dashboard-disclosure>summary {min-height:52px}
+#content-main.dashboard-shell .dashboard-disclosure-title strong {font-size:14px}
+#content-main.dashboard-shell .dashboard-attention {border-radius:9px;padding:10px 13px}
+#content-main.dashboard-shell .watch-meta {font-size:11px;margin:0}
+#content-main.dashboard-shell #live-overview {border:1px solid var(--dash-border);border-radius:12px;background:var(--dash-surface);padding:14px 18px}
+#content-main.dashboard-shell .watch-line {font-size:12px;gap:8px 20px}
+#content-main.dashboard-shell #live-overview small {font-size:10px}
+@media(max-width:1000px){#content-main .owner-resources{gap:14px;grid-template-columns:repeat(3,minmax(0,1fr))}#content-main .owner-runtime{grid-column:1/-1;display:flex;flex-direction:row;align-items:center;flex-wrap:wrap;border-left:0;border-top:1px solid var(--dash-border);padding:12px 0 0}#content-main .owner-services{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:700px){#content-main.dashboard-shell{gap:14px}#content-main .owner-heading{padding:16px 14px 8px}#content-main .owner-resources{padding:8px 14px 14px;gap:12px}#content-main .owner-number{font-size:28px}#content-main .owner-resource-top{display:block}#content-main .owner-resource-top span{font-size:10px}#content-main .owner-resource small{font-size:9px}#content-main .owner-service{padding:11px 12px}#content-main .owner-provenance{padding:10px 14px}#content-main.dashboard-shell .dashboard-command form{display:grid;gap:8px}#content-main.dashboard-shell .dashboard-command-control{grid-template-columns:minmax(0,1fr) auto}#content-main.dashboard-shell .dashboard-command-control button{width:auto;font-size:11px}#content-main.dashboard-shell .dashboard-kpis--daily{grid-template-columns:repeat(2,minmax(0,1fr))}#content-main.dashboard-shell .dashboard-kpi{padding:13px;min-height:125px}#content-main.dashboard-shell .dashboard-kpi-value{font-size:27px}#content-main.dashboard-shell .dashboard-actions{display:flex;flex-wrap:wrap}#content-main.dashboard-shell .dashboard-action{flex:0 1 auto;font-size:11px}#content-main .owner-runtime strong{font-size:17px}}
+@media(prefers-reduced-motion:reduce){#content-main *{transition:none!important}}
