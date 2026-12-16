@@ -70,7 +70,13 @@ def main():
     started = dt.datetime.now(dt.timezone.utc)
     deadline = time.monotonic() + 150
     while True:
-        host = json.loads(Path('/var/lib/vydno-monitor/output/evidence.json').read_bytes())
+        evidence = Path('/opt/my-cash-flow-bot/monitor/output/evidence.json')
+        if not evidence.exists():
+            if time.monotonic() >= deadline:
+                raise ValueError('Cron did not publish host evidence')
+            time.sleep(2)
+            continue
+        host = json.loads(evidence.read_bytes())
         mounted = [json.loads(run(compose + ['exec', '-T', service, 'python', 'manage.py', 'shell', '--verbosity', '0', '-c', code]))
                    for service in ('admin', 'worker')]
         if any(host != value for value in mounted):

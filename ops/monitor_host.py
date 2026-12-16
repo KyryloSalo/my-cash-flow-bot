@@ -294,24 +294,40 @@ def main(argv=None, *, extra_host=None):
     parser.add_argument('--backup', type=Path)
     parser.add_argument('--restore', type=Path)
     parser.add_argument('--container', action='append', default=[], help='Explicit local container name/ID; repeat per monitored container')
+    parser.add_argument('--snapshot-stdin', action='store_true', help='Isolated mode: bounded sanitized host snapshot, never Docker')
     parser.add_argument('--restart-state', type=Path, help='Private host-only counter history; required with --container')
     args = parser.parse_args(argv)
-    if bool(args.container) != bool(args.restart_state):
+    if args.snapshot_stdin and (args.container or not args.restart_state):
+        parser.error('Isolated mode requires state and forbids Docker container arguments')
+    if not args.snapshot_stdin and bool(args.container) != bool(args.restart_state):
         parser.error('--container and --restart-state must be configured together')
     inputs = [path for path in (args.external, args.journey, args.authenticated, args.backup, args.restore, args.restart_state) if path is not None]
     if any(args.output.resolve() == path.resolve() for path in inputs):
         parser.error('Output must not overwrite an input receipt')
     host = collect_host(proc_root=args.proc_root, disk_path=args.disk_path)
     host.update(extra_host or {})
+    snapshot = {}
+    if args.snapshot_stdin:
+        import sys
+        raw = sys.stdin.read(65537)
+        if len(raw) > 65536:
+            parser.error('Snapshot exceeds limit')
+        snapshot = json.loads(raw)
+        supplied = snapshot.get('host', {})
+        # CPU, RAM and uptime must come from the individual host proc mounts.
+        for key in ('disk_free_percent', 'containers_running', 'containers_unhealthy'):
+            value = supplied.get(key)
+            if numeric(value, percent=key == 'disk_free_percent', integer=key != 'disk_free_percent'):
+                host[key] = value
     now = dt.datetime.now(dt.timezone.utc)
     result = aggregate(host, now=now, external=args.external, journey=args.journey, authenticated=args.authenticated)
     result.update(receipt_ages(now=now, backup=args.backup, restore=args.restore))
-    if args.container:
+    if args.container or args.snapshot_stdin:
         try:
             state = read_json(args.restart_state)
         except (OSError, ValueError):
             state = None
-        restarts, state = restart_sample(inspect_restarts(args.container), state, now=now)
+        restarts, state = restart_sample(snapshot.get('counts', {}) if args.snapshot_stdin else inspect_restarts(args.container), state, now=now)
         try:
             atomic_json(args.restart_state, state, mode=0o600)
             result.update(restarts)
@@ -324,4 +340,8 @@ def main(argv=None, *, extra_host=None):
 
 
 if __name__ == '__main__':
+    import sys
+    if '--snapshot-stdin' in sys.argv and os.name == 'posix':
+        import signal
+        signal.alarm(15)  # Bound daemon-side lifetime even if cron kills its Docker CLI.
     main()

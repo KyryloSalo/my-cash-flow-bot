@@ -21,6 +21,12 @@ EXTRA_FILES = {'admin_service/miniapp/static/miniapp/sounds/LICENSE.json',
                'admin_service/investments/seeds/cohort.json'}
 BLOCKED_DIRS = {'__pycache__', '.git', '.venv', 'venv', '.venv-admin', 'node_modules', 'staticfiles', 'www', 'Archive', 'local_artifacts', 'certs', 'letsencrypt', 'secrets'}
 SUFFIXES = {'.service', '.timer', '.ps1', '.py', '.txt', '.lock', '.sh', '.yml', '.yaml', '.html', '.css', '.js', '.svg', '.png', '.jpg', '.jpeg', '.webp', '.ico', '.woff', '.woff2', '.ttf', '.mp3', '.webmanifest', '.po', '.mo', '.template', '.md'}
+# Previous source backups retain the pre-monitor release minimum.
+BACKUP_REQUIRED = {
+    'compose.yml', 'deploy_v0_on_vps.sh', 'bot/app.py', 'bot/bot_main.py',
+    'bot/normalization_runtime.json', 'admin_service/manage.py',
+    'runtime_schema/__init__.py', 'runtime_schema/statements.py',
+}
 REQUIRED = {
     'compose.yml',
     'deploy_v0_on_vps.sh',
@@ -83,10 +89,33 @@ def source_paths(root: Path):
 
 
 def build_archive(root: Path, output: Path) -> str:
+    return _build_archive(root, output, required=REQUIRED)
+
+
+def build_backup_archive(root: Path, output: Path) -> str:
+    """Back up prior source without imposing the candidate's new runtime files."""
+    digest = _build_archive(root, output, required=BACKUP_REQUIRED)
+    verify_backup_archive(root, output)
+    return digest
+
+
+def verify_backup_archive(root: Path, archive_path: Path) -> None:
+    root = Path(root).resolve()
+    with zipfile.ZipFile(archive_path) as archive:
+        hashes = validate_archive(archive, required=BACKUP_REQUIRED)
+        paths = {p.relative_to(root).as_posix(): p for p in source_paths(root)}
+        if set(paths) != set(hashes):
+            raise ValueError('Backup source membership mismatch')
+        for name, path in paths.items():
+            if hashlib.sha256(path.read_bytes()).hexdigest() != hashes[name]:
+                raise ValueError('Backup source content mismatch')
+
+
+def _build_archive(root: Path, output: Path, *, required: set[str]) -> str:
     root=Path(root).resolve(); output=Path(output)
     paths=sorted(source_paths(root))
     names={p.relative_to(root).as_posix() for p in paths}
-    if REQUIRED - names:
+    if required - names:
         raise ValueError('Required release source is missing')
     output.parent.mkdir(parents=True, exist_ok=True)
     hashes={}
@@ -103,7 +132,7 @@ def build_archive(root: Path, output: Path) -> str:
     return hashlib.sha256(output.read_bytes()).hexdigest()
 
 
-def validate_archive(archive: zipfile.ZipFile) -> dict:
+def validate_archive(archive: zipfile.ZipFile, *, required: set[str] = REQUIRED) -> dict:
     infos=archive.infolist(); names=[i.filename for i in infos]
     if len(names)!=len(set(names)) or MANIFEST not in names or len(names)>20000:
         raise ValueError('Invalid release manifest/duplicate members')
@@ -116,7 +145,7 @@ def validate_archive(archive: zipfile.ZipFile) -> dict:
             raise ValueError('Archive symlinks forbidden')
     manifest=json.loads(archive.read(MANIFEST))
     hashes=manifest.get('files',{})
-    if manifest.get('version')!=1 or set(hashes)!=set(names)-{MANIFEST} or REQUIRED-set(hashes):
+    if manifest.get('version')!=1 or set(hashes)!=set(names)-{MANIFEST} or required-set(hashes):
         raise ValueError('Manifest membership mismatch')
     for name,expected in hashes.items():
         if hashlib.sha256(archive.read(name)).hexdigest()!=expected:
@@ -160,15 +189,16 @@ def install_archive(archive_path: Path, target: Path, *, expected_sha256: str) -
 
 def main():
     parser=argparse.ArgumentParser()
-    parser.add_argument('action',choices=['build','install','verify'])
+    parser.add_argument('action',choices=['build','build-backup','install','verify'])
     parser.add_argument('--source',type=Path)
     parser.add_argument('--archive',type=Path,required=True)
     parser.add_argument('--target',type=Path)
     parser.add_argument('--sha256')
     args=parser.parse_args()
-    if args.action=='build':
+    if args.action in {'build', 'build-backup'}:
         if args.source is None: parser.error('--source required')
-        print(build_archive(args.source,args.archive)); return
+        builder = build_backup_archive if args.action == 'build-backup' else build_archive
+        print(builder(args.source,args.archive)); return
     if args.sha256 and hashlib.sha256(args.archive.read_bytes()).hexdigest()!=args.sha256:
         raise SystemExit('Artifact SHA256 mismatch')
     if args.action=='verify':
