@@ -237,7 +237,7 @@ print('uid1000 caps0 no-new-privileges readonly-root readonly-code readonly-inpu
         self.assertIn('crontab', (ROOT / 'ops/activate_monitor.sh').read_text())
         self.assertNotIn('systemctl', (ROOT / 'ops/activate_monitor.sh').read_text())
         helper = (ROOT / 'ops/activate_monitor.sh').read_text().split('monitor_activate()')[0]
-        self.assertIn('crontab "$MONITOR_BACKUP/before"', helper)
+        self.assertIn('crontab - < "$MONITOR_BACKUP/before"', helper)
 
     @unittest.skipUnless(os.name == 'posix', 'Linux shell acceptance')
     def test_activation_and_guarded_rollback_preserve_other_cron_jobs(self):
@@ -249,7 +249,7 @@ print('uid1000 caps0 no-new-privileges readonly-root readonly-code readonly-inpu
             (root / 'current/ops/monitor_runtime.py').write_text('pass')
             script = 'set -Eeuo pipefail\n' + SHELL_DOCKER + (ROOT / 'ops/activate_monitor.sh').read_text() + r'''
 crontab() {
-    if [[ $1 == -l ]]; then cat "$ROOT/cron"; else cp "$1" "$ROOT/cron"; fi
+    if [[ $1 == -l ]]; then cat "$ROOT/cron"; else [[ $1 == - ]] && cat > "$ROOT/cron"; fi
 }
 printf '%s\n' '5 * * * * unrelated-job' > "$ROOT/cron"
 monitor_prepare
@@ -279,7 +279,7 @@ if monitor_prepare; then exit 90; fi
 [[ ! -e "$ROOT/monitor/project" ]]
 ''',
             'conflict': r'''
-crontab() { if [[ $1 == -l ]]; then cat "$ROOT/cron"; else cp "$1" "$ROOT/cron"; fi; }
+crontab() { if [[ $1 == -l ]]; then cat "$ROOT/cron"; else [[ $1 == - ]] && cat > "$ROOT/cron"; fi; }
 printf '5 * * * * unrelated\n' > "$ROOT/cron"
 monitor_prepare
 monitor_activate
@@ -289,7 +289,7 @@ if monitor_rollback; then exit 91; fi
 cmp "$ROOT/expected" "$ROOT/cron"
 ''',
             'metadata-failure': r'''
-crontab() { if [[ $1 == -l ]]; then cat "$ROOT/cron"; else cp "$1" "$ROOT/cron"; fi; }
+crontab() { if [[ $1 == -l ]]; then cat "$ROOT/cron"; else [[ $1 == - ]] && cat > "$ROOT/cron"; fi; }
 printf '5 * * * * unrelated\n' > "$ROOT/cron"
 mkdir -p "$ROOT/monitor"
 printf 'previous\n' > "$ROOT/monitor/project"
