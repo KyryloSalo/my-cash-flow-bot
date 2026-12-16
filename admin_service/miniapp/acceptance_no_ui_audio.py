@@ -68,8 +68,21 @@ class PwaSilenceBrowserAcceptance(navigation.CanaryModeBrowserAcceptance):
                     finally:
                         browser.close()
         finally:
-            self.assertEqual(before, self.financial_rows(), 'Financial rows changed during read-only journey')
+            after = self.financial_rows()
+            # Authenticated reads write visit counters. Validate just those rows
+            # separately; all other models (including billing analytics) stay frozen.
+            self.assertEqual(before.pop('dashboard.ActivityDay'), '[]')
+            visits = json.loads(after.pop('dashboard.ActivityDay'))
+            changed = sorted(k for k in before.keys() | after.keys() if before.get(k) != after.get(k))
+            self.assertEqual(changed, [], 'Financial rows changed during read-only journey')
             print('SILENCE financial-full-rows unchanged', flush=True)
+        actors = {user.tg_user_id for user in self.users}
+        self.assertEqual({row['user_id'] for row in visits if row['feature'] == 'open'}, actors)
+        for row in visits:
+            self.assertIn(row['user_id'], actors)
+            self.assertIn(row['feature'], {'open', 'dashboard', 'accounts', 'debts', 'investments'})
+            self.assertGreater(row['successes'], 0)
+            self.assertEqual(row['failures'], 0)
 
     def silence_journey(self, browser, engine, width, actor, session):
         context = browser.new_context(viewport={'width': width, 'height': 844}, is_mobile=True,
