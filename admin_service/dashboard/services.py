@@ -1044,7 +1044,8 @@ def _with_live_data(request, context, period):
         from common.monitoring import overview
         from dashboard.activity import summary
         from dashboard.payment_watch import summary as payment_queue
-        context.update(monitor=read(overview), queues=read(queues), activity=read(lambda: summary(detailed=False)),
+        from dashboard.owner_live import build_owner_live
+        context.update(owner_live=read(build_owner_live), monitor=read(overview), queues=read(queues), activity=read(lambda: summary(detailed=False)),
                        payment_watch=read(payment_queue))
     context['data_quality']['degraded'] |= bool(query_errors)
     return context

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Run ONLY after new human production approval. No implicit git pull/build.
-set -euo pipefail
+set -Eeuo pipefail
 umask 077
 [[ "${1:-}" == --confirm-production && "${3:-}" == --source-sha256 && ( $# == 4 || ( $# == 6 && "${5:-}" == --backup-receipt ) ) ]] || { printf '%s\n' 'Explicit production confirmation, artifact directory, trusted source SHA256 and optional backup receipt required' >&2; exit 2; }
 ARTIFACT=$(cd "$2" && pwd)
@@ -111,6 +111,7 @@ if any((stat.S_IMODE(path.stat().st_mode) & 0o005) != 0o005 for path in director
 ):
     raise SystemExit('Release tree is not readable by unprivileged containers')
 PY
+source "$RELEASE_DIR/ops/activate_monitor.sh"
 rollback_stop() {
     printf '%s\n' 'RELEASE FAILED. Stopping candidate and restoring the previous application release; database is never auto-restored.' >&2
     compose_at "${ACTIVE_PROJECT:-$OLD_PROJECT}" stop nginx bot api admin worker beat || true
@@ -122,6 +123,7 @@ rollback_stop() {
             rm -f "$CURRENT"
         fi
     fi
+    monitor_rollback || printf '%s\n' 'Monitor rollback failed; operator intervention required' >&2
     if [[ -n "$PREVIOUS_RELEASE_ID" ]]; then
         RELEASE_ID="$PREVIOUS_RELEASE_ID" compose_at "$OLD_PROJECT" up -d --no-build || true
     else
@@ -130,6 +132,7 @@ rollback_stop() {
 }
 trap rollback_stop ERR
 ACTIVE_PROJECT=$OLD_PROJECT
+monitor_prepare
 compose_at "$OLD_PROJECT" stop nginx bot api admin worker beat
 docker load --input "$ARTIFACT/images.tar" >/dev/null
 python3 "$SCRIPT_DIR/ops/release_evidence.py" verify-images "$ARTIFACT"
@@ -147,6 +150,8 @@ compose_at "$CURRENT" up -d --no-build --wait --wait-timeout 300
 compose_at "$CURRENT" exec -T admin python manage.py migrate --check
 compose_at "$CURRENT" exec -T admin python manage.py check --deploy --fail-level WARNING
 python3 "$CURRENT/ops/readiness_smoke.py"
+monitor_activate
+python3 "$CURRENT/ops/monitor_readback.py" --project "$PROJECT_NAME" --release-dir "$CURRENT" --release-id "$RELEASE_ID"
 printf '%s\n' "$RELEASE_ID" > "$CURRENT_RELEASE"
 trap - ERR
 printf '%s\n' 'Release readiness passed; production restore is NOT verified by this deployment.'

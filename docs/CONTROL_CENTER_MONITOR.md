@@ -1,7 +1,9 @@
-# Control Center: operator-side monitor evidence (r10)
+# Control Center: protected live host monitor activation
 
-This is an **unactivated operator template**, not evidence of production monitoring.
-No deployment, Compose change, secret access or live probe is part of this change.
+The release now wires host monitoring into the approved immutable deployment path.
+**Local implementation is not proof of production activation.** No remote writes
+or deployment were performed while implementing this change. Production must pass
+the existing approval, exact-SHA, pinned SSH, checksum and backup gates.
 The application only reads aggregate JSON; it must never receive a Docker socket,
 backup files, private receipts, credentials or raw logs.
 
@@ -17,6 +19,10 @@ produces one atomic JSON object, at most 64 KiB, compatible with
 - `ram_used_percent`: `(MemTotal - MemAvailable) / MemTotal` from `/proc/meminfo`.
 - `disk_free_percent`: free bytes / total bytes on `--disk-path` (default `/`).
   Select the actual persistent data filesystem; root alone may miss a data volume.
+- `uptime_seconds`: Linux host `/proc/uptime` first field (not container age).
+- `containers_running` / `containers_unhealthy`: bounded numeric status aggregates
+  over the eight explicitly selected Compose runtime services. These are exporter
+  metadata; only metrics allowlisted by the application collector persist.
 - `backup_age_seconds`: elapsed time since a **validated** off-host backup receipt.
 - `restore_age_seconds`: elapsed time since a checksum-bound, operator-attested
   successful isolated restore of that production backup, including invariants.
@@ -183,40 +189,56 @@ host reboot**. A zero is not proof that no process ever restarted. If exact even
 coverage is required, add a separately reviewed durable lifecycle-event producer;
 do not call this counter a complete lifecycle audit.
 
-The supplied systemd template does not enable Docker access. If approved, override
-its ExecStart to add the container/state flags and provision narrowly scoped host
-access. Membership in `docker` is effectively host-root privilege; do not add the
-application user to that group and do not mount the socket into the runtime app.
-Prefer a reviewed host-only restricted helper if policy disallows this access.
+The installed systemd service uses a **host-only root collector** with fixed local
+Docker commands, no network, no capabilities, a read-only filesystem, and access
+to host configuration/secrets explicitly blocked. Docker socket access remains
+root-equivalent despite those constraints: the trusted immutable collector is
+part of the host trust boundary. No application identity gains Docker membership
+or socket access. Discovery requests only IDs and Compose service labels; inspect
+requests only state/health and restart counters. No full inspect, logs or container
+environment is exported. Missing services or failed collection leave old evidence
+to expire and block release readback rather than manufacture healthy counters.
 
-## Operator hookup (not executed by this task)
+## Protected activation (not deployed by this task)
 
-1. Ship these scripts with a reviewed immutable release through the existing
-   exact-SHA process. Adjust `/opt/vydno/current` and `/usr/bin/python3` in the
-   template to the real operator-owned code/interpreter; require Python 3.10+.
-2. Create non-login `vydno-monitor` user/group. Provision private
-   `/var/lib/vydno-monitor-input` readable by that user, writable only by trusted
-   receipt producers, and `/var/lib/vydno-monitor/output` writable by the exporter.
-   Do not place plaintext dumps, secrets or credentials in the output directory.
-3. Copy/review `ops/systemd/vydno-monitor-host.service` and `.timer` as operator
-   units; inspect paths, disk filesystem, service account, backup size/cadence,
-   input transport permissions and clock sync. The template blocks network access,
-   runs without capabilities and limits writes to its state directory. Missing
-   configured private input directory is a setup error, not a reason to weaken
-   sandboxing. Validate units with `systemd-analyze verify` on the actual Linux
-   target, then test a one-shot manually before enabling the timer.
-4. In a separately reviewed runtime configuration, mount **only the output
-   directory** read-only and set `MONITOR_EVIDENCE_FILE` to its container path.
-   Mount the directory, not one JSON inode: atomic replacement must remain visible.
-   Grant only traversal/read rights to the runtime identity. No Compose or
-   deployment-flow edit is included here. Restart state and input trees stay out.
-5. Activate the approved timer, confirm successive file readbacks from both host
-   and application mount, and exercise fail/unknown/recovery scenarios. Watch
-   service failures independently: an exporter on this server cannot page when
-   the server itself disappears. Keep independent alerts/fallback transport.
-6. Verify independent HTTP and complete synthetic journey receipts, real off-host
-   backup verification and isolated production-backup restore proof separately.
-   Missing integrations remain explicit unknowns, not release-ready green checks.
+`deploy_v0_on_vps.sh` sources the checksum-verified release helper
+`ops/activate_monitor.sh` after artifact installation and backup verification.
+It provisions root-owned state/input/output directories, saves prior units and
+timer enable/active states, installs and validates the units with
+`systemd-analyze verify`, runs the first collection, then enables the 30-second
+timer. The collector resolves the real Compose project from a root-owned
+non-secret project file; it does not source application env files. The disk
+measurement targets `/opt/my-cash-flow-bot` (verify this covers the actual data
+filesystem on the Linux host).
+
+The canonical **actual runtime** `compose.yml` mounts only
+`/var/lib/vydno-monitor/output:/run/vydno-monitor:ro` into **admin and worker**,
+with `MONITOR_EVIDENCE_FILE=/run/vydno-monitor/evidence.json` in both. Mounting
+the directory keeps atomic replacements visible. Inputs, restart history, backups
+and Docker socket remain outside application mounts. The collector task executes
+in worker, not admin.
+
+Before committing `current-release`, `ops/monitor_readback.py` verifies exact-SHA
+admin/worker image tags, configured paths, host/mount JSON equality in both
+containers, complete fresh finite CPU/RAM/disk/uptime, all eight containers running
+and none unhealthy, and a successive advancing host observation. It then waits
+up to 150 seconds for a **new persisted MonitorSnapshot** created after the gate
+started whose four host metrics exactly match a sample read from the host. It
+does not call `collect()` directly or enqueue a substitute task: normal beat and
+worker must produce the row. A timeout or any activation/readback failure runs
+the existing application rollback and restores prior monitor units/timer state,
+clearing candidate evidence/restart history. The database is never auto-restored.
+
+The production workflow additionally runs the existing read-only HTTP shell and
+public startup probes from the independent GitHub runner and retains their JSON
+receipts. Nonzero failures block promotion. This is a release-time independent
+check, **not** continuous external paging or proof of live authentication. A
+post-rollout public probe failure blocks promotion but is not an automatic remote
+database/application rollback; inspect the workflow and restore through the
+approved path. The receipts are not copied into the host input tree by this step.
+For continuous dashboard signals and paging, provision the genuinely separate
+30-second producer and pinned authenticated receipt transport described above.
+Missing backup/restore/external/isolated integrations remain unknown.
 
 ## Local verification / limits
 
@@ -248,9 +270,12 @@ failure preservation, restart counter windows/reset behavior, and the actual
 `evidence_checks` function body isolated from Django/DB with an injected clock.
 This contract test is not full Django, systemd or production-mount acceptance.
 
-Remaining rollout prerequisites: Linux unit validation/permissions, actual paths
-and disk selection, reviewed runtime read-only mount and setting, verified
-independent receipt transport/runner, authentic off-host receipt and production
-restore evidence, Docker permission approval (if enabled), realistic verifier
-capacity/cadence, exact-SHA release gates and final operator readback. Local green
-tests do not activate any of them.
+Remaining rollout prerequisites: actual Linux systemd/sandbox/permissions and
+Docker acceptance, disk selection, verified continuous independent receipt
+transport/runner, authentic off-host backup and production restore evidence,
+realistic verifier capacity/cadence, exact-SHA release gates and operator readback.
+Local tests exercise formulas, receipt integrity, readback freshness, worker wiring,
+archive policy, and sandboxed activation/rollback with mocked systemd and permission
+operations. They do not prove real Linux unit or Docker execution. Run
+`python -m unittest ops.tests.test_monitor_activation ops.tests.test_monitor_host
+ops.tests.test_backup_receipt ops.tests.test_release_artifact -v` before release.

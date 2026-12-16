@@ -363,12 +363,13 @@
     #content-main.dashboard-shell .dashboard-kpis {grid-template-columns:minmax(0,1fr)}
     #content-main.dashboard-shell .dashboard-preset {padding:7px 9px}
   }
+{% include "dashboard/owner_style.html" %}
 </style>
 
 <div id="content-main" class="dashboard-shell">
   <header class="dashboard-topbar">
     <div>
-      <h1>Щоденний контроль</h1>
+      <h1>Огляд власника</h1>
       <p class="dashboard-topbar-copy">Огляд власника</p>
     </div>
     <div class="dashboard-actions">
@@ -377,6 +378,33 @@
       {% endfor %}
     </div>
   </header>
+
+  {% include "dashboard/owner_live.html" %}
+
+  <section class="dashboard-section">
+    <div class="dashboard-section-header">
+      <div>
+        <h2>Головне за період</h2>
+        <p>{{ period.label }} · {{ data_scope_label }}</p>
+
+      </div>
+    </div>
+    <div class="dashboard-kpis dashboard-kpis--daily">
+      {% for card in daily_kpis %}
+        <a class="dashboard-kpi" {% if card.url and card.available %}href="{{ card.url }}"{% endif %}>
+          <div>
+            <span class="dashboard-kpi-label">{{ card.label }}</span>
+            <strong class="dashboard-kpi-value">{{ card.value|default_if_none:"Недоступно" }}</strong>
+          </div>
+          <div class="dashboard-kpi-footer">
+            <span class="dashboard-delta dashboard-delta--{{ card.delta_tone }}">{{ card.delta }}</span>
+            <span class="dashboard-kpi-detail">{{ card.detail }}</span>
+            {% if card.reason %}<span class="dashboard-kpi-detail">{{ card.reason }}</span>{% endif %}
+          </div>
+        </a>
+      {% endfor %}
+    </div>
+  </section>
 
   <section class="dashboard-command" aria-label="Швидкий пошук користувача">
     <form method="get" action="{{ user_search_url }}" data-admin-global-search>
@@ -487,29 +515,7 @@
     </div>
   </section>
 
-  <section class="dashboard-section">
-    <div class="dashboard-section-header">
-      <div>
-        <h2>Головне за період</h2>
-        <p>Чотири показники для щоденної перевірки. Детальна фінансова й продуктова аналітика збережена нижче.</p>
-      </div>
-    </div>
-    <div class="dashboard-kpis dashboard-kpis--daily">
-      {% for card in daily_kpis %}
-        <a class="dashboard-kpi" {% if card.url and card.available %}href="{{ card.url }}"{% endif %}>
-          <div>
-            <span class="dashboard-kpi-label">{{ card.label }}</span>
-            <strong class="dashboard-kpi-value">{{ card.value|default_if_none:"Недоступно" }}</strong>
-          </div>
-          <div class="dashboard-kpi-footer">
-            <span class="dashboard-delta dashboard-delta--{{ card.delta_tone }}">{{ card.delta }}</span>
-            <span class="dashboard-kpi-detail">{{ card.detail }}</span>
-            {% if card.reason %}<span class="dashboard-kpi-detail">{{ card.reason }}</span>{% endif %}
-          </div>
-        </a>
-      {% endfor %}
-    </div>
-  </section>
+
 
   <details class="dashboard-disclosure">
     <summary>
