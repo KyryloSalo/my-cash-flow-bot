@@ -133,7 +133,7 @@ services:
     volumes:
     - recognition_private:/var/lib/recognition-quality
     - admin_static:/app/staticfiles
-    - /var/lib/vydno-monitor/output:/run/vydno-monitor:ro
+    - /opt/my-cash-flow-bot/monitor/output:/run/vydno-monitor:ro
     - ${DJANGO_SECRET_HOST_PATH:-/opt/my-cash-flow-bot/runtime-secrets/django_secret_key}:/run/secrets/django_secret_key:ro
     - ${TELEGRAM_OIDC_CLIENT_ID_HOST_PATH:-/opt/my-cash-flow-bot/runtime-secrets/telegram_oidc_client_id}:/run/secrets/telegram_oidc_client_id:ro
     - ${TELEGRAM_OIDC_CLIENT_SECRET_HOST_PATH:-/opt/my-cash-flow-bot/runtime-secrets/telegram_oidc_client_secret}:/run/secrets/telegram_oidc_client_secret:ro
@@ -190,7 +190,7 @@ services:
     image: mcf-admin:${RELEASE_ID:-local}
     volumes:
     - recognition_private:/var/lib/recognition-quality
-    - /var/lib/vydno-monitor/output:/run/vydno-monitor:ro
+    - /opt/my-cash-flow-bot/monitor/output:/run/vydno-monitor:ro
     - ${DJANGO_SECRET_HOST_PATH:-/opt/my-cash-flow-bot/runtime-secrets/django_secret_key}:/run/secrets/django_secret_key:ro
     logging:
       driver: json-file

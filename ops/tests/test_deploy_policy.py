@@ -88,8 +88,13 @@ class DeployPolicyTests(unittest.TestCase):
         for token in ['--confirm-production', '--source-sha256', '--backup-receipt', 'backup_receipt.py', 'sha256sum', 'docker load', '--no-build', '--wait', 'migrate --check', 'readiness_smoke.py', 'RELEASES="$ROOT/releases"', 'CURRENT="$ROOT/current"']:
             self.assertIn(token,text)
         self.assertIn('exec 9> "$ROOT/.deploy.lock"', text)
-        self.assertIn('legacy-source.tar.gz', text)
-        self.assertIn("--exclude='.env*'", text)
+        self.assertNotIn('legacy-source.tar.gz', text)
+        backup = 'build-backup --source "$OLD_PROJECT" --archive "$BACKUP_DIR/source.zip"'
+        self.assertLess(text.index(backup), text.index('compose_at "$OLD_PROJECT" stop'))
+        import runpy
+        allowed = runpy.run_path(str(CODE / 'ops/release_artifact.py'))['allowed_path']
+        for name in ('bot/.env', 'admin_service/.env.local.py', 'ops/.env.dev/config.py', 'ops/server.key'):
+            self.assertFalse(allowed(name), name)
         self.assertIn('--env-file "$HOST_ENV_FILE"', text)
         self.assertIn('DJANGO_SECRET_HOST_PATH', text)
         self.assertIn('compose_at "$OLD_PROJECT" up -d --no-build', text)

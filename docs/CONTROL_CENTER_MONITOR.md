@@ -119,8 +119,9 @@ This is operator-attested off-host evidence, not independent retrieval from the
 remote store, nor proof that arbitrary ciphertext can be decrypted. Never create a
 receipt just because a backup command exited zero. Existing backup/deploy gates
 remain unchanged. The existing verifier reads the complete encrypted artifact
-into memory; size the host service's memory/time budget for the real artifact and
-measure its cost before enabling a 30-second schedule. No backup is exposed to the
+into memory; measure the real artifact against the sandbox's 512 MiB / 15-second
+budget before enabling a 30-second schedule. Exceeding that budget is a rollout
+blocker, not permission to skip validation or enlarge privileges. No backup is exposed to the
 application. Retention must preserve the artifact associated with the last restore
 proof as well as the currently fresh backup.
 
@@ -169,7 +170,9 @@ checksums, unsupported schema or incomplete invariant evidence yield unknown.
 ## Optional container restart evidence
 
 Repeat `--container <explicit-name-or-full-ID>` (maximum 32) and supply
-`--restart-state /var/lib/vydno-monitor/restart-state.json`. The CLI calls only:
+`--restart-state /opt/my-cash-flow-bot/monitor/state/restart-state.json` for manual
+host-only diagnostics. Protected cron instead forwards sanitized counters to the
+isolated collector; it never mounts Docker access. The CLI calls only:
 
 ```text
 docker --host unix:///var/run/docker.sock inspect --type container --format '{{.Id}} {{.RestartCount}}' <explicit containers>
@@ -189,30 +192,67 @@ host reboot**. A zero is not proof that no process ever restarted. If exact even
 coverage is required, add a separately reviewed durable lifecycle-event producer;
 do not call this counter a complete lifecycle audit.
 
-The installed systemd service uses a **host-only root collector** with fixed local
-Docker commands, no network, no capabilities, a read-only filesystem, and access
-to host configuration/secrets explicitly blocked. Docker socket access remains
-root-equivalent despite those constraints: the trusted immutable collector is
-part of the host trust boundary. No application identity gains Docker membership
-or socket access. Discovery requests only IDs and Compose service labels; inspect
-requests only state/health and restart counters. No full inspect, logs or container
-environment is exported. Missing services or failed collection leave old evidence
-to expire and block release readback rather than manufacture healthy counters.
+Cron runs a small trusted host wrapper as the existing deploy identity (UID 1000
+on the target), which already has root-equivalent Docker access. It requests only
+project-filtered service IDs, status/health, restart counts and the approved image
+ID; it never requests full inspect payloads, logs, credentials or app environment.
+The wrapper computes free-space percentage using `statvfs` on the fixed
+`/opt/my-cash-flow-bot` path, so no host filesystem root/data directory is mounted.
+Only validated numeric status/count data and the disk ratio pass over stdin.
+
+The actual collector runs inside the already verified approved release admin image,
+pinned to its immutable `sha256:` image ID with `--pull=never`. Activation first
+checks its Python/stdlib capabilities as the deploy UID, without importing the app.
+The sandbox has `--network=none`, `--cap-drop=ALL`, no-new-privileges, read-only
+root filesystem, deploy UID/GID, 32 PID / 512 MiB / 0.25 CPU limits, and a cleared
+environment. No Docker socket, host env files, credentials or full source tree is
+mounted. Only the two verified collector/verifier source files, individual host
+`/proc/stat`, `/proc/meminfo`, `/proc/uptime` files, and the dedicated receipt input
+directory are read-only mounts. Input must contain only nonsecret receipts and
+encrypted backup artifacts needed by the existing verifier, never keys or plaintext
+backups. Separate `state/` and aggregate `output/` directories are the only writable
+host mounts. CPU/RAM/uptime come from those host proc files, not cgroup utilization;
+disk comes only from the fixed host path snapshot, not the sandbox overlay.
+The wrapper removes its named sandbox on timeout/SIGTERM; the standalone isolated
+collector additionally has a 15-second daemon-side deadline. Errors leave old
+publication to expire, never manufacture healthy zeros. Docker/daemon failure or
+forced SIGKILL can still delay cleanup; monitor Docker health and inspect stale
+run-owned containers before recovery.
 
 ## Protected activation (not deployed by this task)
 
-`deploy_v0_on_vps.sh` sources the checksum-verified release helper
-`ops/activate_monitor.sh` after artifact installation and backup verification.
-It provisions root-owned state/input/output directories, saves prior units and
-timer enable/active states, installs and validates the units with
-`systemd-analyze verify`, runs the first collection, then enables the 30-second
-timer. The collector resolves the real Compose project from a root-owned
-non-secret project file; it does not source application env files. The disk
-measurement targets `/opt/my-cash-flow-bot` (verify this covers the actual data
-filesystem on the Linux host).
+`deploy_v0_on_vps.sh` sources the checksum-verified `ops/activate_monitor.sh`
+after artifact installation and backup verification. Before installing the rollback
+trap or stopping any service, it verifies tools, safe writable paths and deploy-user
+crontab read/install/readback. Permission failures are not interpreted as an empty
+table. It requires no root, sudo, system units, user systemd or lingering.
+
+State lives under `/opt/my-cash-flow-bot/monitor`: `input/` is mode 0700,
+`project`, pinned `image`, and `state/restart-state.json` are private; only
+`output/` is mounted into the app.
+The deploy account owns these paths. Project configuration is a nonsecret name,
+not an application env file. The disk target remains `/opt/my-cash-flow-bot`.
+
+Activation preserves other crontab jobs and replaces only entries ending with the
+reserved `# vydno-monitor-host` marker. Two per-minute entries run immediately
+and after 30 seconds, with `flock -n` overlap exclusion and a 25-second timeout.
+The command uses absolute tools and the protected `current` release symlink.
+The installed table must equal a fresh `crontab -l` readback. No manual collector
+run substitutes for scheduling: candidate evidence is cleared, and the release
+gate must see two advancing **actual cron publications**. Missing/stopped cron,
+unusable Docker, bad mounts or missing worker persistence fail that gate.
+
+Rollback preserves unrelated jobs added since activation, restores the previous
+managed entries, and verifies the resulting table. If managed entries have been
+changed by an operator it refuses to overwrite them and reports intervention is
+required. It waits for an in-flight collector lock before restoring the prior
+project name and immutable collector image ID and clearing candidate evidence/history. Crontab has no atomic
+compare-and-swap: operators must not edit the table during deployment. Legacy
+root units are not modified or disabled; an existing privileged collector requires
+separate operator migration, not an implicit privilege escalation.
 
 The canonical **actual runtime** `compose.yml` mounts only
-`/var/lib/vydno-monitor/output:/run/vydno-monitor:ro` into **admin and worker**,
+`/opt/my-cash-flow-bot/monitor/output:/run/vydno-monitor:ro` into **admin and worker**,
 with `MONITOR_EVIDENCE_FILE=/run/vydno-monitor/evidence.json` in both. Mounting
 the directory keeps atomic replacements visible. Inputs, restart history, backups
 and Docker socket remain outside application mounts. The collector task executes
@@ -226,7 +266,7 @@ up to 150 seconds for a **new persisted MonitorSnapshot** created after the gate
 started whose four host metrics exactly match a sample read from the host. It
 does not call `collect()` directly or enqueue a substitute task: normal beat and
 worker must produce the row. A timeout or any activation/readback failure runs
-the existing application rollback and restores prior monitor units/timer state,
+the existing application rollback and restores prior managed cron entries,
 clearing candidate evidence/restart history. The database is never auto-restored.
 
 The production workflow additionally runs the existing read-only HTTP shell and
@@ -268,14 +308,25 @@ production database, credentials, network or deployment. They exercise real CLI
 publication, host formulas, receipt integrity/freshness, no text leakage, atomic
 failure preservation, restart counter windows/reset behavior, and the actual
 `evidence_checks` function body isolated from Django/DB with an injected clock.
-This contract test is not full Django, systemd or production-mount acceptance.
+This contract test is not full Django, real cron or production-mount acceptance.
 
-Remaining rollout prerequisites: actual Linux systemd/sandbox/permissions and
+Remaining rollout prerequisites: actual Linux cron/permissions and
 Docker acceptance, disk selection, verified continuous independent receipt
 transport/runner, authentic off-host backup and production restore evidence,
 realistic verifier capacity/cadence, exact-SHA release gates and operator readback.
+Opt in to real local Docker isolation acceptance with
+`MONITOR_DOCKER_ACCEPTANCE=1 python -m unittest ops.tests.test_monitor_activation -v`
+(preloaded `mcf-admin:local`; no pulls). It resolves the image to an immutable ID,
+runs the actual collector using narrow mounts, checks publication, then attempts
+forbidden filesystem writes and network access and checks UID/capabilities/NNP,
+no socket and cleared environment. On Docker Desktop, host proc means the Linux
+Docker VM, not Windows. The test supplies a marked synthetic disk/status snapshot;
+it does not pretend to measure the Windows/VPS data volume or live inventory.
+The Linux shell suite uses a file-backed crontab/Docker seam; it proves activation,
+readback and guarded rollback logic, not a running cron daemon.
+
 Local tests exercise formulas, receipt integrity, readback freshness, worker wiring,
-archive policy, and sandboxed activation/rollback with mocked systemd and permission
-operations. They do not prove real Linux unit or Docker execution. Run
+archive policy, and unprivileged Linux activation/rollback with a file-backed crontab seam.
+They do not prove a real cron daemon, production Docker inventory or app mounts. Run
 `python -m unittest ops.tests.test_monitor_activation ops.tests.test_monitor_host
 ops.tests.test_backup_receipt ops.tests.test_release_artifact -v` before release.

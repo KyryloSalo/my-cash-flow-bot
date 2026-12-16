@@ -12,8 +12,120 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from ops import monitor_host
 
+# File-backed cron seam; actual container isolation is tested separately below.
+SHELL_DOCKER = r'''
+RELEASE_ID=synthetic
+docker() {
+    if [[ $3 == image ]]; then printf 'sha256:%064d\n' 0; else return 0; fi
+}
+'''
+
 
 class ActivationTests(unittest.TestCase):
+    def test_host_wrapper_sanitizes_disk_and_cleans_timed_out_sandbox(self):
+        from unittest.mock import patch, Mock
+        import subprocess
+        from ops import monitor_runtime as runtime
+        image = 'sha256:' + 'a'*64
+        disk = Mock(f_blocks=100, f_bfree=90, f_bavail=37)
+        with patch.object(Path, 'read_text', return_value=image), \
+                patch.object(runtime.os, 'statvfs', create=True, return_value=disk) as statvfs, \
+                patch.object(runtime.os, 'getuid', create=True, return_value=1000), \
+                patch.object(runtime.os, 'getgid', create=True, return_value=1000), \
+                patch.object(runtime.subprocess, 'run', side_effect=[subprocess.TimeoutExpired('docker', 18), Mock(returncode=0)]) as run:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                runtime.publish({'containers_running': 8}, [])
+            statvfs.assert_called_once_with('/opt/my-cash-flow-bot')
+            payload = json.loads(run.call_args_list[0].kwargs['input'])
+            self.assertEqual(payload, {'host': {'containers_running': 8, 'disk_free_percent': 37}, 'counts': {}})
+            self.assertEqual(run.call_args_list[1].args[0][-3:-1], ['rm', '-f'])
+            self.assertEqual(run.call_args_list[1].args[0][-1], run.call_args_list[0].args[0][5])
+
+    @unittest.skipUnless(os.environ.get('MONITOR_DOCKER_ACCEPTANCE') == '1', 'Explicit local Docker isolation acceptance')
+    def test_real_docker_isolation_and_publication(self):
+        import subprocess
+        from ops import monitor_runtime as runtime
+        image = subprocess.check_output(['docker', 'image', 'inspect', 'mcf-admin:local', '--format', '{{.Id}}'], text=True).strip()
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
+            root = Path(tmp)
+            for name in ('input', 'state', 'output'):
+                (root / name).mkdir()
+            from ops.tests.test_backup_receipt import BackupReceiptTests
+            receipt_path, backup, _, receipt = BackupReceiptTests()._fixture(root / 'input')
+            receipt['verified_at'] = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(minutes=5)).isoformat()
+            receipt_path.rename(root / 'input/backup.json')
+            (root / 'input/backup.json').write_text(json.dumps(receipt))
+            command = runtime.sandbox_command(image, ROOT, 1000, 1000)
+            command[1:3] = []  # local engine transport (Windows Docker Desktop)
+            command = [part.replace('/opt/my-cash-flow-bot/monitor', root.as_posix()) for part in command]
+            payload = json.dumps({'host': {'disk_free_percent': 43, 'containers_running': 8, 'containers_unhealthy': 0}, 'counts': {}})
+            result = subprocess.run(command, input=payload, text=True, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            evidence = json.loads((root / 'output/evidence.json').read_text())
+            for name in ('cpu_percent', 'ram_used_percent', 'uptime_seconds'):
+                self.assertGreaterEqual(evidence[name], 0)
+            self.assertEqual(evidence['disk_free_percent'], 43)
+            self.assertEqual(evidence['containers_running'], 8)
+            self.assertGreaterEqual(evidence['backup_age_seconds'], 300)
+            # Same existing verifier inside isolation must reject changed ciphertext.
+            backup.write_bytes(b'changed synthetic ciphertext')
+            result = subprocess.run(command, input=payload, text=True, capture_output=True, timeout=30)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            newer = json.loads((root / 'output/evidence.json').read_text())
+            self.assertNotIn('backup_age_seconds', newer)
+            self.assertGreater(newer['uptime_seconds'], evidence['uptime_seconds'])
+            self.assertGreater(newer['observed_at'], evidence['observed_at'])
+            prefix = command[:command.index('/collector/monitor_host.py')]
+            probe = r'''import os,socket,pathlib,json
+status=pathlib.Path('/proc/self/status').read_text()
+assert 'CapEff:\t0000000000000000' in status
+assert 'NoNewPrivs:\t1' in status
+assert os.getuid()==1000
+assert not pathlib.Path('/var/run/docker.sock').exists()
+assert not pathlib.Path('/opt/my-cash-flow-bot/.env').exists()
+assert set(os.environ) <= {'PATH','LC_CTYPE'}
+for path in ('/denied','/collector/monitor_host.py','/input/denied','/host-proc/stat'):
+    try:
+        with open(path,'ab'): pass
+    except OSError: pass
+    else: raise AssertionError('writable: '+path)
+s=socket.socket(); s.settimeout(1)
+try: s.connect(('1.1.1.1',443))
+except OSError: pass
+else: raise AssertionError('network reachable')
+print('uid1000 caps0 no-new-privileges readonly-root readonly-code readonly-input readonly-proc no-socket no-secrets no-egress')'''
+            result = subprocess.run(prefix + ['-c', probe], text=True, capture_output=True, timeout=15)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn('no-egress', result.stdout)
+            print(result.stdout.strip())
+
+    def test_isolated_snapshot_rejects_unallowlisted_host_data(self):
+        from unittest.mock import patch
+        import io
+        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
+            output = Path(tmp) / 'evidence.json'
+            state = Path(tmp) / 'state.json'
+            snapshot = {'host': {'disk_free_percent': 42, 'cpu_percent': 99, 'secret': 'denied'}, 'counts': {}}
+            with patch('sys.stdin', io.StringIO(json.dumps(snapshot))), patch.object(monitor_host, 'collect_host', return_value={'cpu_percent': 5}), patch.object(monitor_host, 'inspect_restarts', side_effect=AssertionError('Docker inside sandbox')):
+                monitor_host.main(['--snapshot-stdin', '--restart-state', str(state), '--output', str(output)])
+            result = json.loads(output.read_text())
+            self.assertEqual(result['cpu_percent'], 5)
+            self.assertEqual(result['disk_free_percent'], 42)
+            self.assertNotIn('secret', result)
+            self.assertEqual(json.loads(state.read_text()), {'samples': []})
+
+    def test_sandbox_command_has_only_narrow_mounts_and_no_socket(self):
+        from ops import monitor_runtime as runtime
+        command = runtime.sandbox_command('sha256:' + 'a'*64, Path('/release'), 1000, 1000)
+        for flag in ('--read-only', '--network=none', '--cap-drop=ALL', '--security-opt=no-new-privileges', '--pull=never'):
+            self.assertIn(flag, command)
+        self.assertIn('1000:1000', command)
+        mounts = [command[i+1] for i, arg in enumerate(command) if arg == '--mount']
+        self.assertEqual(len(mounts), 8)
+        self.assertFalse(any('docker.sock' in mount or 'src=/,' in mount or 'src=/proc,' in mount for mount in mounts))
+        self.assertTrue(all('readonly' in mount for mount in mounts if 'dst=/state' not in mount and 'dst=/output' not in mount))
+        self.assertNotIn('--env-file', command)
+
     def test_host_publication_survives_partial_or_unavailable_docker(self):
         from unittest.mock import patch, Mock
         from ops import monitor_runtime as runtime
@@ -23,16 +135,16 @@ class ActivationTests(unittest.TestCase):
                                   ([Mock(stdout=rows), OSError()], None)]:
             with self.subTest(expected=expected), patch.object(Path, 'read_text', return_value='vydno'), \
                     patch.object(runtime.subprocess, 'run', side_effect=replies), \
-                    patch.object(runtime.monitor_host, 'main') as publish:
+                    patch.object(runtime, 'publish') as publish:
                 runtime.main()
                 publish.assert_called_once()
-                self.assertEqual(publish.call_args.kwargs['extra_host'].get('containers_running'), expected)
-                self.assertNotIn('--restart-state', publish.call_args.args[0])
+                self.assertEqual(publish.call_args.args[0].get('containers_running'), expected)
+                self.assertEqual(publish.call_args.args[1], [])
 
     def test_runtime_mount_is_directory_readonly_and_explicit(self):
         text = (ROOT / 'compose.yml').read_text()
         self.assertIn('MONITOR_EVIDENCE_FILE: /run/vydno-monitor/evidence.json', text)
-        self.assertIn('/var/lib/vydno-monitor/output:/run/vydno-monitor:ro', text)
+        self.assertIn('/opt/my-cash-flow-bot/monitor/output:/run/vydno-monitor:ro', text)
         self.assertNotIn('docker.sock', text)
 
     def test_worker_runtime_has_same_readonly_evidence_mount(self):
@@ -41,7 +153,7 @@ class ActivationTests(unittest.TestCase):
         for name in ('admin', 'worker'):
             with self.subTest(service=name):
                 self.assertEqual(services[name]['environment'].get('MONITOR_EVIDENCE_FILE'), '/run/vydno-monitor/evidence.json')
-                self.assertIn('/var/lib/vydno-monitor/output:/run/vydno-monitor:ro', services[name]['volumes'])
+                self.assertIn('/opt/my-cash-flow-bot/monitor/output:/run/vydno-monitor:ro', services[name]['volumes'])
 
     def test_archive_requires_activation_scripts_and_units(self):
         from ops.release_artifact import REQUIRED
@@ -119,54 +231,92 @@ class ActivationTests(unittest.TestCase):
             self.assertIn(setting, unit)
         self.assertNotIn('EnvironmentFile=', unit)
 
-    def test_activation_and_rollback_execute_in_sandbox(self):
-        import shutil
+    def test_cron_preflight_precedes_rollback_trap_and_stop(self):
+        text = (ROOT / 'deploy_v0_on_vps.sh').read_text()
+        self.assertLess(text.index('monitor_prepare\n'), text.index('trap rollback_stop ERR'))
+        self.assertIn('crontab', (ROOT / 'ops/activate_monitor.sh').read_text())
+        self.assertNotIn('systemctl', (ROOT / 'ops/activate_monitor.sh').read_text())
+        helper = (ROOT / 'ops/activate_monitor.sh').read_text().split('monitor_activate()')[0]
+        self.assertIn('crontab "$MONITOR_BACKUP/before"', helper)
+
+    @unittest.skipUnless(os.name == 'posix', 'Linux shell acceptance')
+    def test_activation_and_guarded_rollback_preserve_other_cron_jobs(self):
         import subprocess
-        if not shutil.which('bash'):
-            self.skipTest('bash unavailable')
-        with tempfile.TemporaryDirectory(dir=os.environ.get('TMPDIR')) as tmp:
-            base = Path(tmp).as_posix()
-            source = (ROOT / 'ops/activate_monitor.sh').read_text()
-            # Local-only fixture substitutes all privileged paths; never invokes real systemd.
-            source = source.replace('/var/lib/', base + '/var/').replace('/etc/systemd/system/', base + '/units/')
-            source = source.replace('[[ $EUID == 0 ]]', '[[ 1 == 1 ]]')
-            fixture = Path(tmp)
-            (fixture / 'units').mkdir()
-            (fixture / 'release/ops/systemd').mkdir(parents=True)
-            (fixture / 'backup').mkdir()
-            names = ('vydno-monitor-host.service', 'vydno-monitor-host.timer')
-            for name in names:
-                (fixture / 'units' / name).write_text('previous ' + name)
-                (fixture / 'release/ops/systemd' / name).write_text('candidate ' + name)
-            script = '''set -Eeuo pipefail
-systemctl() { printf '%s\\n' "$*" >> "$LOG"; }
-systemd-analyze() { return 0; }
-chmod() { :; }
-install() {
-  local args=() directory=false
-  while (( $# )); do
-    case "$1" in
-      -o|-g|-m) shift 2 ;;
-      -d) directory=true; shift ;;
-      *) args+=("$1"); shift ;;
-    esac
-  done
-  if $directory; then mkdir -p "${args[@]}"; else cp "${args[@]}"; fi
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'backup').mkdir()
+            (root / 'current/ops').mkdir(parents=True)
+            (root / 'current/ops/monitor_runtime.py').write_text('pass')
+            script = 'set -Eeuo pipefail\n' + SHELL_DOCKER + (ROOT / 'ops/activate_monitor.sh').read_text() + r'''
+crontab() {
+    if [[ $1 == -l ]]; then cat "$ROOT/cron"; else cp "$1" "$ROOT/cron"; fi
 }
+printf '%s\n' '5 * * * * unrelated-job' > "$ROOT/cron"
+monitor_prepare
+monitor_activate
+grep -q unrelated-job "$ROOT/cron"
+grep -q 'flock -n' "$ROOT/cron"
+grep -q "$(command -v python3)" "$ROOT/cron"
+printf '%s\n' '7 * * * * new-job' >> "$ROOT/cron"
+monitor_rollback
+grep -q unrelated-job "$ROOT/cron"
+grep -q new-job "$ROOT/cron"
+! grep -q 'vydno-monitor-host' "$ROOT/cron"
 '''
-            script += source
-            script += '\nmonitor_prepare\nmonitor_activate\nmonitor_rollback\n'
-            env = dict(os.environ, BACKUP_DIR=base + '/backup', CURRENT=base + '/release',
-                       PROJECT_NAME='synthetic-test', LOG=base + '/commands.log')
-            result = subprocess.run([shutil.which('bash'), '-c', script], text=True, capture_output=True, env=env, timeout=60)
+            env = dict(os.environ, ROOT=tmp, BACKUP_DIR=tmp + '/backup',
+                       CURRENT=tmp + '/current', PROJECT_NAME='synthetic')
+            result = subprocess.run(['/bin/bash', '-c', script], env=env, capture_output=True, text=True)
             self.assertEqual(result.returncode, 0, result.stderr)
-            for name in names:
-                self.assertEqual((fixture / 'units' / name).read_text(), 'previous ' + name)
-            log = (fixture / 'commands.log').read_text()
-            self.assertIn('start vydno-monitor-host.service', log)
-            self.assertIn('enable --now vydno-monitor-host.timer', log)
-            self.assertIn('disable --now vydno-monitor-host.timer', log)
-            self.assertFalse((fixture / 'var/vydno-monitor/project').exists())
+
+    @unittest.skipUnless(os.name == 'posix', 'Linux shell acceptance')
+    def test_cron_failure_preflight_and_conflicting_rollback_are_guarded(self):
+        import subprocess
+        source = (ROOT / 'ops/activate_monitor.sh').read_text()
+        cases = {
+            'denied': r'''
+crontab() { printf 'permission denied\n' >&2; return 1; }
+if monitor_prepare; then exit 90; fi
+[[ ! -e "$ROOT/monitor/project" ]]
+''',
+            'conflict': r'''
+crontab() { if [[ $1 == -l ]]; then cat "$ROOT/cron"; else cp "$1" "$ROOT/cron"; fi; }
+printf '5 * * * * unrelated\n' > "$ROOT/cron"
+monitor_prepare
+monitor_activate
+printf 'changed # vydno-monitor-host\n' >> "$ROOT/cron"
+cp "$ROOT/cron" "$ROOT/expected"
+if monitor_rollback; then exit 91; fi
+cmp "$ROOT/expected" "$ROOT/cron"
+''',
+            'metadata-failure': r'''
+crontab() { if [[ $1 == -l ]]; then cat "$ROOT/cron"; else cp "$1" "$ROOT/cron"; fi; }
+printf '5 * * * * unrelated\n' > "$ROOT/cron"
+mkdir -p "$ROOT/monitor"
+printf 'previous\n' > "$ROOT/monitor/project"
+printf 'previous-image\n' > "$ROOT/monitor/image"
+monitor_prepare
+chmod() { [[ $2 != "$ROOT/monitor/image" ]] || return 1; command chmod "$@"; }
+if monitor_activate; then exit 93; fi
+monitor_rollback
+[[ $(< "$ROOT/monitor/project") == previous ]]
+[[ $(< "$ROOT/monitor/image") == previous-image ]]
+! grep -q vydno-monitor-host "$ROOT/cron"
+''',
+            'lying-install': r'''
+crontab() { if [[ $1 == -l ]]; then cat "$ROOT/cron"; else :; fi; }
+printf '5 * * * * unrelated\n' > "$ROOT/cron"
+monitor_prepare
+if monitor_activate; then exit 92; fi
+''',
+        }
+        for name, body in cases.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as tmp:
+                Path(tmp, 'backup').mkdir()
+                env = dict(os.environ, ROOT=tmp, BACKUP_DIR=tmp + '/backup',
+                           CURRENT=tmp + '/current', PROJECT_NAME='synthetic')
+                result = subprocess.run(['/bin/bash', '-c', 'set -Eeuo pipefail\n' + SHELL_DOCKER + source + body],
+                                        env=env, text=True, capture_output=True)
+                self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_protected_rollout_activates_before_readback_and_restores_on_error(self):
         text = (ROOT / 'deploy_v0_on_vps.sh').read_text()

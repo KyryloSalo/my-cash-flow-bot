@@ -66,26 +66,8 @@ compose_at "$OLD_PROJECT" version >/dev/null
 compose_at "$OLD_PROJECT" config --quiet
 BACKUP_DIR="$ROOT/Archive/$(date -u +%Y%m%dT%H%M%SZ)-$RELEASE_ID"
 mkdir -p "$BACKUP_DIR"
-if ! python3 "$SCRIPT_DIR/ops/release_artifact.py" build --source "$OLD_PROJECT" --archive "$BACKUP_DIR/source.zip"; then
-    legacy_items=()
-    for item in bot admin_service nginx ops runtime_schema compose.yml requirements.txt deploy_v0_on_vps.sh; do
-        [[ -e "$OLD_PROJECT/$item" ]] && legacy_items+=("$item")
-    done
-    (( ${#legacy_items[@]} > 0 )) || { printf '%s\n' 'No safe legacy source paths found for backup' >&2; exit 2; }
-    (
-        cd "$OLD_PROJECT"
-        tar \
-            --exclude='.env*' \
-            --exclude='*.pem' \
-            --exclude='*.key' \
-            --exclude='*.sqlite3' \
-            --exclude='__pycache__' \
-            --exclude='.pytest_cache' \
-            --exclude='staticfiles' \
-            -czf "$BACKUP_DIR/legacy-source.tar.gz" \
-            "${legacy_items[@]}"
-    )
-fi
+# Previous source uses its historical minimum; backup verification is fail-closed.
+python3 "$SCRIPT_DIR/ops/release_artifact.py" build-backup --source "$OLD_PROJECT" --archive "$BACKUP_DIR/source.zip"
 compose_at "$OLD_PROJECT" images --format json > "$BACKUP_DIR/images-before.json"
 # Encrypted off-host backup must be verified BEFORE stopping services or migrating.
 if [[ -n "$BACKUP_RECEIPT" ]]; then
@@ -112,6 +94,8 @@ if any((stat.S_IMODE(path.stat().st_mode) & 0o005) != 0o005 for path in director
     raise SystemExit('Release tree is not readable by unprivileged containers')
 PY
 source "$RELEASE_DIR/ops/activate_monitor.sh"
+# Fail before installing rollback trap or stopping any service.
+monitor_prepare
 rollback_stop() {
     printf '%s\n' 'RELEASE FAILED. Stopping candidate and restoring the previous application release; database is never auto-restored.' >&2
     compose_at "${ACTIVE_PROJECT:-$OLD_PROJECT}" stop nginx bot api admin worker beat || true
@@ -132,7 +116,6 @@ rollback_stop() {
 }
 trap rollback_stop ERR
 ACTIVE_PROJECT=$OLD_PROJECT
-monitor_prepare
 compose_at "$OLD_PROJECT" stop nginx bot api admin worker beat
 docker load --input "$ARTIFACT/images.tar" >/dev/null
 python3 "$SCRIPT_DIR/ops/release_evidence.py" verify-images "$ARTIFACT"

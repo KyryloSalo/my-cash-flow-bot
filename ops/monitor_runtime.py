@@ -21,8 +21,8 @@ def container_status(text):
 
 
 def main():
-    # Root-owned deployment writes this non-secret project identifier, not env files.
-    project = Path('/var/lib/vydno-monitor/project').read_text().strip()
+    # Deploy-user-owned deployment writes this non-secret project identifier, not env files.
+    project = Path('/opt/my-cash-flow-bot/monitor/project').read_text().strip()
     if not monitor_host.backup_receipt.SAFE_NAME_RE.fullmatch(project):
         raise ValueError('Unsafe project identifier')
     try:
@@ -44,6 +44,8 @@ def inventory(project):
     seen = set()
     for line in result.stdout.splitlines():
         identifier, service = line.split()
+        if len(identifier) != 12 or any(char not in '0123456789abcdef' for char in identifier):
+            raise ValueError('Invalid container ID')
         if service in services:
             if service in seen:
                 raise ValueError('Duplicate runtime service')
@@ -62,17 +64,57 @@ def inventory(project):
     return metrics, containers if seen == services else []
 
 
+def sandbox_command(image, release, uid, gid):
+    import re
+    if not re.fullmatch(r'sha256:[0-9a-f]{64}', image) or uid == 0:
+        raise ValueError('Immutable image and unprivileged identity required')
+    command = ['docker', '--host', 'unix:///var/run/docker.sock', 'run', '--rm', '-i',
+               '--pull=never', '--network=none', '--cap-drop=ALL',
+               '--security-opt=no-new-privileges', '--read-only', '--user', f'{uid}:{gid}',
+               '--pids-limit=32', '--memory=512m', '--cpus=0.25', '--workdir=/collector']
+    for name in ('monitor_host.py', 'backup_receipt.py'):
+        command += ['--mount', f'type=bind,src={release}/ops/{name},dst=/collector/{name},readonly']
+    for name in ('stat', 'meminfo', 'uptime'):
+        command += ['--mount', f'type=bind,src=/proc/{name},dst=/host-proc/{name},readonly']
+    for name, target, readonly in (('input', 'input', True), ('state', 'state', False), ('output', 'output', False)):
+        command += ['--mount', f'type=bind,src=/opt/my-cash-flow-bot/monitor/{name},dst=/{target}' + (',readonly' if readonly else '')]
+    return command + ['--entrypoint', '/usr/bin/env', image, '-i', 'PATH=/usr/local/bin:/usr/bin:/bin',
+                      '/usr/local/bin/python', '-B', '/collector/monitor_host.py',
+                      '--snapshot-stdin', '--proc-root', '/host-proc', '--disk-path', '/nonexistent',
+                      '--output', '/output/evidence.json', '--restart-state', '/state/restart-state.json',
+                      '--external', '/input/external.json', '--journey', '/input/journey.json',
+                      '--authenticated', '/input/isolated.json', '--backup', '/input/backup.json',
+                      '--restore', '/input/restore.json']
+
+
 def publish(metrics, containers):
-    restarts = ['--restart-state', '/var/lib/vydno-monitor/restart-state.json', *containers] if containers else []
-    monitor_host.main([
-        '--output', '/var/lib/vydno-monitor/output/evidence.json',
-        '--disk-path', '/opt/my-cash-flow-bot',
-        '--external', '/var/lib/vydno-monitor-input/external.json',
-        '--journey', '/var/lib/vydno-monitor-input/journey.json',
-        '--authenticated', '/var/lib/vydno-monitor-input/isolated.json',
-        '--backup', '/var/lib/vydno-monitor-input/backup.json',
-        '--restore', '/var/lib/vydno-monitor-input/restore.json',
-        *restarts], extra_host=metrics)
+    import json
+    # Only the fixed host data filesystem's sanitized free-space ratio crosses the boundary.
+    try:
+        disk = os.statvfs('/opt/my-cash-flow-bot')
+        if disk.f_blocks > 0 and 0 <= disk.f_bavail <= disk.f_blocks:
+            metrics['disk_free_percent'] = 100 * disk.f_bavail / disk.f_blocks
+    except OSError:
+        pass
+    counts = monitor_host.inspect_restarts(containers[1::2]) if containers else {}
+    image = Path('/opt/my-cash-flow-bot/monitor/image').read_text().strip()
+    command = sandbox_command(image, Path(__file__).resolve().parents[1], os.getuid(), os.getgid())
+    import signal
+    name = 'vydno-monitor-host-' + str(os.getpid())
+    command[command.index('run') + 1:command.index('run') + 1] = ['--name', name]
+    def interrupted(signum, frame):
+        raise TimeoutError('Cron deadline')
+    previous = signal.signal(signal.SIGTERM, interrupted)
+    try:
+        subprocess.run(command, input=json.dumps({'host': metrics, 'counts': counts}, allow_nan=False),
+                       text=True, check=True, timeout=18,
+                       env={'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent'})
+    finally:
+        signal.signal(signal.SIGTERM, previous)
+        # A timed-out Docker CLI does not stop the daemon-side container.
+        subprocess.run(['docker', '--host', 'unix:///var/run/docker.sock', 'rm', '-f', name],
+                       check=False, capture_output=True, timeout=3,
+                       env={'PATH': '/usr/bin:/bin', 'HOME': '/nonexistent'})
 
 
 if __name__ == '__main__':
