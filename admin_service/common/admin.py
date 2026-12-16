@@ -14,12 +14,12 @@ ADMIN_PAGE_METADATA = {
         "ordering": ("username",),
     },
     "users.TelegramUser": {
-        "section": "Користувачі",
+        "section": "Люди й підтримка",
         "description": "Пошук людей, перевірка доступу, онбордингу, підписки, активності та операторських нотаток.",
         "ordering": ("-last_seen_at", "-created_at"),
     },
     "users.Tag": {
-        "section": "Користувачі",
+        "section": "Люди й підтримка",
         "description": "Сегменти для роботи з аудиторією, розсилками та внутрішньою CRM-класифікацією.",
         "ordering": ("name",),
     },
@@ -29,7 +29,7 @@ ADMIN_PAGE_METADATA = {
         "ordering": ("-is_active", "name"),
     },
     "miniapp.PartnerLink": {
-        "section": "Користувачі",
+        "section": "Продукт і залучення",
         "description": "Керовані посилання для каналів трафіку з переходами, реєстраціями та наступними funnel-конверсіями.",
         "ordering": ("-created_at",),
     },
@@ -69,27 +69,27 @@ ADMIN_PAGE_METADATA = {
         "ordering": ("type", "sort_order", "name"),
     },
     "subscriptions.Subscription": {
-        "section": "Монетизація",
+        "section": "Оплати й доступ",
         "description": "Поточний доступ користувачів: тариф, статус, джерело, строк дії та наступні billing-події.",
         "ordering": ("-updated_at",),
     },
     "subscriptions.Payment": {
-        "section": "Монетизація",
+        "section": "Оплати й доступ",
         "description": "Оплати й повернення з provider-статусами, сумами та безпечним переглядом технічної відповіді.",
         "ordering": ("-created_at",),
     },
     "subscriptions.BillingProfile": {
-        "section": "Монетизація",
+        "section": "Оплати й доступ",
         "description": "Стан прив'язаної картки та автоподовження без показу секретного card token.",
         "ordering": ("-updated_at",),
     },
     "subscriptions.Plan": {
-        "section": "Монетизація",
+        "section": "Оплати й доступ",
         "description": "Тарифні плани, ціни, тривалість і видимість пропозицій.",
         "ordering": ("display_order", "name"),
     },
     "subscriptions.PromoOffer": {
-        "section": "Монетизація",
+        "section": "Оплати й доступ",
         "description": "Промопропозиції, строки дії, ліміти використання та джерела залучення.",
         "ordering": ("-is_active", "-created_at"),
     },
@@ -104,7 +104,7 @@ ADMIN_PAGE_METADATA = {
         "ordering": ("-created_at",),
     },
     "subscriptions.TrialRecoveryCampaign": {
-        "section": "Монетизація",
+        "section": "Оплати й доступ",
         "description": "Зрозумілий контроль recovery-кампанії: прогрес за сьогодні, охоплення, відповіді, контакти, причини відмови, доставки та відновлені користувачі.",
         "ordering": ("-created_at",),
     },
@@ -154,7 +154,7 @@ ADMIN_PAGE_METADATA = {
         "ordering": ("-created_at",),
     },
     "support.SupportCase": {
-        "section": "Комунікації",
+        "section": "Люди й підтримка",
         "description": "Звернення користувачів, пріоритет, відповідальний адміністратор і вся історія діалогу.",
         "ordering": ("-updated_at",),
     },
@@ -164,7 +164,7 @@ ADMIN_PAGE_METADATA = {
         "ordering": ("-created_at",),
     },
     "feedback.FeedbackItem": {
-        "section": "Комунікації",
+        "section": "Люди й підтримка",
         "description": "Оцінки й текстові відгуки користувачів із можливістю перетворення на звернення.",
         "ordering": ("-created_at",),
     },
@@ -244,6 +244,13 @@ class OperationalModelAdmin(UnfoldModelAdmin):
 
     def get_operational_metadata(self) -> dict:
         return ADMIN_PAGE_METADATA.get(self.model._meta.label, {})
+
+    def get_list_filter(self, request):
+        filters = super().get_list_filter(request)
+        if request and 'overview' in request.GET:
+            from dashboard.drilldown import OverviewFilter
+            return (OverviewFilter, *filters)
+        return filters
 
     def get_ordering(self, request):
         metadata_ordering = self.get_operational_metadata().get("ordering")

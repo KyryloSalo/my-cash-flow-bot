@@ -259,6 +259,12 @@
     <div>
       <p class="crm-eyebrow">Картка користувача</p>
       <h1>{{ crm.user.full_name }}</h1>
+      <p><strong>Доступ у застосунку: {{ crm.app_access }}</strong>
+        {% if crm.access_until and crm.access_until != '-' %} до {{ crm.access_until }}{% endif %}
+        {{ crm.access_reason|default:"" }} · {{ crm.last_payment }}</p>
+      <details><summary>Хронологія подій і звернень</summary>
+        {% for at, label in crm.timeline %}<p>{{ at|date:"d.m.Y H:i T" }} · {{ label }}</p>{% empty %}Ще немає подій{% endfor %}
+      </details>
       <div class="crm-subline">
         <span class="crm-chip">Telegram ID: {{ crm.user.tg_user_id }}</span>
         <span class="crm-chip">{% if crm.user.username %}@{{ crm.user.username }}{% else %}Без username{% endif %}</span>

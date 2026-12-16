@@ -366,6 +366,24 @@ class OnboardingFunnelHookTests(SimpleTestCase):
 
 
 class FirstTransactionFunnelHookTests(SimpleTestCase):
+    def test_each_new_commit_counts_for_retention_but_replay_does_not(self):
+        user = SimpleNamespace(tg_user_id=812345)
+        with patch('miniapp.views._authorized_write_user_or_blocked', return_value=(user, {})), \
+             patch('miniapp.views._session_transaction_drafts', side_effect=lambda *a, **kw: {
+                 'draft-1': {'status': 'draft', 'draft': {'amount': '999.00'}}}), \
+             patch('miniapp.views._commit_draft_once', side_effect=[({'transaction_id': i}, replay)
+                                                                  for i, replay in ((77, False), (78, False), (78, True))]), \
+             patch('miniapp.views._save_session_transaction_drafts'), \
+             patch('miniapp.views._commit_ai_image_batch_item', return_value=None), \
+             patch('miniapp.views.record_request_server_event'), \
+             patch('dashboard.activity.record_activity') as activity:
+            for i in (77, 78, 78):
+                request = RequestFactory().post('/app/api/transactions/confirm', content_type='application/json',
+                    data=json.dumps({'draft_id': 'draft-1', 'idempotency_key': f'transaction-key-{i}'}))
+                self.assertEqual(views.transaction_confirm(request).status_code, 200)
+            self.assertEqual(activity.call_count, 2)
+            activity.assert_called_with(user, feature='transaction_confirmed')
+
     @patch("miniapp.views.record_request_server_event")
     @patch("miniapp.views._commit_ai_image_batch_item", return_value=None)
     @patch("miniapp.views._save_session_transaction_drafts")

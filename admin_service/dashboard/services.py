@@ -4,10 +4,14 @@ from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from math import ceil
 from functools import partial
+from hashlib import sha256
 import logging
+from threading import Lock
 
 from django.conf import settings
-from django.db.models import F, OuterRef, Q, Subquery
+from django.core.cache import cache
+from django.db import connections
+from django.db.models import F, OuterRef, Q, QuerySet, Subquery
 from django.db.models.functions import Coalesce
 from django.urls import reverse
 from django.utils import timezone
@@ -17,6 +21,8 @@ from broadcasts.models import BroadcastRecipient
 from common.admin_pages import can_use_test_tools
 from common.healthcheck import _check_redis, _check_telegram_api, _check_worker
 from dashboard.funnel import build_pwa_funnel_report
+from dashboard.paid_period import confirms_period, period_captures
+from dashboard.drilldown import SCOPES, in_window, link
 from subscriptions.models import Payment, Subscription, TrialRecoveryRecipient
 from subscriptions.recovery_reporting import recovered_recipient_queryset
 from users.models import TelegramUser
@@ -88,6 +94,7 @@ def _include_test_users(request) -> bool:
 
 def _dashboard_url(request, **updates) -> str:
     params = request.GET.copy()
+    params.pop('refresh', None)
     for key, value in updates.items():
         if value in {None, ""}:
             params.pop(key, None)
@@ -128,12 +135,14 @@ def _period_label(start_date: date, end_date: date) -> str:
 
 def _resolve_period(request, now) -> dict:
     today = timezone.localdate(now)
-    period_key = str(request.GET.get("period", "30d")).strip().lower()
+    period_key = str(request.GET.get("period", "today")).strip().lower()
     period_error = ""
 
     if period_key == "today":
         start_date = today
         end_date = today
+    elif period_key == "yesterday":
+        start_date = end_date = today - timedelta(days=1)
     elif period_key == "7d":
         start_date = today - timedelta(days=6)
         end_date = today
@@ -171,9 +180,14 @@ def _resolve_period(request, now) -> dict:
     duration = end_at - start_at
     previous_start_at = start_at - duration
     previous_end_at = start_at
+    comparison_label = _period_label(previous_start_at.date(), (previous_end_at - timedelta(days=1)).date())
+    if end_date == today:
+        previous_end_at = timezone.localtime(now) - duration
+        comparison_label += previous_end_at.strftime(' до %H:%M %Z')
 
     preset_definitions = (
         ("today", "Сьогодні"),
+        ("yesterday", "Вчора"),
         ("7d", "7 днів"),
         ("30d", "30 днів"),
         ("month", "Цей місяць"),
@@ -199,7 +213,7 @@ def _resolve_period(request, now) -> dict:
         "previous_start_at": previous_start_at,
         "previous_end_at": previous_end_at,
         "label": _period_label(start_date, end_date),
-        "previous_label": _period_label(previous_start_at.date(), (previous_end_at - timedelta(days=1)).date()),
+        "previous_label": comparison_label,
         "days": (end_date - start_date).days + 1,
         "error": period_error,
         "preset_links": preset_links,
@@ -278,15 +292,7 @@ def _subscription_segment(subscription: Subscription | None, *, payments=(), now
     if subscription.status in ACTIVE_SUBSCRIPTION_STATUSES | {Subscription.Status.CANCELLED}:
         if subscription.status != Subscription.Status.MANUAL and subscription.source == Subscription.Source.PAYMENT:
             for payment in payments:
-                if (subscription.pk is not None
-                        and payment.subscription_id == subscription.pk
-                        and payment.user_id == subscription.user_id
-                        and payment.status == Payment.Status.PAID
-                        and payment.kind in {Payment.Kind.RENEWAL, Payment.Kind.RETRY}
-                        and payment.amount > ZERO
-                        and payment.paid_at is not None
-                        and subscription.started_at is not None
-                        and subscription.started_at <= payment.paid_at <= now):
+                if confirms_period(subscription, payment, now):
                     return USER_SEGMENT_PAID
         return USER_SEGMENT_GRANTED
     return USER_SEGMENT_FREE
@@ -368,6 +374,13 @@ def _exclude_synthetic_canary_payments(qs):
     return qs.exclude(Q(canary_owned=True) | Q(provider="canary"))
 
 
+def reporting_payments(*, include_test_users=False):
+    """Synthetic ownership is on the payment, not the user's current canary flag."""
+    return _exclude_synthetic_canary_payments(
+        _exclude_test_users(Payment.objects.all(), prefix="user__", include_test_users=include_test_users)
+    )
+
+
 def _test_tool_links(request) -> dict:
     user = getattr(request, "user", None)
     if not user or not can_use_test_tools(user):
@@ -397,6 +410,20 @@ def _format_currency_totals(rows: list[dict]) -> str:
     return " | ".join(parts) if parts else "0"
 
 
+def cash_events(payments, start_at, end_at):
+    """Keep undated events and late refunds; never hydrate provider payloads."""
+    return payments.filter(
+        status__in=[*SUCCESS_PAYMENT_STATUSES, Payment.Status.MANUAL_CONFIRMED],
+    ).filter(
+        Q(paid_at__gte=start_at, paid_at__lt=end_at)
+        | Q(status=Payment.Status.REFUNDED) | Q(raw_payload__refund_request__status='success')
+        | Q(paid_at__isnull=True) | Q(amount__lte=ZERO) | Q(currency__regex=r'^\s*$')
+    ).annotate(
+        refund_status=F("raw_payload__refund_request__status"),
+        refund_processed_at=F("raw_payload__refund_request__processed_at"),
+    ).only("user_id", "status", "kind", "paid_at", "amount", "currency")
+
+
 def _cash_summary(payments, start_at, end_at) -> dict:
     """Event-time cash, not recognized revenue or MRR.
 
@@ -409,7 +436,7 @@ def _cash_summary(payments, start_at, end_at) -> dict:
     kind_cash = {"bind": {}, "recurring": {}, "other": {}}
     kind_users = {kind: set() for kind in kind_cash}
     payers = set()
-    captures = refund_count = 0
+    captures = refund_count = incomplete_refunds = 0
     gross_known = refunds_known = manual_known = payments is not None
     for payment in payments or ():
         capture = payment.status in SUCCESS_PAYMENT_STATUSES
@@ -447,6 +474,7 @@ def _cash_summary(payments, start_at, end_at) -> dict:
                 valid_refund = False
             if not valid_refund:
                 refunds_known = False
+                incomplete_refunds += 1
             elif start_at <= refunded_at < end_at:
                 refunds[currency] = refunds.get(currency, ZERO) + payment.amount
                 refund_count += 1
@@ -462,6 +490,7 @@ def _cash_summary(payments, start_at, end_at) -> dict:
         **{f"{kind}_cash": totals if gross_known else None for kind, totals in kind_cash.items()},
         **{f"{kind}_payers": len(users) if gross_known else None for kind, users in kind_users.items()},
         "refund_count": refund_count if refunds_known else None,
+        "incomplete_refunds": incomplete_refunds,
         "reason": "" if gross_known and refunds_known and manual_known else (
             "Неповні дані: немає підтвердженої дати оплати / повернення або суми / валюти. "
             "created_at та updated_at не замінюють час руху коштів."
@@ -469,12 +498,60 @@ def _cash_summary(payments, start_at, end_at) -> dict:
     }
 
 
+def cash_windows(payments, windows):
+    """One database snapshot for all windows, with distinct people across units."""
+    if isinstance(payments, QuerySet) and connections[payments.db].vendor == 'postgresql':
+        from dashboard.cash_aggregate import as_summary, grouped_cash
+        return [as_summary(total, rows) for total, rows in grouped_cash(payments, windows)]
+    # The row implementation remains an independent reference for non-Postgres fixtures.
+    return [_cash_summary(cash_events(payments, lo, hi), lo, hi) for lo, hi in windows]
+
+
+_PERIOD_TTL = 10
+_PERIOD_LOCKS = tuple(Lock() for _ in range(16))
+
+
+def _owner_period(request, period, include_test_users, now, build):
+    """Cache aggregate data only. Request links, people and live queues stay outside."""
+    from users.traffic import funnel_excluded_telegram_ids
+    db = connections['default']
+    if db.vendor != 'postgresql' or not db.get_autocommit():
+        return build()
+    scope = (db.alias, db.settings_dict['NAME'], timezone.get_current_timezone_name(),
+             timezone.localdate(now), period['start_at'], period['end_at'], period['previous_start_at'],
+             include_test_users, tuple(getattr(settings, 'ADMIN_TEST_TELEGRAM_IDS', ()) or ()),
+             sorted(funnel_excluded_telegram_ids()))
+    digest = sha256(repr(scope).encode()).hexdigest()
+    key = 'dashboard:period:v1:' + digest
+    with _PERIOD_LOCKS[int(digest[0], 16)]:
+        try:
+            record = cache.get(key)
+            if record and request.GET.get('refresh') != '1':
+                cutoff, label, data = record
+                stamp = data['data_quality']['retrieved_at']
+                if timedelta(0) <= timezone.now() - stamp < timedelta(seconds=_PERIOD_TTL):
+                    period.update(previous_end_at=cutoff, previous_label=label)
+                    return data
+            if record:
+                cache.delete(key)
+        except Exception as exc:
+            logger.warning('Period cache unavailable (%s)', type(exc).__name__)
+            return build()
+        data = build()
+        if not data['data_quality']['degraded'] and data['pwa_funnel']['available']:
+            try:
+                cache.set(key, (period['previous_end_at'], period['previous_label'], data), _PERIOD_TTL)
+            except Exception as exc:
+                logger.warning('Period cache write unavailable (%s)', type(exc).__name__)
+        return data
+
+
 def _cash_rows(totals):
     return None if totals is None else [{"currency": currency, "total": amount} for currency, amount in sorted(totals.items())]
 
 
-def _subscription_snapshot(subscriptions_qs, payments_qs, *, now, read):
-    """Canonical current classification shared by Overview and operator KPIs."""
+def _reference_segment_rows(users, subscriptions_qs, payments_qs, now, period):
+    """Row reference for non-PostgreSQL fixtures only, never a DB error fallback."""
     latest_subscription_qs = subscriptions_qs.annotate(
         latest_pk=Subquery(
             Subscription.objects.filter(user_id=OuterRef("user_id"), canary_owned=False)
@@ -482,21 +559,38 @@ def _subscription_snapshot(subscriptions_qs, payments_qs, *, now, read):
             .values("pk")[:1]
         )
     ).filter(pk=F("latest_pk"))
-    latest_subscriptions = read(lambda: list(latest_subscription_qs), None)
-    latest_by_user = {subscription.user_id: subscription for subscription in latest_subscriptions or []}
-    payment_evidence = read(lambda: list(payments_qs.filter(
-        status=Payment.Status.PAID, kind__in=[Payment.Kind.RENEWAL, Payment.Kind.RETRY],
-        paid_at__lte=now, amount__gt=ZERO,
-    ).only("subscription_id", "user_id", "status", "kind", "amount", "paid_at")), None)
     payments_by_subscription = {}
-    for payment in payment_evidence or []:
+    for payment in period_captures(payments_qs, latest_subscription_qs, now):
         payments_by_subscription.setdefault(payment.subscription_id, []).append(payment)
     segment_by_user = {
         subscription.user_id: _subscription_segment(
             subscription, payments=payments_by_subscription.get(subscription.pk, ()), now=now,
-        ) for subscription in latest_subscriptions or []
+        ) for subscription in latest_subscription_qs
     }
-    return latest_by_user, segment_by_user, latest_subscriptions is not None and payment_evidence is not None
+    for user in users.values('pk', 'created_at'):
+        created = user['created_at']
+        day = None
+        if period and period['start_at'] <= created < period['end_at']:
+            day = timezone.localdate(created)
+        yield segment_by_user.get(user['pk'], USER_SEGMENT_FREE), day, 1
+
+
+def _subscription_snapshot(users, subscriptions, payments, *, now, read, period=None):
+    """Overview and operator share one scoped set of totals and signup buckets."""
+    from dashboard.segment_aggregate import grouped_segments
+
+    def collect():
+        postgres = isinstance(users, QuerySet) and connections[users.db].vendor == 'postgresql'
+        query = grouped_segments if postgres else _reference_segment_rows
+        totals = dict.fromkeys(USER_SEGMENTS, 0)
+        daily = {segment: {} for segment in USER_SEGMENTS}
+        for segment, day, count in query(users, subscriptions, payments, now, period):
+            totals[segment] += count
+            if day is not None:
+                daily[segment][day] = daily[segment].get(day, 0) + count
+        return totals, daily
+
+    return read(collect)
 
 
 def build_current_user_metrics(*, include_test_users=False, now=None) -> dict:
@@ -511,17 +605,12 @@ def build_current_user_metrics(*, include_test_users=False, now=None) -> dict:
     users = _exclude_reporting_canaries(_exclude_test_users(
         TelegramUser.objects.all(), prefix="", include_test_users=include_test_users,
     ))
-    subscriptions = _exclude_reporting_canaries(_exclude_test_users(
-        Subscription.objects.all(), prefix="user__", include_test_users=include_test_users,
-    ), prefix="user__")
-    payments = _exclude_reporting_canaries(_exclude_test_users(
-        Payment.objects.all(), prefix="user__", include_test_users=include_test_users,
-    ), prefix="user__")
-    _, segments, source_available = _subscription_snapshot(subscriptions, payments, now=now, read=read)
-    total = read(users.count)
-    available = source_available and total is not None and len(segments) <= total
-    paid = sum(segment == USER_SEGMENT_PAID for segment in segments.values()) if available else None
-    granted = sum(segment == USER_SEGMENT_GRANTED for segment in segments.values()) if available else None
+    snapshot = _subscription_snapshot(users, _exclude_synthetic_canary_subscriptions(Subscription.objects.all()),
+                                      reporting_payments(include_test_users=include_test_users), now=now, read=read)
+    available = snapshot is not None
+    total = sum(snapshot[0].values()) if available else read(users.count)
+    paid = snapshot[0][USER_SEGMENT_PAID] if available else None
+    granted = snapshot[0][USER_SEGMENT_GRANTED] if available else None
     last_seen = read(lambda: users.filter(last_seen_at__gte=now-timedelta(hours=24), last_seen_at__lte=now).count())
     incomplete = read(lambda: users.filter(onboarding_completed=False).count())
     scope = "Усі користувачі, включно з тестовими" if include_test_users else "Тільки реальні користувачі"
@@ -542,12 +631,12 @@ def build_current_user_metrics(*, include_test_users=False, now=None) -> dict:
     }
 
 
-def build_dashboard_context(request) -> dict:
+def build_dashboard_context(request, *, aggregates_only=False, now=None, period=None) -> dict:
     query_errors = []
     read = partial(safe, errors=query_errors)
-    now = timezone.now()
+    now = now or timezone.now()
     include_test_users = _include_test_users(request)
-    period = _resolve_period(request, now)
+    period = period or _resolve_period(request, now)
     try:
         pwa_funnel = build_pwa_funnel_report(
             start_at=period["start_at"],
@@ -569,14 +658,8 @@ def build_dashboard_context(request) -> dict:
         pwa_funnel = {**pwa_funnel, "available": True, "reason": ""}
 
     users_qs = _exclude_reporting_canaries(_exclude_test_users(TelegramUser.objects.all(), prefix="", include_test_users=include_test_users))
-    subscriptions_qs = _exclude_synthetic_canary_subscriptions(_exclude_test_users(
-        Subscription.objects.select_related("plan_ref"),
-        prefix="user__",
-        include_test_users=include_test_users,
-    ))
-    payments_qs = _exclude_synthetic_canary_payments(
-        _exclude_test_users(Payment.objects.all(), prefix="user__", include_test_users=include_test_users)
-    )
+    subscriptions_qs = _exclude_synthetic_canary_subscriptions(Subscription.objects.all())
+    payments_qs = reporting_payments(include_test_users=include_test_users)
     bot_events_qs = _exclude_reporting_canaries(_exclude_test_users(BotEvent.objects.all(), prefix="user__", include_test_users=include_test_users), prefix="user__")
     recipient_logs_qs = _exclude_reporting_canaries(_exclude_test_users(
         BroadcastRecipient.objects.all(),
@@ -589,18 +672,16 @@ def build_dashboard_context(request) -> dict:
         include_test_users=include_test_users,
     ), prefix="user__")
 
-    latest_subscription_by_user, segment_by_user, segment_source_available = _subscription_snapshot(
-        subscriptions_qs, payments_qs, now=now, read=read,
+    snapshot = _subscription_snapshot(
+        users_qs, subscriptions_qs, payments_qs, now=now, read=read, period=period,
     )
 
-    cash_payments = read(lambda: list(payments_qs.filter(
-        status__in=[*SUCCESS_PAYMENT_STATUSES, Payment.Status.MANUAL_CONFIRMED],
-    ).annotate(
-        refund_status=F("raw_payload__refund_request__status"),
-        refund_processed_at=F("raw_payload__refund_request__processed_at"),
-    ).only("user_id", "status", "kind", "paid_at", "amount", "currency")), None)
-    cash = _cash_summary(cash_payments, period["start_at"], period["end_at"])
-    previous_cash = _cash_summary(cash_payments, period["previous_start_at"], period["previous_end_at"])
+    windows = [(period['start_at'], period['end_at']),
+               (period['previous_start_at'], period['previous_end_at'])]
+    summaries = read(lambda: cash_windows(payments_qs, windows))
+    if summaries is None:
+        summaries = [_cash_summary(None, None, None) for _ in windows]
+    cash, previous_cash = summaries
     successful_payments_qs = payments_qs.filter(
         status__in=SUCCESS_PAYMENT_STATUSES, paid_at__isnull=False,
     ).annotate(effective_paid_at=F("paid_at"))
@@ -609,37 +690,15 @@ def build_dashboard_context(request) -> dict:
         created_at__gte=period["previous_start_at"],
         created_at__lt=period["previous_end_at"],
     )
-    period_payments_qs = successful_payments_qs.filter(
-        effective_paid_at__gte=period["start_at"],
-        effective_paid_at__lt=period["end_at"],
-    )
-
-    latest_payments = read(
-        lambda: list(
-            period_payments_qs.select_related("user").only(
-                "user_id", "user__tg_user_id", "user__first_name", "user__last_name",
-                "kind", "status", "amount", "currency", "paid_at", "updated_at",
-            )
-            .order_by("-effective_paid_at", "-updated_at")[:10]
-        ),
-        [],
-    )
-    payment_kind_labels = {
-        Payment.Kind.BIND: "Прив’язка картки (bind)",
-        Payment.Kind.RENEWAL: "Продовження",
-        Payment.Kind.RETRY: "Повторна оплата",
-        Payment.Kind.LEGACY: "Інша оплата",
-    }
-    for payment in latest_payments or []:
-        payment.dashboard_kind_label = payment_kind_labels.get(payment.kind, "Оплата")
-        payment.dashboard_status_label = (
-            "Сплачено" if payment.status == Payment.Status.PAID else "Повернено після оплати"
-        )
-
-    total_users_count = read(lambda: users_qs.count(), 0)
-    segments_available = (total_users_count is not None and segment_source_available
-                          and len(segment_by_user) <= total_users_count)
-    period_user_count = read(lambda: period_users_qs.count(), 0)
+    segments_available = snapshot is not None
+    if segments_available:
+        totals, segment_daily_counts = snapshot
+        total_users_count = sum(totals.values())
+        period_user_count = sum(sum(days.values()) for days in segment_daily_counts.values())
+    else:
+        # Preserve independent user counts on subscription/payment failure.
+        total_users_count = read(users_qs.count)
+        period_user_count = read(period_users_qs.count)
     previous_period_user_count = read(lambda: previous_period_users_qs.count(), 0)
     # last_seen_at is a mutable snapshot, not an activity event history.
     period_active_user_count = None
@@ -679,22 +738,11 @@ def build_dashboard_context(request) -> dict:
     primary_revenue = period_revenue_by_currency.get(primary_currency, ZERO) if period_revenue_by_currency is not None else None
     previous_primary_revenue = previous_revenue_by_currency.get(primary_currency, ZERO) if previous_revenue_by_currency is not None else None
 
-    segment_daily_counts: dict[str, dict[date, int]] = {segment: {} for segment in USER_SEGMENTS}
-    period_user_rows = read(lambda: list(period_users_qs.values("pk", "created_at")), [])
-    for user_row in period_user_rows or []:
-        created_at = user_row["created_at"]
-        created_day = (
-            timezone.localtime(created_at).date()
-            if timezone.is_aware(created_at)
-            else created_at.date()
-        )
-        segment = segment_by_user.get(user_row["pk"], USER_SEGMENT_FREE)
-        segment_daily_counts[segment][created_day] = segment_daily_counts[segment].get(created_day, 0) + 1
     user_segment_series = _build_user_segment_series(
         period["start_date"],
         period["end_date"],
         segment_daily_counts,
-    ) if segments_available and period_user_rows is not None else []
+    ) if segments_available else []
 
     cohort_user_ids = period_users_qs.values("pk")
     cohort_bound_count = read(
@@ -738,15 +786,11 @@ def build_dashboard_context(request) -> dict:
         stage["percent_display"] = _format_percent(stage["percent"])
         stage["width"] = float(stage["percent"]) if stage["percent"] is not None else None
 
-    paid_subscription_count = sum(segment == USER_SEGMENT_PAID for segment in segment_by_user.values())
-    trial_subscription_count = sum(segment == USER_SEGMENT_TRIAL for segment in segment_by_user.values())
-    granted_subscription_count = sum(segment == USER_SEGMENT_GRANTED for segment in segment_by_user.values())
-    free_user_count = (total_users_count - paid_subscription_count - trial_subscription_count - granted_subscription_count) if segments_available else None
     subscription_distribution = [
-        {"label": "Без підтвердженої чинної підписки", "value": free_user_count, "color": "#64748b", "tone": "free"},
-        {"label": "Чинний trial (оплата окремо)", "value": trial_subscription_count, "color": "#60a5fa", "tone": "trial"},
-        {"label": "Чинна підписка з оплатою renewal/retry", "value": paid_subscription_count, "color": "#34d399", "tone": "paid"},
-        {"label": "Наданий / непідтверджений оплатою доступ", "value": granted_subscription_count, "color": "#c4b5fd", "tone": "granted"},
+        {"label": "Без підтвердженої чинної підписки", "value": totals[USER_SEGMENT_FREE], "color": "#64748b", "tone": "free"},
+        {"label": "Чинний trial (оплата окремо)", "value": totals[USER_SEGMENT_TRIAL], "color": "#60a5fa", "tone": "trial"},
+        {"label": "Чинна підписка з оплатою renewal/retry", "value": totals[USER_SEGMENT_PAID], "color": "#34d399", "tone": "paid"},
+        {"label": "Наданий / непідтверджений оплатою доступ", "value": totals[USER_SEGMENT_GRANTED], "color": "#c4b5fd", "tone": "granted"},
     ] if segments_available else []
     donut_parts = []
     donut_cursor = Decimal("0")
@@ -760,94 +804,20 @@ def build_dashboard_context(request) -> dict:
         f"conic-gradient({', '.join(donut_parts)})" if total_users_count and segments_available else "#1e293b"
     )
 
-    subscription_status_labels = {
-        Subscription.Status.TRIAL: "Trial",
-        Subscription.Status.ACTIVE: "Активна",
-        Subscription.Status.PAID: "Оплачена",
-        Subscription.Status.MANUAL: "Ручна",
-        Subscription.Status.LIFETIME: "Довічна",
-        Subscription.Status.EXPIRED: "Завершена",
-        Subscription.Status.CANCELLED: "Скасована",
-    }
-    subscription_status_tones = {
-        Subscription.Status.TRIAL: "trial",
-        Subscription.Status.ACTIVE: "paid",
-        Subscription.Status.PAID: "paid",
-        Subscription.Status.MANUAL: "paid",
-        Subscription.Status.LIFETIME: "paid",
-        Subscription.Status.EXPIRED: "inactive",
-        Subscription.Status.CANCELLED: "inactive",
-    }
-    recent_user_objects = read(
-        lambda: list(users_qs.only(
-            "tg_user_id", "first_name", "last_name", "username", "created_at", "last_seen_at", "onboarding_completed",
-        ).order_by("-created_at")[:8]),
-        [],
-    )
-    recent_users = []
-    for user in recent_user_objects or []:
-        subscription = latest_subscription_by_user.get(user.pk)
-        subscription_status = subscription.status if subscription else "none"
-        recent_users.append(
-            {
-                "name": user.full_name,
-                "username": f"@{user.username}" if user.username else "",
-                "telegram_id": user.pk,
-                "created_at": user.created_at,
-                "last_seen_at": user.last_seen_at,
-                "onboarding_completed": user.onboarding_completed,
-                "subscription_label": subscription_status_labels.get(subscription_status, "Без підписки") if segment_source_available else "Недоступно",
-                "subscription_tone": subscription_status_tones.get(subscription_status, "none") if segment_source_available else "none",
-                "url": reverse("admin:users_telegramuser_change", args=[user.pk]),
-            }
-        )
-
-    period_onboarding_errors = read(
-        lambda: bot_events_qs.filter(
-            created_at__gte=period["start_at"],
-            created_at__lt=period["end_at"],
-            event_type__in=["onboarding_failed", "parse_error"],
-        ).count(),
-        0,
-    )
-    period_delivery_errors = read(
-        lambda: recipient_logs_qs.filter(
-            created_at__gte=period["start_at"],
-            created_at__lt=period["end_at"],
-            status__in=[BroadcastRecipient.Status.FAILED, BroadcastRecipient.Status.BLOCKED],
-        ).count(),
-        0,
-    )
-    period_bot_errors = read(
-        lambda: bot_events_qs.filter(
-            created_at__gte=period["start_at"],
-            created_at__lt=period["end_at"],
-            success=False,
-        ).count(),
-        0,
-    )
-    period_failed_payments = read(
-        lambda: payments_qs.annotate(effective_at=Coalesce("paid_at", "created_at")).filter(
-            effective_at__gte=period["start_at"],
-            effective_at__lt=period["end_at"],
-            status__in=[Payment.Status.FAILED, Payment.Status.REJECTED],
-        ).count(),
-        0,
-    )
-
-    redis_check = read(_check_redis, {"status": "Помилка", "detail": "Не вдалося перевірити Redis."})
-    worker_check = read(_check_worker, {"status": "Помилка", "detail": "Не вдалося перевірити worker."})
-    telegram_check = read(_check_telegram_api, {"status": "Помилка", "detail": "Не вдалося перевірити Telegram API."})
+    drill = partial(link, period=period, include_test_users=include_test_users)
+    attention = []
+    for key, source in (('onboarding', bot_events_qs), ('parse', bot_events_qs), ('failed', payments_qs),
+                        ('delivery', recipient_logs_qs), ('bot', bot_events_qs)):
+        count = read(in_window(source, key, period['start_at'], period['end_at']).count)
+        attention.append({'label': SCOPES[key][1], 'value': count, 'url': drill(key),
+                          'tone': 'danger' if count else 'ok'})
 
     context = {
         "title": "Панель керування",
         "include_test_users": include_test_users,
-        "period": period,
         "custom_period_url": reverse("admin:index"),
-        "toggle_include_test_url": _dashboard_url(request, include_test_users=1),
-        "toggle_exclude_test_url": _dashboard_url(request, include_test_users=None),
         "data_scope_label": "Усі користувачі, включно з тестовими" if include_test_users else "Тільки реальні користувачі",
-        "test_tools": _test_tool_links(request),
+
         "kpi_cards": [
             {
                 "label": "Нові користувачі",
@@ -944,50 +914,18 @@ def build_dashboard_context(request) -> dict:
                 **_change(None, None),
             },
         ],
-        "attention_items": [
-            {
-                "label": "Помилки онбордингу",
-                "value": period_onboarding_errors,
-                "tone": "danger" if period_onboarding_errors else "ok",
-                "url": admin_url("admin:bot_events_botevent_changelist", "event_type=onboarding_failed"),
-            },
-            {
-                "label": "Збої оплат",
-                "value": period_failed_payments,
-                "tone": "danger" if period_failed_payments else "ok",
-                "url": admin_url("admin:subscriptions_payment_changelist"),
-            },
-            {
-                "label": "Проблеми доставки",
-                "value": period_delivery_errors,
-                "tone": "danger" if period_delivery_errors else "ok",
-                "url": admin_url("admin:broadcasts_adminmessagelog_changelist"),
-            },
-            {
-                "label": "Помилки бота",
-                "value": period_bot_errors,
-                "tone": "danger" if period_bot_errors else "ok",
-                "url": admin_url("admin:bot_events_botevent_changelist", "success__exact=0"),
-            },
-        ],
+        "attention_items": attention,
         "user_segment_series": user_segment_series,
         "funnel_stages": funnel_stages,
         "pwa_funnel": pwa_funnel,
         "subscription_distribution": subscription_distribution,
         "subscription_donut": subscription_donut,
         "subscription_total": total_users_count,
-        "recent_users": recent_users,
-        "health_items": [
-            {"label": "Worker", **(worker_check or {"status": "Недоступно"})},
-            {"label": "Redis", **(redis_check or {"status": "Недоступно"})},
-            {"label": "Telegram API", **(telegram_check or {"status": "Недоступно"})},
-        ],
-        "latest_payments": latest_payments,
+        "health_items": [],
         "cash_summary": cash,
         "segments_available": segments_available,
-        "series_unavailable": not segments_available or period_user_rows is None,
-        "recent_users_unavailable": recent_user_objects is None,
-        "latest_payments_unavailable": latest_payments is None,
+        "series_unavailable": not segments_available,
+
         "data_quality": {
             "degraded": bool(query_errors) or bool(cash["reason"]) or not segments_available,
             "query_errors": query_errors,
@@ -997,7 +935,10 @@ def build_dashboard_context(request) -> dict:
         },
     }
 
-    for card in context["kpi_cards"]:
+    scopes = ('signup', None, 'seen', None, 'onboarded', 'capture', 'recurring', 'bind',
+              'recovered', 'capture', None, None, 'manual')
+    for card, scope in zip(context['kpi_cards'], scopes, strict=True):
+        card['url'] = drill(scope) if scope else ""
         card["available"] = card["value"] is not None and not str(card["value"]).startswith("Недоступно")
         card["detail"] = card["detail"].replace("None", "Недоступно")
         if not card["available"]:
@@ -1030,4 +971,80 @@ def build_dashboard_context(request) -> dict:
         {"label": "Звернення", "url": reverse("admin:support_supportcase_changelist"), "tone": "secondary"},
         {"label": "Стан системи", "url": reverse("admin:system_health"), "tone": "secondary"},
     ]
+    if getattr(getattr(request, 'user', None), 'is_superuser', False):
+        from dashboard.drilldown import deliveries
+        context['channels'] = read(lambda: deliveries(users_qs, recipient_logs_qs, period))
+        context['data_quality']['degraded'] |= bool(query_errors)
+    if aggregates_only:
+        return context
+    return _with_live_data(request, context, period)
+
+
+def owner_dashboard_context(request):
+    from django.core.exceptions import PermissionDenied
+    if not request.user.is_superuser:
+        raise PermissionDenied
+    now = timezone.now()
+    period = _resolve_period(request, now)
+    context = _owner_period(request, period, _include_test_users(request), now,
+                            partial(build_dashboard_context, request, aggregates_only=True, now=now, period=period))
+    context['period_ttl'] = _PERIOD_TTL
+    return _with_live_data(request, context, period)
+
+
+def _with_live_data(request, context, period):
+    query_errors = context['data_quality']['query_errors']
+    read = partial(safe, errors=query_errors)
+    include = context['include_test_users']
+    context.update(period=period, refresh_url=_dashboard_url(request, refresh=1),
+                   toggle_include_test_url=_dashboard_url(request, include_test_users=1),
+                   toggle_exclude_test_url=_dashboard_url(request, include_test_users=None),
+                   test_tools=_test_tool_links(request))
+    users = _exclude_reporting_canaries(_exclude_test_users(
+        TelegramUser.objects.all(), prefix='', include_test_users=include))
+    people = read(lambda: list(users.only('tg_user_id', 'first_name', 'last_name', 'username',
+                                         'created_at', 'last_seen_at', 'onboarding_completed')
+                               .order_by('-created_at', '-pk')[:8]))
+    # Both cold and warm requests only need status for the visible users.
+    statuses = {}
+    if people:
+        statuses = read(lambda: dict(Subscription.objects.filter(
+            user_id__in=[u.pk for u in people], canary_owned=False,
+        ).order_by('user_id', '-created_at', '-pk').distinct('user_id').values_list('user_id', 'status')))
+    segment_source_available = statuses is not None
+    labels = {'trial': 'Trial', 'active': 'Активна', 'paid': 'Оплачена', 'manual': 'Ручна',
+              'lifetime': 'Довічна', 'expired': 'Завершена', 'cancelled': 'Скасована'}
+    tones = {'trial': 'trial', 'active': 'paid', 'paid': 'paid', 'manual': 'paid',
+             'lifetime': 'paid', 'expired': 'inactive', 'cancelled': 'inactive'}
+    recent = []
+    for user in people or []:
+        status = (statuses or {}).get(user.pk)
+        recent.append(dict(name=user.full_name, username=f'@{user.username}' if user.username else '',
+                           telegram_id=user.pk, created_at=user.created_at, last_seen_at=user.last_seen_at,
+                           onboarding_completed=user.onboarding_completed,
+                           subscription_label=labels.get(status, 'Без підписки') if segment_source_available else 'Недоступно',
+                           subscription_tone=tones.get(status, 'none') if segment_source_available else 'none',
+                           url=reverse('admin:users_telegramuser_change', args=[user.pk])))
+    latest = read(lambda: list(reporting_payments(include_test_users=include).filter(
+        status__in=SUCCESS_PAYMENT_STATUSES, paid_at__isnull=False,
+    ).annotate(effective_paid_at=F('paid_at')).filter(
+        effective_paid_at__gte=period['start_at'], effective_paid_at__lt=period['end_at'],
+    ).select_related('user').only('user_id', 'user__tg_user_id', 'user__first_name', 'user__last_name',
+                                  'kind', 'status', 'amount', 'currency', 'paid_at', 'updated_at')
+        .order_by('-effective_paid_at', '-updated_at')[:10]))
+    kinds = {Payment.Kind.BIND: 'Прив’язка картки (bind)', Payment.Kind.RENEWAL: 'Продовження',
+             Payment.Kind.RETRY: 'Повторна оплата', Payment.Kind.LEGACY: 'Інша оплата'}
+    for payment in latest or []:
+        payment.dashboard_kind_label = kinds.get(payment.kind, 'Оплата')
+        payment.dashboard_status_label = 'Сплачено' if payment.status == Payment.Status.PAID else 'Повернено після оплати'
+    context.update(recent_users=recent, recent_users_unavailable=people is None,
+                   latest_payments=latest, latest_payments_unavailable=latest is None)
+    if getattr(getattr(request, 'user', None), 'is_superuser', False):
+        from dashboard.drilldown import queues
+        from common.monitoring import overview
+        from dashboard.activity import summary
+        from dashboard.payment_watch import summary as payment_queue
+        context.update(monitor=read(overview), queues=read(queues), activity=read(lambda: summary(detailed=False)),
+                       payment_watch=read(payment_queue))
+    context['data_quality']['degraded'] |= bool(query_errors)
     return context

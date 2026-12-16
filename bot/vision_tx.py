@@ -1044,6 +1044,8 @@ async def _request_analysis(
             response = await client.post("https://api.openai.com/v1/responses", headers=headers, json=payload)
             response.raise_for_status()
             data = response.json()
+            from ai_usage import capture_provider
+            capture_provider(data)
     except httpx.HTTPError as exc:
         raise OpenAIVisionError(f"OpenAI vision request failed: {exc}") from exc
     except ValueError as exc:

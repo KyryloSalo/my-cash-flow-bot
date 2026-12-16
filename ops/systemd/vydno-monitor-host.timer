@@ -1,0 +1,11 @@
+[Unit]
+Description=Refresh Vydno host evidence every 30 seconds
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=30s
+AccuracySec=1s
+Unit=vydno-monitor-host.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,78 @@
+{% extends "admin/base_site.html" %}
+{% block content_title %}{% endblock %}
+{% block content %}
+<style>
+  #product-report { max-width:1100px; min-width:0; line-height:1.6; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+  #product-report h1 { font-size:clamp(1.5rem,3vw,2rem); font-weight:700; color:inherit; }
+  #product-report h2 { font-size:1.18rem; font-weight:650; margin-bottom:.6rem; color:inherit; }
+  #product-report section { padding:1.35rem 0; border-bottom:1px solid color-mix(in srgb,currentColor 24%,transparent); scroll-margin-top:5rem; }
+  #product-report p, #product-report ul { max-width:78ch; margin:.5rem 0; }
+  #product-report li { margin:.4rem 0; }
+  #product-report dl { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:.65rem 1.25rem; max-width:78ch; margin:1rem 0; }
+  #product-report dd { font-weight:650; text-align:right; }
+  #product-report summary { cursor:pointer; min-height:44px; padding:.65rem 0; font-weight:600; }
+  #product-report summary:focus-visible { outline:2px solid currentColor; outline-offset:2px; }
+  #product-report table { width:100%; border-collapse:collapse; margin:.6rem 0; }
+  #product-report th, #product-report td { padding:.65rem .75rem; text-align:right; vertical-align:top; border-bottom:1px solid color-mix(in srgb,currentColor 18%,transparent); }
+  #product-report th { font-weight:600; background:color-mix(in srgb,currentColor 6%,transparent); }
+  #product-report :is(th,td):first-child { text-align:left; }
+  #product-report th { overflow-wrap:normal; }
+  @media(max-width:700px) {
+    #product-report :is(#registration-access,#recognition) thead { position:absolute; width:1px; height:1px; clip-path:inset(50%); overflow:hidden; }
+    #product-report :is(#registration-access,#recognition) :is(table,tbody,tr) { display:block; }
+    #product-report :is(#registration-access,#recognition) td { display:flex; justify-content:space-between; gap:1rem; text-align:right; padding:.55rem 0; }
+    #product-report :is(#registration-access,#recognition) td[data-label]::before { content:attr(data-label); flex:0 0 42%; text-align:left; font-weight:600; }
+    #product-report :is(#registration-access,#recognition) tr+tr { margin-top:1.1rem; }
+    #product-report #recognition th[scope="row"] { display:block; }
+    #product-report #recurring :is(th,td) { padding:.55rem .5rem; font-size:.85rem; }
+  }
+</style>
+<div id="product-report">
+<h1>Продукт і аналітика</h1>
+{% include "dashboard/activity_summary.html" with detailed=True %}
+{% with cohort=activity.acquisition.people %}
+<section class="module" id="registration-access"><h2>Реєстрація, доступ і перша дія</h2>
+<dl><dt>Реєстрації за 30 днів</dt><dd>{{ cohort.registered }}</dd>
+<dt>Надано повний доступ</dt><dd>{{ cohort.granted }}</dd>
+<dt>Перша транзакція за 24 години</dt><dd>{% if cohort.mature %}{{ cohort.activated }} з {{ cohort.mature }}{% else %}Невідомо{% endif %}</dd>
+<dt>Повторна транзакція наступного дня</dt><dd>{% if cohort.eligible_d1 %}{{ cohort.returned_d1 }} з {{ cohort.eligible_d1 }}{% else %}Невідомо{% endif %}</dd>
+<dt>Повторна транзакція на сьомий день</dt><dd>{% if cohort.eligible_d7 %}{{ cohort.returned_d7 }} з {{ cohort.eligible_d7 }}{% else %}Невідомо{% endif %}</dd></dl>
+<p>Рахуємо людину один раз у всіх пов’язаних сесіях. D1 і D7 — повторна транзакція через один або сім календарних днів після першої дії серед активованих за 24 години. Враховуємо лише завершені дні. До початку збору надання доступу невідоме.</p>
+<details><summary>Канали та джерела доступу ({{ cohort.group_count }})</summary>
+{% if cohort.group_count > 50 %}<p>Показано 50 найбільших груп.</p>{% endif %}
+<div style="overflow-x:auto"><table><thead><tr><th>Канал / платформа</th><th>Партнер</th><th>Доступ</th><th>Реєстрації</th><th>З доступом</th><th>Активація за 24 год</th><th>Повернення D1</th><th>Повернення D7</th></tr></thead><tbody>
+{% for row in cohort.channels %}<tr>
+<td data-label="Канал / платформа">{{ row.channel|default_if_none:"Невідомо"|default:"Без UTM" }} / {{ row.platform|default:"Невідомо" }}</td>
+<td data-label="Партнер">{{ row.partner_id|default:"—" }}</td><td data-label="Доступ">{{ row.label }}</td>
+<td data-label="Реєстрації">{{ row.registered }}</td><td data-label="З доступом">{{ row.granted }}</td>
+<td data-label="Активація за 24 год">{% if row.mature %}{{ row.activated }} / {{ row.mature }}{% else %}Невідомо{% endif %}</td>
+<td data-label="Повернення D1">{% if row.eligible_d1 %}{{ row.returned_d1 }} / {{ row.eligible_d1 }}{% else %}Невідомо{% endif %}</td>
+<td data-label="Повернення D7">{% if row.eligible_d7 %}{{ row.returned_d7 }} / {{ row.eligible_d7 }}{% else %}Невідомо{% endif %}</td>
+</tr>{% empty %}<tr><td colspan="8">Немає реєстрацій за цей період.</td></tr>{% endfor %}
+</tbody></table></div></details></section>
+{% endwith %}
+<section class="module"><h2>Повернення після першої корисної дії</h2><p>{{ activity.retention_note }} Календарні дні в часовому поясі звіту; корисна дія — підтверджена транзакція, не перегляд розділу.</p>
+<ul>{% for row in activity.retention %}<li>D{{ row.day }}: {{ row.numerator }} / {{ row.denominator }} — {{ row.percent|default_if_none:"Невідомо" }}{% if row.percent != None %}%{% endif %}</li>{% endfor %}</ul></section>
+<section class="module"><h2>Після першої оплати: завершені 24 години</h2><p>{{ activity.acquisition.note }}</p>
+<dl><dt>Люди з завершеним вікном</dt><dd>{{ activity.acquisition.mature_paid_people }}</dd><dt>Вже запускали з іконки до оплати</dt><dd>{{ activity.acquisition.previously_standalone }}</dd><dt>Побачили інструкцію / запуск з іконки за 24 год (без попередніх запусків)</dt><dd>{{ activity.acquisition.education_24h }} / {{ activity.acquisition.standalone_24h }}</dd><dt>Перша підтверджена дія за 24 год від сигналу оплати</dt><dd>{{ activity.acquisition.first_action_24h }}</dd></dl>
+<details><summary>Джерела, платформи та партнери</summary><ul>{% for row in activity.acquisition.channels %}<li>{{ row.acquisition_session__utm_source|default:"Невідомо" }} / {{ row.acquisition_session__platform|default:"Невідомо" }} / партнер {{ row.first_partner_link_id|default:"Невідомо" }}: {{ row.people }}</li>{% empty %}<li>Немає завершених спостережень</li>{% endfor %}</ul></details></section>
+<section class="module"><h2>Денна історія, останні 30 днів</h2><ul>{% for row in activity.days %}<li>{{ row.day|date:"d.m.Y" }}: {{ row.people }} людей</li>{% empty %}<li>Ще немає спостережень. Пропущені дні до збору не відновлюємо.</li>{% endfor %}</ul></section>
+<section class="module"><h2>Використання функцій, 30 днів</h2><div style="overflow-x:auto"><table><thead><tr><th>Функція</th><th>Люди</th><th>Успішні сигнали</th><th>Невдалі сигнали</th></tr></thead><tbody>{% for row in activity.features %}<tr><td>{{ row.feature }}</td><td>{{ row.people }}</td><td>{{ row.successes }}</td><td>{{ row.failures }}</td></tr>{% empty %}<tr><td colspan="4">Немає даних. Відсутній інструментований сигнал не є нульовим використанням.</td></tr>{% endfor %}</tbody></table></div></section>
+<section class="module" id="recognition"><h2>Розпізнавання за 30 днів</h2>
+<div style="overflow-x:auto"><table><thead><tr><th>Канал</th><th>Спроби</th><th>Розпізнано</th><th>Виправлено</th><th>Підтверджено</th></tr></thead><tbody>
+{% for row in activity.recognition %}<tr><th scope="row">{{ row.label }}</th><td data-label="Спроби">{{ row.attempts }}</td><td data-label="Розпізнано">{{ row.parsed }}</td><td data-label="Виправлено">{{ row.corrected }}</td><td data-label="Підтверджено">{{ row.confirmed }}</td></tr>
+{% empty %}<tr><td colspan="5">Ще немає спроб із відомим результатом.</td></tr>{% endfor %}
+</tbody></table></div>
+<p>Рахуємо спроби, а не кількість операцій. Виправлення — зміна запропонованих даних у збереженій чернетці. Підтвердження — запис операції, зі змінами або без них. Для виписки достатньо одного рядка. Старі спроби без відомого результату не враховано.</p></section>
+<section class="module" id="recurring"><h2>Регулярний дохід зараз</h2>
+<p>MRR — сума активних оплачених підписок з автоподовженням у перерахунку на 30 днів. Сімейний тариф рахуємо один раз. ARPU — MRR на одного зареєстрованого користувача. Кількість користувачів: {{ activity.business.population }}.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Валюта</th><th>MRR</th><th>ARPU</th><th>Відтік за 30 днів</th></tr></thead><tbody>
+{% for row in activity.business.recurring %}<tr><th>{{ row.currency|default:"Невідомо" }}</th><td>{{ row.mrr|floatformat:2|default:"Невідомо" }}</td><td>{{ row.arpu|floatformat:2|default:"Невідомо" }}</td><td>{% if row.churn %}{{ row.churn.lost }} з {{ row.churn.opening }} ({{ row.churn.percent }}%){% else %}Невідомо{% endif %}</td></tr>{% empty %}<tr><td colspan="4">Немає підтверджених регулярних підписок.</td></tr>{% endfor %}
+</tbody></table></div>
+{% if activity.business.opening and activity.business.closing %}<p>Відтік — власники, які вибули з платної бази між {{ activity.business.opening.captured_at|date:"d.m.Y H:i" }} і {{ activity.business.closing.captured_at|date:"d.m.Y H:i" }}. Валюта на початок періоду.</p>{% else %}<p>Відтік ще невідомий. Потрібні два денні знімки з інтервалом 30 днів.</p>{% endif %}</section>
+<section class="module"><h2>Бізнес, останні 30 днів</h2><p>{{ activity.business.note }}</p><p>Активні пробні періоди: {{ activity.business.trial }}. Повернення без відомої дати: {{ activity.business.refunds_unknown_date }}.</p>
+<ul>{% for row in activity.business.cash %}<li>{{ row.currency|default:"Невідомо" }}: надходження {{ row.gross|default_if_none:"Невідомо" }}, повернення {{ row.refunds|default_if_none:"Невідомо" }}, чисті {{ row.net|default_if_none:"Невідомо" }}; платники {{ row.payers|default_if_none:"Невідомо" }}, ARPPU {{ row.arppu_30d|floatformat:2|default:"Невідомо" }}</li>{% empty %}<li>Немає підтверджених надходжень у вікні.</li>{% endfor %}</ul>
+<details><summary>Спроби та прогноз</summary><ul>{% for row in activity.business.payment_attempts %}<li>{{ row.kind }} / {{ row.status }}: {{ row.count }}</li>{% endfor %}{% for row in activity.business.forecast %}<li>{{ row.currency }}: заплановано за 7 днів {{ row.scheduled_7d|default_if_none:"Невідомо" }}, за 30 днів {{ row.scheduled_30d|default_if_none:"Невідомо" }}; без суми {{ row.unknown_amounts }}</li>{% endfor %}</ul></details></section>
+<section class="module"><h2>Витрати ШІ, 30 днів</h2><p>Лише отримані серверні записи. Відсутня вартість — не нуль. Звірка: отримана від провайдера сума; без неї вартість не звірена. Оригінали тексту, фото, голосу та фінансові дані не збираються.</p><div style="overflow-x:auto"><table><thead><tr><th>Провайдер / канал / тариф</th><th>Виклики</th><th>Відома сума</th><th>Без вартості</th><th>Провайдер</th><th>Не звірено</th></tr></thead><tbody>{% for row in activity.ai %}<tr><td>{{ row.provider }} / {{ row.channel }} / {{ row.tariff }}</td><td>{{ row.calls }}</td><td>{{ row.cost|default_if_none:"Невідомо" }} {{ row.currency }}</td><td>{{ row.unknown_costs }}</td><td>{{ row.provider_cost|default_if_none:"Невідомо" }}</td><td>{{ row.unreconciled }}</td></tr>{% empty %}<tr><td colspan="6">Невідомо: немає отриманих записів вартості.</td></tr>{% endfor %}</tbody></table></div></section>
+</div>
+{% endblock %}

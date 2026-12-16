@@ -1,0 +1,12 @@
+{% if monitor %}
+<section class="monitor-overview" aria-labelledby="monitor-title">
+<style>
+.monitor-overview{border:1px solid var(--hairline-color,#cbd5e1);border-radius:12px;padding:16px;margin:16px 0;background:var(--body-bg,#fff);color:var(--body-fg,#1e293b)}
+.monitor-overview h2{color:inherit!important;margin:0 0 8px}.monitor-overview p{margin:6px 0}.monitor-overview ul{padding-left:20px}.monitor-checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px}.monitor-check{border:1px solid var(--hairline-color,#cbd5e1);border-radius:8px;padding:10px;overflow-wrap:anywhere}.monitor-status{font-weight:700}.monitor-overview small{display:block;color:inherit;opacity:.8}.monitor-overview a{color:var(--link-fg,#075985)}
+</style>
+<h2 id="monitor-title">Система зараз — {{ monitor.status }}</h2>
+<p>Оновлено: {{ monitor.updated_at|date:"d.m.Y H:i:s T"|default:"ще немає знімка" }}. Незалежно від періоду бізнес-звіту. <a href="/healthcheck/">Деталі та історія</a></p>
+{% if monitor.incidents %}<ul>{% for incident in monitor.incidents %}<li><a href="{{ incident.url }}">{{ incident.title }}</a> — {{ incident.detail }}</li>{% endfor %}</ul>{% endif %}
+<div class="monitor-checks">{% for item in monitor.checks %}<div class="monitor-check"><strong>{{ item.label }}</strong> <span class="monitor-status">{{ item.status }}</span><small>{{ item.detail }}</small></div>{% empty %}<p>Фоновий збір ще не надав даних. Це не підтвердження справності.</p>{% endfor %}</div>
+</section>
+{% endif %}

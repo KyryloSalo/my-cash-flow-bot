@@ -12,6 +12,7 @@ class MiniAppAiImageError(Exception):
     def __init__(self, message: str, *, status: int = 503) -> None:
         super().__init__(message)
         self.status = status
+        self.ai_usage = {}
 
 
 def request_ai_image_parse(
@@ -49,9 +50,14 @@ def request_ai_image_parse(
         with urlopen(request, timeout=int(settings.MINIAPP_BOT_INTERNAL_AI_TIMEOUT_SECONDS)) as response:
             body = response.read()
     except HTTPError as exc:
+        from .ai_usage_client import error_usage
+        def failure(message, *, status=503):
+            error = MiniAppAiImageError(message, status=status)
+            error.ai_usage = error_usage(exc)
+            return error
         if exc.code in {400, 413}:
-            raise MiniAppAiImageError("Screenshot could not be processed.", status=400) from exc
-        raise MiniAppAiImageError("Screenshot recognition is temporarily unavailable.") from exc
+            raise failure("Screenshot could not be processed.", status=400) from exc
+        raise failure("Screenshot recognition is temporarily unavailable.") from exc
     except (URLError, TimeoutError, OSError) as exc:
         raise MiniAppAiImageError("Screenshot recognition is temporarily unavailable.") from exc
 

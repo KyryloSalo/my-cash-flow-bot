@@ -1,43 +1,14 @@
 {% extends "admin/base_site.html" %}
 {% block content_title %}{% endblock %}
-
 {% block content %}
-<style>
-  .health-card { border:1px solid #d8d1c4; border-radius:14px; padding:18px; background:#fffef9; }
-  .health-table { width:100%; border-collapse:collapse; }
-  .health-table th, .health-table td { padding:8px 10px; border-bottom:1px solid #ece5d7; text-align:left; vertical-align:top; }
-  .status-ok { color:#1b6b49; font-weight:700; }
-  .status-warning { color:#9a6b00; font-weight:700; }
-  .status-failed { color:#b42318; font-weight:700; }
-</style>
-
-<div id="content-main">
-  <h1>{{ title }}</h1>
-  <div class="health-card">
-    <p><strong>Підсумок:</strong>
-      <span class="{% if health_result.summary_status == 'OK' %}status-ok{% elif health_result.summary_status == 'Попередження' %}status-warning{% else %}status-failed{% endif %}">
-        {{ health_result.summary_status }}
-      </span>
-    </p>
-    <p><strong>Згенеровано:</strong> {{ health_result.generated_at }}</p>
-    <form method="post" style="margin-bottom:16px;">
-      {% csrf_token %}
-      <button type="submit" class="default">Запустити перевірку</button>
-    </form>
-    <table class="health-table">
-      <tr><th>Перевірка</th><th>Статус</th><th>Деталі</th></tr>
-      {% for item in health_result.checks %}
-        <tr>
-          <td>{{ item.label }}</td>
-          <td>
-            <span class="{% if item.status == 'OK' %}status-ok{% elif item.status == 'Попередження' %}status-warning{% else %}status-failed{% endif %}">
-              {{ item.status }}
-            </span>
-          </td>
-          <td>{{ item.detail }}</td>
-        </tr>
-      {% endfor %}
-    </table>
-  </div>
-</div>
+<h1>{{ title }}</h1>
+{% include "admin/monitor_overview.html" with monitor=monitor %}
+<form method="post">{% csrf_token %}<button type="submit" class="default">Замовити фонову перевірку</button></form>
+<h2>Історія стану</h2>
+<nav aria-label="Період стану"><a href="?window=1h">1 година</a> · <a href="?window=24h">24 години</a> · <a href="?window=7d">7 днів</a> · <a href="?window=30d">30 днів</a></nav>
+<p>Середні агрегати за часовий кошик; порожнє значення — немає виміру, не нуль. p95 — середня верхня межа хвилинних гістограм, не перерахований процентиль за весь період. Історія збирається після ввімкнення; зберігається 31 день.</p>
+<div style="overflow-x:auto"><table><thead><tr><th>Час</th><th>CPU сервера, %</th><th>RAM сервера, %</th><th>Вільний диск, %</th><th>Запитів / 5 хв</th><th>5xx / 5 хв</th><th>p95, мс (оцінка)</th></tr></thead><tbody>
+{% for row in monitor_trend %}<tr><td>{{ row.bucket|date:"d.m H:i T" }}</td><td>{{ row.cpu_percent|floatformat:1|default_if_none:"—" }}</td><td>{{ row.ram_used_percent|floatformat:1|default_if_none:"—" }}</td><td>{{ row.disk_free_percent|floatformat:1|default_if_none:"—" }}</td><td>{{ row.requests|floatformat:0|default_if_none:"—" }}</td><td>{{ row.errors|floatformat:0|default_if_none:"—" }}</td><td>{{ row.p95_ms_upper_bound|floatformat:0|default_if_none:"—" }}</td></tr>{% empty %}<tr><td colspan="7">Ще немає вимірів за цей період.</td></tr>{% endfor %}
+</tbody></table></div>
+<p>Метрики сервера, контейнерів, критичних сценаріїв, backup/restore і незалежного зовнішнього нагляду потребують окремого свіжого експортера. Контейнер не видається за фізичний сервер. Невідомі дані не закривають інцидент.</p>
 {% endblock %}

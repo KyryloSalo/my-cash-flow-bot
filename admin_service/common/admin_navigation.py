@@ -10,9 +10,9 @@ class AdminMenuSection:
     items: tuple[tuple[str, str], ...]
 
 
-SECTION_WORKSPACE = "Робочий стіл"
-SECTION_USERS = "Користувачі"
-SECTION_MONETIZATION = "Монетизація"
+SECTION_WORKSPACE = "Огляд"
+SECTION_USERS = "Люди й підтримка"
+SECTION_MONETIZATION = "Оплати й доступ"
 SECTION_COMMUNICATIONS = "Комунікації"
 SECTION_SYSTEM = "Система"
 SECTION_TECHNICAL = "Технічне"
@@ -26,8 +26,16 @@ PRIMARY_MENU_SECTIONS = (
         (
             ("users.TelegramUser", "Усі користувачі"),
             ("users.Tag", "Теги користувачів"),
+            ("support.SupportCase", "Звернення користувачів"),
+            ("feedback.FeedbackItem", "Відгуки користувачів"),
+        ),
+    ),
+    AdminMenuSection(
+        "product",
+        "Продукт і залучення",
+        (
+            ("custom:analytics", "Продукт і аналітика"),
             ("miniapp.PartnerLink", "Партнерські посилання"),
-
         ),
     ),
     AdminMenuSection(
@@ -39,7 +47,7 @@ PRIMARY_MENU_SECTIONS = (
             ("subscriptions.BillingProfile", "Картки та автосписання"),
             ("subscriptions.Plan", "Тарифи"),
             ("subscriptions.PromoOffer", "Промокоди та акції"),
-            ("subscriptions.TrialRecoveryCampaign", "Recovery trial-користувачів"),
+            ("subscriptions.TrialRecoveryCampaign", "Повернення після пробного періоду"),
         ),
     ),
     AdminMenuSection(
@@ -49,8 +57,6 @@ PRIMARY_MENU_SECTIONS = (
             ("custom:manual_message", "Написати користувачу"),
             ("broadcasts.Broadcast", "Розсилки"),
             ("polls.PollCampaign", "Опитування"),
-            ("support.SupportCase", "Звернення користувачів"),
-            ("feedback.FeedbackItem", "Відгуки користувачів"),
             ("users.PushTopic", "Теми push-сповіщень"),
             ("broadcasts.AdminMessageLog", "Історія повідомлень"),
         ),

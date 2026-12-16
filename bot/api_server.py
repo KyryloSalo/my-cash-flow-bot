@@ -17,6 +17,7 @@ from report_service import ReportService
 from help_content import get_faq_catalog, get_faq_topic
 from parsing import build_miniapp_text_parse_payload
 from stt import transcribe_audio_bytes
+from ai_usage import collect_usage
 from vision_tx import (
     AccountOption as VisionAccountOption,
     CategoryOption as VisionCategoryOption,
@@ -325,6 +326,7 @@ def create_app() -> FastAPI:
         }
 
     @app.post("/internal/miniapp/parse-text", dependencies=[Depends(require_internal_token)])
+    @collect_usage(provider='local')
     async def miniapp_parse_text(payload: MiniAppTextParseRequest) -> dict:
         try:
             return build_miniapp_text_parse_payload(
@@ -336,6 +338,7 @@ def create_app() -> FastAPI:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.post("/internal/miniapp/parse-audio", dependencies=[Depends(require_internal_token)])
+    @collect_usage(provider='openai')
     async def miniapp_parse_audio(payload: MiniAppAudioParseRequest) -> dict:
         try:
             audio_bytes, mime_type, filename, default_currency = _decode_miniapp_audio(payload)
@@ -360,6 +363,7 @@ def create_app() -> FastAPI:
         return {"transcript": transcript, "parsed": parsed}
 
     @app.post("/internal/miniapp/parse-image", dependencies=[Depends(require_internal_token)])
+    @collect_usage(provider='openai')
     async def miniapp_parse_image(payload: MiniAppImageParseRequest) -> dict:
         try:
             image_bytes, mime_type, default_currency = _decode_miniapp_image(payload)

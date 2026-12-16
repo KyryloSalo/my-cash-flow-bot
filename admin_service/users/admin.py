@@ -442,12 +442,12 @@ class TelegramUserAdmin(AuditedModelAdmin):
     change_form_template = "admin/user_crm_detail.html"
     change_list_template = "admin/users_changelist.html"
     list_display = (
-        "action_checkbox",
+        "tag_select",
         "username_display",
         "full_name_display",
         "tags_display",
         "user_status",
-        "subscription_status",
+        "app_access",
         "last_seen_short",
         "quick_actions",
     )
@@ -552,6 +552,18 @@ class TelegramUserAdmin(AuditedModelAdmin):
         if user is not None:
             extra_context["crm"] = self._build_crm_context(user, request=request)
         return super().change_view(request, object_id, form_url, extra_context=extra_context)
+
+    def get_search_results(self, request, queryset, search_term):
+        term = search_term.strip()
+        if term.isascii() and term.isdecimal() and len(term) <= 19 and int(term) < 2**63:
+            exact = queryset.filter(pk=int(term))
+            if exact.exists():
+                return exact, False
+        if term.startswith('@'):
+            term = term[1:].strip()
+            if not term:
+                return queryset.none(), False
+        return super().get_search_results(request, queryset, term)
 
     def get_queryset(self, request):
         latest_subscription_qs = Subscription.objects.filter(user_id=OuterRef("tg_user_id")).order_by("-created_at")
@@ -675,7 +687,7 @@ class TelegramUserAdmin(AuditedModelAdmin):
     def _display_datetime(self, value, empty="-"):
         if not value:
             return empty
-        return value.strftime("%d.%m.%Y %H:%M")
+        return (timezone.localtime(value) if timezone.is_aware(value) else value).strftime("%d.%m.%Y %H:%M %Z")
 
     def _crm_action_groups(self, obj: TelegramUser, request=None):
         state = getattr(obj, "admin_state", None)
@@ -896,7 +908,28 @@ class TelegramUserAdmin(AuditedModelAdmin):
         last_onboarding_event = onboarding_events[0] if onboarding_events else None
         current_step = (state.current_fsm_state if state else "") or "Невідомо"
 
+        from support.models import SupportCase
+        from miniapp.services import resolve_access_with_deadline
+        access, deadline = resolve_access_with_deadline(obj)
+        timeline = [(e.created_at, 'Подія застосунку' if e.success else 'Помилка застосунку') for e in recent_events]
+        timeline.extend((log.created_at, 'Повідомлення: ' + log.crm_status_label) for log in latest_logs)
+        last_payment = 'Немає даних'
+        if request and request.user.has_perm('subscriptions.view_payment'):
+            labels = {'paid': 'успішно', 'processing': 'обробка', 'pending': 'очікування', 'failed': 'збій',
+                      'rejected': 'відмова', 'refunded': 'повернуто', 'manual_confirmed': 'підтверджено вручну'}
+            payments = Payment.objects.filter(user=obj).order_by('-created_at', '-pk').values_list('created_at', 'status')[:10]
+            entries = [(at, 'Платіж: ' + labels.get(state, 'не завершено')) for at, state in payments]
+            timeline.extend(entries)
+            last_payment = entries[0][1] if entries else 'Оплат не було'
+        if request and request.user.has_perm('support.view_supportcase'):
+            timeline.extend((at, 'Звернення до підтримки') for at in SupportCase.objects.filter(user=obj).order_by(
+                '-created_at').values_list('created_at', flat=True)[:10])
         return {
+            'app_access': self._access_label(access),
+            'access_until': self._display_datetime(deadline, empty=''),
+            'access_reason': access.get('billing_banner') if access['mode'] != 'active' else '',
+            'last_payment': last_payment,
+            'timeline': sorted(timeline, reverse=True)[:20],
             "user": obj,
             "summary_cards": [
                 {"label": "Статус", "value": USER_STATUS_LABELS.get(status, status)},
@@ -992,6 +1025,25 @@ class TelegramUserAdmin(AuditedModelAdmin):
     @admin.display(description="Внутрішній ID")
     def internal_id_value(self, obj: TelegramUser):
         return obj.internal_id
+
+    @admin.display(description="Вибір")
+    def tag_select(self, obj):
+        # Unfold's action-select requires a Django actions toolbar. Tags have their own submitter.
+        return format_html('<label style="display:inline-flex;padding:10px"><input type="checkbox" '
+                           'name="_selected_action" value="{}" aria-label="Вибрати для тегів"></label>', obj.pk)
+
+    @admin.display(description="Доступ у застосунку")
+    def app_access(self, obj):
+        from miniapp.services import resolve_access
+        return self._access_label(resolve_access(obj))
+
+    @staticmethod
+    def _access_label(access):
+        if access['mode'] == 'active':
+            return 'Сімейний' if access['access_scope'] == 'family_full' else 'Особистий'
+        if access['mode'] == 'grace_read_only':
+            return 'Лише перегляд'
+        return 'Закрито'
 
     @admin.display(description="Нік у Telegram")
     def username_display(self, obj: TelegramUser):
@@ -1109,7 +1161,7 @@ class TelegramUserAdmin(AuditedModelAdmin):
 
     @admin.display(description="Остання активність")
     def last_seen_short(self, obj: TelegramUser):
-        return obj.last_seen_at.strftime("%Y-%m-%d %H:%M") if obj.last_seen_at else "-"
+        return self._display_datetime(obj.last_seen_at)
 
     @admin.display(boolean=True, description="Тестовий")
     def is_test_user_display(self, obj: TelegramUser):

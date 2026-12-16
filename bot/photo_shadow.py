@@ -1,6 +1,13 @@
 """Real, read-only shadow adapter for the photo evidence pipeline."""
 from __future__ import annotations
 
+
+def _capture_usage_response(payload):
+    from ai_usage import capture_provider
+    capture_provider(payload)
+    return payload
+
+
 import base64
 import asyncio
 import hashlib
@@ -384,7 +391,7 @@ async def _request(image_bytes: bytes, *, mime_type: str, model: str, detail: st
             response = await client.post("https://api.openai.com/v1/responses", headers=headers, json=payload)
             response.raise_for_status()
             try:
-                extraction = _parse_pass(source, _extract_text_payload(response.json()))
+                extraction = _parse_pass(source, _extract_text_payload(_capture_usage_response(response.json())))
             except json.JSONDecodeError:
                 logger.warning("photo provider returned truncated JSON", extra={"source": source})
                 return ExtractionPass(source=source, raw_evidence={"provider_truncated": True})

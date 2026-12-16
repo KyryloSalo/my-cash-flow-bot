@@ -104,6 +104,42 @@ class InvestorDatabaseContractTests(TestCase):
             self.assertEqual(distribution, {"free": 0, "trial": 0, "paid": 1, "granted": granted})
             self.assertEqual(sum(distribution.values()), total)
 
+    def test_current_segments_match_reference_at_grant_and_status_boundaries(self):
+        from collections import Counter
+        from subscriptions.billing import _subscription_snapshot
+
+        expected = Counter()
+        variants = [dict(status='cancelled'), dict(status='manual'), dict(status='trial'),
+                    dict(status='lifetime', expires_at=None), dict(started_at=NOW+timedelta(seconds=1)),
+                    dict(started_at=None), dict(expires_at=NOW), dict(status='expired'),
+                    dict(source='admin'), dict(status='paid')]
+        for index, changes in enumerate(variants):
+            user = self.user(7600+index)
+            sub = self.subscription(user, **changes)
+            payment = self.payment(user, subscription=sub)
+            expected[services._subscription_segment(sub, payments=[payment], now=NOW)] += 1
+            self.subscription(user, canary_owned=True, status='trial')
+
+        for index, changes in enumerate(({}, {'days': True}, {'days': '30'}, {'days': 1.5},
+                                         {'granted_at': '2026-09-31T12:00:00Z'},
+                                         {'granted_at': '2026-09-12T12:00:00'})):
+            user = self.user(7700+index)
+            sub = self.subscription(user, started_at=SEPTEMBER, payment_id=f'grant-{index}')
+            effect = {'days': 30, 'after': _subscription_snapshot(sub),
+                      'granted_at': SEPTEMBER.isoformat(), **changes}
+            payment = self.payment(user, subscription=sub, provider_payment_id=sub.payment_id,
+                                   raw_payload={'entitlement_effect': effect})
+            expected[services._subscription_segment(sub, payments=[payment], now=NOW)] += 1
+
+        context = self.context()
+        self.assertFalse(context['data_quality']['degraded'])
+        self.assertEqual({row['tone']: row['value'] for row in context['subscription_distribution']}, dict(expected))
+        for segment, count in expected.items():
+            self.assertEqual(sum(row[segment] for row in context['user_segment_series']), count)
+        shared = services.build_current_user_metrics(now=NOW)
+        self.assertEqual(shared['paid_users'], expected['paid'])
+        self.assertEqual(shared['granted_users'], expected['granted'])
+
     def test_ninety_binds_do_not_inflate_recurring_payments(self):
         users = [self.user(pk, created_at=SEPTEMBER) for pk in range(7401, 7492)]
         Payment.objects.bulk_create([

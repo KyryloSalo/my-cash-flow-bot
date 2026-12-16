@@ -236,7 +236,9 @@ class DashboardAnalyticsTests(TestCase):
         self.assertNotIn("include_test_users", context["toggle_exclude_test_url"])
 
     def test_dashboard_recovered_users_kpi_requires_message_before_conversion(self):
-        now = timezone.now()
+        # Count the conversion on its local day, not the day the message was sent.
+        midnight = timezone.localtime().replace(hour=0, minute=0, second=0, microsecond=0)
+        now = midnight + timedelta(minutes=5)
         campaign = TrialRecoveryCampaign.objects.create(name="Dashboard recovery")
         for user in (self.real_user, self.test_user):
             TrialRecoveryRecipient.objects.create(
@@ -244,8 +246,8 @@ class DashboardAnalyticsTests(TestCase):
                 user=user,
                 status=TrialRecoveryRecipient.Status.CONVERTED,
                 sent_count=1,
-                first_sent_at=now - timedelta(hours=2),
-                converted_at=now - timedelta(hours=1),
+                first_sent_at=midnight - timedelta(hours=1),
+                converted_at=midnight,
             )
         early_user = TelegramUser.objects.create(
             tg_user_id=7005,
@@ -265,13 +267,16 @@ class DashboardAnalyticsTests(TestCase):
             converted_at=now,
         )
 
-        regular_context = build_dashboard_context(self.factory.get("/admin/"))
-        including_tests_context = build_dashboard_context(self.factory.get("/admin/?include_test_users=1"))
+        with patch("dashboard.services.timezone.now", return_value=now):
+            regular_context = build_dashboard_context(self.factory.get("/admin/"))
+            including_tests_context = build_dashboard_context(self.factory.get("/admin/?include_test_users=1"))
+            yesterday_context = build_dashboard_context(self.factory.get("/admin/?period=yesterday"))
 
         regular_card = self._card(regular_context["kpi_cards"], "Відновлені користувачі")
         including_tests_card = self._card(including_tests_context["kpi_cards"], "Відновлені користувачі")
         self.assertEqual(regular_card["value"], 1)
         self.assertEqual(including_tests_card["value"], 2)
+        self.assertEqual(self._card(yesterday_context["kpi_cards"], "Відновлені користувачі")["value"], 0)
         self.assertIn("після recovery-повідомлення", regular_card["detail"])
 
     def test_dashboard_exposes_free_trial_and_paid_as_exclusive_segments(self):
