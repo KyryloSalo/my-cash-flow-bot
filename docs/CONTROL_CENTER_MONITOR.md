@@ -16,6 +16,14 @@ produces one atomic JSON object, at most 64 KiB, compatible with
 
 - `cpu_percent`: one-second delta of Linux `/proc/stat`, user/system/IRQ/steal
   busy time; idle and iowait excluded, guest counters not double-counted.
+  `cpu_observed_at` is the host's timestamp for that measurement, separate from
+  the oldest global `observed_at` watermark. One isolated value above 90% stays
+  visible in snapshots/dashboard but does **not** send Telegram incident/recovery.
+  Paging requires three consecutive fresh **distinct** high host observations,
+  with each pair of stored snapshots and samples 45–90 seconds apart (roughly
+  two minutes of observed high samples, not proof of uninterrupted saturation).
+  A fresh normal sample recovers an open incident; missing/stale evidence cannot.
+  Other monitoring signals retain their existing paging thresholds.
 - `ram_used_percent`: `(MemTotal - MemAvailable) / MemTotal` from `/proc/meminfo`.
 - `disk_free_percent`: free bytes / total bytes on `--disk-path` (default `/`).
   Select the actual persistent data filesystem; root alone may miss a data volume.
@@ -263,7 +271,8 @@ admin/worker image tags, configured paths, host/mount JSON equality in both
 containers, complete fresh finite CPU/RAM/disk/uptime, all eight containers running
 and none unhealthy, and a successive advancing host observation. It then waits
 up to 150 seconds for a **new persisted MonitorSnapshot** created after the gate
-started whose four host metrics exactly match a sample read from the host. It
+started whose four numeric host metrics **and exact `cpu_observed_at` producer
+measurement timestamp** match a sample read from the host. It
 does not call `collect()` directly or enqueue a substitute task: normal beat and
 worker must produce the row. A timeout or any activation/readback failure runs
 the existing application rollback and restores prior managed cron entries,

@@ -193,6 +193,92 @@ class CollectorTests(TestCase):
         self.assertEqual(metrics, {})
 
 
+class CpuPagingTests(TestCase):
+    """Synthetic 1-minute samples; no provider, exporter, or user data touched."""
+
+    def setUp(self):
+        from unittest.mock import patch
+        from common import monitor_collect
+        self.collector = monitor_collect
+        self.read_evidence = self.enterContext(patch.object(monitor_collect, 'read_evidence'))
+        self.enterContext(patch.object(monitor_collect, 'dependencies', return_value=[]))
+        self.enterContext(patch.object(monitor_collect, 'client'))
+        self.enterContext(patch.object(monitor_collect, 'queue_metrics', return_value=(0, 0, 0)))
+        self.enterContext(patch.object(monitor_collect, 'read_window', side_effect=RuntimeError))
+        self.base = timezone.now() - timedelta(minutes=2)
+        self.original_store_snapshot = monitor_collect.store_snapshot
+        self.sample_time = None
+        self.enterContext(patch.object(monitor_collect, 'store_snapshot', side_effect=self.store_at_sample_time))
+
+    def store_at_sample_time(self, checks, metrics):
+        from common.models import MonitorSnapshot
+        snapshot = self.original_store_snapshot(checks, metrics)
+        MonitorSnapshot.objects.filter(pk=snapshot.pk).update(created_at=self.sample_time)
+        snapshot.created_at = self.sample_time
+        return snapshot
+
+    def sample(self, index, cpu, *, host_index=None, stale=False):
+        from unittest.mock import patch
+        from common.models import MonitorSnapshot
+        self.sample_time = self.base + timedelta(minutes=index)
+        observed = self.base + timedelta(minutes=index if host_index is None else host_index)
+        self.read_evidence.return_value = {} if stale else {
+            'observed_at': observed.isoformat(), 'cpu_observed_at': observed.isoformat(),
+            'cpu_percent': cpu,
+        }
+        with patch('django.utils.timezone.now', return_value=max(timezone.now(), self.sample_time, observed)):
+            return MonitorSnapshot.objects.get(pk=self.collector.collect())
+
+    def test_cpu_detail_uses_its_host_timestamp_not_an_older_external_watermark(self):
+        from common.monitor_collect import evidence_checks
+        host_time = timezone.now()
+        older = host_time - timedelta(minutes=2)
+        _, metrics, signals = evidence_checks({
+            'observed_at': older.isoformat(), 'cpu_observed_at': host_time.isoformat(),
+            'cpu_percent': 99.5, 'external_pwa_failures': 0,
+        })
+        cpu = next(signal for signal in signals if signal[0] == 'cpu_percent')
+        self.assertEqual(metrics['cpu_observed_at'], host_time.isoformat())
+        self.assertIn(host_time.isoformat(), cpu[2])
+        self.assertNotIn(older.isoformat(), cpu[2])
+
+    def test_one_second_cpu_peak_followed_by_recovery_stays_visible_without_paging(self):
+        from common.models import MonitorIncident, MonitorOutbox
+        first = self.sample(0, 99.5)
+        self.assertEqual(first.metrics['cpu_percent'], 99.5)
+        self.assertIn(('CPU сервера', 'Попередження'), [(c['label'], c['status']) for c in first.checks])
+        self.assertFalse(MonitorOutbox.objects.filter(incident_key='cpu_percent').exists())
+        self.sample(1, 9.54774)
+        self.assertFalse(MonitorIncident.objects.filter(key='cpu_percent', resolved_at__isnull=True).exists())
+        self.assertFalse(MonitorOutbox.objects.filter(incident_key='cpu_percent').exists())
+
+    def test_three_distinct_high_cpu_minutes_page_then_normal_recovers(self):
+        from common.models import MonitorIncident, MonitorOutbox
+        for index, value in enumerate((95, 96, 97)):
+            self.sample(index, value)
+            self.assertEqual(MonitorOutbox.objects.filter(incident_key='cpu_percent').count(), int(index == 2))
+        self.assertTrue(MonitorIncident.objects.filter(key='cpu_percent', resolved_at__isnull=True).exists())
+        self.sample(3, 20)
+        self.assertEqual(list(MonitorOutbox.objects.filter(incident_key='cpu_percent').order_by('pk').values_list('key', flat=True)),
+                         ['cpu_percent:1:open', 'cpu_percent:1:recovered'])
+
+    def test_reusing_one_high_host_observation_never_fakes_persistence(self):
+        from common.models import MonitorOutbox
+        for index in range(3):
+            self.sample(index, 99.5, host_index=0)
+        self.assertFalse(MonitorOutbox.objects.filter(incident_key='cpu_percent').exists())
+
+    def test_missing_evidence_cannot_recover_real_cpu_incident(self):
+        from common.models import MonitorIncident, MonitorOutbox
+        for index in range(3):
+            self.sample(index, 98)
+        self.sample(3, None, stale=True)
+        self.assertTrue(MonitorIncident.objects.filter(key='cpu_percent', resolved_at__isnull=True).exists())
+        self.assertEqual(MonitorOutbox.objects.filter(incident_key='cpu_percent').count(), 1)
+        self.sample(4, 15)
+        self.assertEqual(MonitorOutbox.objects.filter(incident_key='cpu_percent').count(), 2)
+
+
 class TrendTests(TestCase):
     def test_history_is_bounded_and_supports_all_requested_windows(self):
         from common.monitoring import store_snapshot, trend

@@ -235,6 +235,8 @@ def aggregate(host, *, now, external=None, journey=None, authenticated=None):
     result = {key: value for key, value in host.items()
               if key in ('cpu_percent', 'ram_used_percent', 'disk_free_percent')
               and numeric(value, percent=True)}
+    if 'cpu_percent' in result:
+        result['cpu_observed_at'] = now.isoformat()
     if numeric(host.get('uptime_seconds')):
         result['uptime_seconds'] = host['uptime_seconds']
     for key in ('containers_running', 'containers_unhealthy'):
