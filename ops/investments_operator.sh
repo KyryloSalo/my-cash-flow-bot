@@ -39,7 +39,7 @@ case "$action" in
   status) status | show_state any ;;
   activate)
     before=$(status)
-    binding=$(printf '%s\n' "$before" | python3 -c 'import json,re,sys; d=json.load(sys.stdin); b=d.get("binding", ""); sys.exit("Both verified OIDC identities and demos must pass preflight") if d.get("identity_verified") is not True or d.get("testers") != 2 or not re.fullmatch("[0-9a-f]{64}", b) else print(b)')
+    binding=$(printf '%s\n' "$before" | python3 -c 'import json,re,sys; d=json.load(sys.stdin); b=d.get("binding", ""); sys.exit("Both pinned accounts, ordinary tracked sessions and demos must pass preflight") if d.get("identity_verified") is not True or d.get("testers") != 2 or not re.fullmatch("[0-9a-f]{64}", b) else print(b)')
     operate --action activate --telegram-id "$ids" --seed-sha256 "$seed" --binding "$binding" >/dev/null
     status | show_state active
     ;;

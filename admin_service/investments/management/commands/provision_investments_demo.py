@@ -179,10 +179,10 @@ def _readback(uid, scope, key, package, marks):
     _valuation(state, package, marks)
 
 
-def _provision(cohort, packages, marks, digest, *, apply):
+def _provision(cohort, packages, marks, digest, *, apply, verify_actors=_verified_actors):
     key = 'investments-demo-v1:' + digest
     with transaction.atomic():
-        timestamps = _verified_actors(cohort, locked=apply)
+        timestamps = verify_actors(cohort, locked=apply)
         actors = [uid for uid, _ in cohort]
         existing = {scope.owner_user_id: scope for scope in _select(InvestmentScope.objects.filter(
             owner_user_id__in=actors, family_id__isnull=True, is_demo=True,
