@@ -248,7 +248,7 @@ services:
       - -m
       - common.readiness
       - beat
-      interval: 20s
+      interval: 19s
       timeout: 10s
       retries: 4
       start_period: 30s
