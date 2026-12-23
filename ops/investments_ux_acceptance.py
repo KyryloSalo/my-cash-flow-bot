@@ -15,6 +15,7 @@ CHART_MARKUP = '''<section id="mobileHistory" style="width:350px">
     <div class="portfolio-area-scrub" role="slider"></div>
     <output><span></span><strong></strong></output>
     <div class="portfolio-event-timeline"></div></div>
+  <p class="portfolio-area-legend" hidden></p>
   <p class="portfolio-area-empty" role="status" hidden></p>
   <button class="chart-unplotted-trades" hidden></button>
   <dialog class="portfolio-trade-sheet" id="portfolioTradeSheet"><strong id="portfolioTradeTitle"></strong><div class="history-trades-detail"></div></dialog>
@@ -36,7 +37,8 @@ def skeleton_acceptance():
             page.wait_for_timeout(650)
             after = line.evaluate('node=>parseFloat(getComputedStyle(node).opacity)')
             assert abs(after-before) >= .025, f'skeleton is not visibly pulsing: {before}, {after}'
-            assert page.locator('.pwa-skeleton--dashboard').bounding_box()['height'] >= 500
+            box = page.locator('.pwa-skeleton--dashboard').bounding_box()
+            assert box is not None and box['height'] >= 500
             page.emulate_media(reduced_motion='reduce')
             assert line.evaluate('node=>getComputedStyle(node).animationName') == 'none'
         finally:

@@ -506,6 +506,12 @@ body.calm-fintech-v2 #investmentsApp .page { max-width: none; }
   box-shadow: var(--vydno-folio-elevated);
 }
 #investmentsApp #invDialog::backdrop { background: var(--vydno-folio-scrim); }
+/* Only the protected fallback dock is visible while CAPITAL is mounting. */
+body.calm-fintech-v2:has(.mode-switch):has([data-investments-demo] #investmentsApp.is-active:not(.capital-ready)) .bottom-nav [data-inv-nav].nav-btn span {
+  white-space: nowrap;
+  letter-spacing: -.18px;
+  font-size: clamp(10px, 3vw, 11px);
+}
 #investmentsApp #invDialog:modal .inv-dialog-head { background: var(--vydno-folio-paper); }
 #investmentsApp :is(.inv-position-overview, .inv-trade-total, .inv-asset-wallet, .inv-trade-cash) {
   border-color: var(--vydno-folio-rule);

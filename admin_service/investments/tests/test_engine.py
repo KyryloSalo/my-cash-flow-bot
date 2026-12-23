@@ -3,7 +3,7 @@ from copy import deepcopy
 from decimal import Decimal
 import unittest
 
-from investments.engine import DomainError, annual_tax, replay
+from investments.engine import DomainError, _InsufficientCash, annual_tax, replay
 
 
 def rate(day, currency, value):
@@ -107,6 +107,36 @@ class EngineTests(unittest.TestCase):
                         override=True, confirmed=True)
         result = replay([TRADES[0]], {"2025-01-01|USD": snapshot})
         self.assertMoney(result["positions"][0]["cost_uah"], "8080")
+
+    def test_backdated_top_up_covers_future_trough_without_changing_first_rejection(self):
+        rows = [event('open', 'deposit', '2026-12-02', amount='7371.5922292147'),
+                trade('buy', 'buy', '2026-12-03', '10', '780.00'),
+                trade('next', 'buy', '2026-12-04', '1', '780.00'),
+                event('income', 'deposit', '2026-12-05', amount='2000')]
+        saved = deepcopy(rows)
+        with self.assertRaises(_InsufficientCash) as caught:
+            replay(rows, {}, cash_mode='complete')
+        exc = caught.exception
+        self.assertEqual((exc.code, exc.event_id, exc.currency, exc.date),
+                         ('insufficient_cash', 'buy', 'USD', '2026-12-03'))
+        self.assertEqual(exc.shortfall, '1208.4077707853')
+        with self.assertRaises(_InsufficientCash) as remaining:
+            replay([event('low', 'deposit', '2026-12-01', amount='1208.40'), *rows], {}, cash_mode='complete')
+        self.assertEqual(remaining.exception.date, '2026-12-04')
+        ok = replay([event('fund', 'deposit', '2026-12-01', amount='1208.41'), *rows], {}, cash_mode='complete')
+        self.assertMoney(ok['cash']['broker-a']['USD'], '2000.0022292147')
+        self.assertEqual(rows, saved)
+
+    def test_deficit_includes_later_fee_but_not_other_account_or_currency(self):
+        unit = trade('buy', 'buy', '2026-12-02', '1', '70.00', '2.25')
+        unit['fees'][0]['paid_date'] = '2026-12-05'
+        rows = [unit, event('open', 'deposit', '2026-12-01', amount='60'),
+                trade('other', 'buy', '2026-12-03', '1', '900', account_id='broker-b'),
+                event('eur', 'withdrawal', '2026-12-04', currency='EUR', amount='500')]
+        with self.assertRaises(_InsufficientCash) as caught:
+            replay(rows, {}, cash_mode='complete')
+        self.assertEqual((caught.exception.event_id, caught.exception.currency, caught.exception.shortfall),
+                         ('buy', 'USD', '12.25'))
 
     def test_complete_cash_checks_each_currency(self):
         with self.assertRaises(DomainError) as caught:

@@ -38,7 +38,7 @@
 
   function closeDraft(force) {
     if (!dialog?.open) return true;
-    const dirty = edited.has(dialog.querySelector('form')) || dialog.querySelector('#invConfirm, .inv-trade-review');
+    const dirty = edited.has(dialog.querySelector('form')) || dialog.querySelector('#invConfirm, .inv-trade-review, .quick-picker[data-user-edited], .quick-trade[data-user-edited]');
     if (!force && dirty && !window.confirm('Є незбережений запис. Відкинути введене й перейти?')) return false;
     dialog.close();
     root.classList.remove('mobile-add-page');

@@ -145,6 +145,8 @@ def _validate_command(scope, command, user_id, *, resources=None):
         return Instrument.objects.filter(scope=scope, pk=identifier, voided_at__isnull=True).exists()
     if not isinstance(command, dict) or command.get("action") not in _ACTIONS or not isinstance(command.get("data"), dict): raise DomainError("invalid_command", "A command action and data object are required.")
     action, data = command["action"], command["data"]
+    from .inline_purchase import validate_private_fields
+    validate_private_fields(scope, command)
     if scope.is_demo and (action in {"legacy_link", "profile"} or data.get("linked_account_id") is not None or data.get("source_account_id") is not None):
         raise DomainError("demo_no_primary_accounts", "Demo operations cannot use real accounts or tax profiles.")
     if "append_in_day" in command and (command["append_in_day"] is not True or action != "event" or data.get("kind") not in {"buy", "sell", "deposit"} or command.get("event_id") or command.get("delete")):
@@ -201,7 +203,9 @@ def _validate_command(scope, command, user_id, *, resources=None):
             data["destination_owner_id"] = destination.owner_user_id
         iso_date(data.get("trade_date"), "trade_date")
         if data["kind"] in {"buy", "sell", "opening_position", "position_transfer", "split", "reverse_split", "dividend", "dividend_correction"}:
-            if not data.get("instrument_id") and data.get("binance_symbol"):
+            if data.get('new_instrument') and scope.is_demo:
+                pass  # Resolved only inside the commit transaction.
+            elif not data.get("instrument_id") and data.get("binance_symbol"):
                 try:
                     from .binance import resolve_symbol
                     data["_binance_listing"] = resolve_symbol(data["binance_symbol"])
@@ -348,7 +352,8 @@ def market_valuations(projection):
     from .portfolio_history import intraday_portfolio
     result['portfolio_intraday'] = intraday_portfolio({**result, 'accounts': history_accounts})
     from .dashboard_periods import dashboard_periods
-    result['dashboard_periods'] = dashboard_periods(result, today)
+    from .demo import demo_selected
+    result['dashboard_periods'] = dashboard_periods(result, today, private_dates=demo_selected())
     from .asset_history import asset_price_histories
     result['asset_price_histories'] = asset_price_histories(result)
     from .chart_trades import chart_trades
@@ -513,6 +518,10 @@ def prepare(user_id, payload, *, family_id=None, compact=False):
                              and type(fee.get("sequence")) is int and fee["sequence"] >= 0)
             command["data"]["sequence"] = max(sequences, default=-1) + 1
         event = dict(command["data"]); event.update(id=str(command.get("event_id", "preview")), account_id=str(event["account_id"]), kind=event["kind"], trade_date=event["trade_date"])
+        if event.get('new_instrument'):
+            from .inline_purchase import existing_instrument
+            existing = existing_instrument(scope, event['new_instrument'])
+            event['instrument_id'] = str(existing.pk) if existing else 'inline:preview'
         if not event.get('instrument_id') and event.get('_binance_listing'):
             event['instrument_id'] = 'binance:' + event['_binance_listing']['base_asset']
         existing_id = str(command.get("event_id", ""))
@@ -597,6 +606,17 @@ def _commit_atomic(user_id, command, *, key, expected_revision, family_id=None, 
             return receipt.result
         if expected_revision != scope.revision: raise DomainError("revision_conflict", "Investment state has changed.")
         action, data = command["action"], command["data"]
+        if action == 'event' and isinstance(data, dict) and 'new_instrument' in data:
+            _validate_command(scope, command, user_id)
+            from .inline_purchase import existing_instrument
+            spec = data['new_instrument']
+            instrument_obj = existing_instrument(scope, spec)
+            if instrument_obj is None:
+                instrument_obj = Instrument.objects.create(scope=scope, owner_user_id=int(user_id), family_id=scope.family_id,
+                    name=spec['name'], asset_type=spec['asset_type'], isin=spec.get('isin', ''),
+                    listings=[{k: spec.get(k, '') for k in ('ticker', 'currency', 'exchange')}])
+            data['instrument_id'] = str(instrument_obj.pk)
+            data.pop('new_instrument')
         if action == "event" and not command.get("delete") and isinstance(data, dict) and not data.get("instrument_id") and data.get("binance_symbol"):
             from .binance import resolve_symbol
             try:
@@ -715,5 +735,7 @@ def _commit_atomic(user_id, command, *, key, expected_revision, family_id=None, 
         # its paginated authenticated target. Never serialize the whole ledger
         # or replay it a second time just to acknowledge a successful write.
         result = {"confirmed": True, "revision": scope.revision, "scope_id": str(scope.pk)} if compact else state(user_id, family_id=family_id)
+        if compact and scope.is_demo and action == 'event' and not command.get('delete') and data.get('instrument_id'):
+            result['instrument_id'] = data['instrument_id']
         IdempotencyReceipt.objects.create(scope=scope, actor_user_id=int(user_id), key=key, digest=digest, result=result)
         return result

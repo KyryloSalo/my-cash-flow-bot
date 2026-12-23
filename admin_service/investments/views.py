@@ -53,7 +53,12 @@ def _body(request):
 
 
 def _error(error):
-    return JsonResponse({"error": {"code": error.code, "message": str(error), "field": error.field}}, status=400)
+    result = {"code": error.code, "message": str(error), "field": error.field}
+    if demo_selected() and error.code == 'insufficient_cash':
+        for key in ('shortfall', 'currency', 'date'):
+            if hasattr(error, key):
+                result[key] = getattr(error, key)
+    return JsonResponse({"error": result}, status=400)
 
 
 def _tax_unavailable():
@@ -183,7 +188,7 @@ def state(request):
             raise DomainError("scope_changed", "Your financial context changed. Refresh again.")
         if "page" in request.GET:
             from .paging import page_state
-            result = page_state(result, request.GET)
+            result = page_state(result, request.GET, private_dates=demo_selected())
         result["scope"] = {"type": "family" if family_id is not None else "personal", "family_id": family_id}
         return JsonResponse(result)
     except DomainError as exc:
@@ -252,6 +257,48 @@ def historical_rate(request):
 
 
 @never_cache
+@require_GET
+def trade_close(request):
+    actor = _access(request)
+    if isinstance(actor, HttpResponse):
+        return actor
+    if not demo_selected():
+        return JsonResponse({'error': {'code': 'canary_only'}}, status=404)
+    from .trade_close import historical_close, TradeCloseRateLimited
+    from .models import Instrument
+    from .services import _scope, _assert_access
+    try:
+        scope = _scope(actor.pk, None)
+        _assert_access(scope, actor.pk, None)
+        provider, symbol, currency, day = (request.GET.get(k, '') for k in ('provider', 'symbol', 'currency', 'date'))
+        iid = request.GET.get('instrument_id')
+        if iid:
+            from uuid import UUID
+            try:
+                identifier = UUID(iid)
+            except (ValueError, TypeError, AttributeError) as exc:
+                raise DomainError('invalid_instrument', 'Оберіть інструмент.') from exc
+            instrument = Instrument.objects.filter(scope=scope, pk=identifier, voided_at__isnull=True).first()
+            listings = instrument.listings if instrument and isinstance(instrument.listings, list) else []
+            if not any(isinstance(row, dict) and row.get('ticker') == symbol and row.get('currency') == currency
+                       and str(row.get('exchange', '')).lower() == provider for row in listings):
+                raise DomainError('forbidden', 'Лістинг недоступний у цьому портфелі.')
+        retry = quote_retry_after(actor.pk)
+        if retry:
+            return JsonResponse(dict(status='retry', date=day, price='', currency=currency, source=provider, symbol=symbol),
+                                status=429, headers={'Retry-After': str(retry)})
+        if request.GET.get('interval') == '5m' and iid:
+            from .trade_close import intraday_prices
+            return JsonResponse(intraday_prices(provider, symbol, currency))
+        return JsonResponse(historical_close(provider, symbol, currency, day))
+    except TradeCloseRateLimited as exc:
+        return JsonResponse(dict(status='retry', date=day, price='', currency=currency, source=provider, symbol=symbol),
+                            status=429, headers={'Retry-After': exc.retry_after})
+    except (DomainError, YahooQuoteError) as exc:
+        return _error(exc if isinstance(exc, DomainError) else DomainError('invalid_quote', 'Перевірте лістинг і валюту.'))
+
+
+@never_cache
 @require_POST
 def tax_preview(request):
     actor = _access(request)
@@ -296,7 +343,7 @@ def _download(content, filename, content_type):
     return response
 
 
-def _export_events(data, filters):
+def _export_events(data, filters, *, journal=None):
     from .filters import event_matches_accounts
     if not isinstance(filters, dict):
         raise DomainError("invalid_filter", "Expected export filters.")
@@ -310,7 +357,12 @@ def _export_events(data, filters):
     year = filters.get("year")
     if year is not None and (type(year) is not int or not 1900 <= year <= 9999):
         raise DomainError("invalid_filter", "Choose a valid export year.")
-    return [row for row in data.get("events", [])
+    rows = data.get("events", [])
+    if journal is not None:
+        from .paging import journal_predicates
+        _, matches = journal_predicates(data, journal, private_dates=True)
+        rows = [row for row in rows if matches(row)]
+    return [row for row in rows
             if event_matches_accounts(row, selected["account_ids"])
             and (not selected["instrument_ids"] or row.get("instrument_id") in selected["instrument_ids"])
             and (year is None or str(row.get("trade_date", "")).startswith(str(year) + "-"))]
@@ -347,7 +399,10 @@ def export_data(request):
                 if len(year) != 4 or not year.isascii() or not year.isdecimal():
                     raise DomainError("invalid_filter", "Choose a valid export year.")
                 filters["year"] = int(year)
-        events = _export_events(data, filters)
+        journal = None
+        if request.method == "GET" and demo_selected():
+            journal = {key: payload.get(key, "") for key in ("from", "to", "kind", "search")}
+        events = _export_events(data, filters, journal=journal)
         export_data = {**data, "events": events}
         family_id = _family_scope(actor)
         package = build_export_package(export_data, scope={"type": "family" if family_id is not None else "personal",

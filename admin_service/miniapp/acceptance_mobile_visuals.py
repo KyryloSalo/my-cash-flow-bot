@@ -7,18 +7,21 @@ from __future__ import annotations
 
 import hashlib
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from urllib.parse import urlsplit
 from unittest.mock import patch
 
+from django.db import connection, connections, transaction
 from django.utils import timezone
 from playwright.sync_api import sync_playwright, expect
 
 from accounts.models import Account
 from investments import services
 from investments.models import Instrument, InvestmentAccount, InvestmentEvent, InvestmentScope, PriceSnapshot
+from miniapp.acceptance_capital_scale import instrument as observe_capital, measured, select_period, verify_geometry
 from miniapp.acceptance_mode_navigation import CanaryModeBrowserAcceptance
 
 
@@ -84,6 +87,17 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
             models = (Account, InvestmentScope, InvestmentAccount, Instrument, InvestmentEvent, PriceSnapshot)
             return tuple((model.__name__, list(model.objects.order_by('pk').values())) for model in models)
         before = financial_snapshot()
+
+        def readback():
+            # Playwright owns the event loop on the test thread. Read the same
+            # disposable database through a separate, read-only connection.
+            try:
+                with transaction.atomic():
+                    with connection.cursor() as cursor:
+                        cursor.execute('SET TRANSACTION READ ONLY')
+                    return financial_snapshot()
+            finally:
+                connections.close_all()
         original = services.market_valuations
 
         def synthetic_history(projection):
@@ -164,12 +178,124 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
             finally:
                 context.close()
 
-        with patch.object(services, 'market_valuations', side_effect=synthetic_history), sync_playwright() as pw:
+        def check_capital(browser, width, height, actor):
+            # Required primary path: unmodified app assets, ordinary entry and real
+            # scoped response. A fallback or an invisible legacy chart cannot pass.
+            ctx = browser.new_context(viewport={'width': width, 'height': height}, is_mobile=True,
+                                      has_touch=True, service_workers='block', reduced_motion='reduce')
+            try:
+                ctx.add_cookies([sessions[actor]])
+                page = ctx.new_page()
+                page.set_default_timeout(15000)
+                errors, writes = [], []
+                page.on('pageerror', lambda exc: errors.append(exc.name))
+                page.on('request', lambda r: writes.append(r.method) if '/app/api/investments/' in r.url
+                        and r.method not in ('GET', 'HEAD', 'OPTIONS') else None)
+                page.route('**/*', lambda r: r.continue_() if r.request.url.startswith(
+                    self.live_server_url + '/') else r.abort())
+                observe_capital(page)
+                page.goto(self.live_server_url + '/app/?source=pwa', wait_until='networkidle')
+                app = page.locator('#investmentsApp.capital-ready vydno-capital')
+                chart = app.locator('.hero .chart')
+                rows = app.locator('.holdings button.asset')
+
+                def enter():
+                    with page.expect_response(lambda r: '/app/api/investments/state/' in r.url) as state:
+                        page.locator('#modeInvestmentsLink').tap()
+                    self.assertEqual(state.value.status, 200)
+                    data = state.value.json()
+                    self.assertEqual(len(data['positions']), 10)
+                    self.assertEqual(len(data['events']), 10)
+                    self.assertEqual(len(data['portfolio_history']['points']), 16)
+                    expect(chart).to_be_visible()
+                    expect(page.locator('#mobileHistory .portfolio-area-frame')).not_to_be_visible()
+                    expect(app.locator('footer')).to_be_visible()
+                    expect(rows).to_have_count(10)
+                    self.assertEqual(set(rows.evaluate_all('rs=>rs.map(r=>r.querySelector("b").innerText)')), set(symbols))
+                    return data
+
+                data = enter()
+                select_period(page, 'home', 'all')
+                expect(app.locator('.hero .ranges [aria-pressed=true]')).to_have_count(1)
+                expect(app.locator('[data-a="range:home:5"]')).to_have_attribute('aria-pressed', 'true')
+                actual = measured(page)
+                expected = [{'date': p['date'], 'value': p['positions'][0]['market_value_usd']}
+                            for p in data['portfolio_history']['points']]
+                self.assertEqual(actual['rows'], expected)
+                self.assertEqual([r['date'] for r in actual['rows'] if r['value'] is None],
+                                 [(start + timedelta(days=50)).isoformat()])
+                verify_geometry(self, actual)
+                self.assertEqual(len(actual['tradeLabels']), 10)
+                self.assertTrue(0 <= actual['zero'] <= actual['pane'])
+                self.assertLessEqual(actual['pane'], 180)
+                self.assertAlmostEqual(chart.bounding_box()['height'], max(168, height * .24), delta=1)
+                # The SVG reserves 24 px for the inset and 33 px for dates/trades.
+                # Compare the actual data span with the plot, not the controls.
+                ys = [sample['y'] for sample in actual['samples'] if sample['y'] is not None]
+                span = (max(ys) - min(ys)) / (actual['pane'] - 24)
+                self.assertTrue(.10 < span < .25, actual)
+                self.assertTrue(app.evaluate('el => el.scrollWidth <= el.clientWidth && document.documentElement.scrollWidth <= innerWidth'))
+                chart.focus()
+                for i, point in enumerate(expected):
+                    chart.press('Home' if i == 0 else 'ArrowRight')
+                    readout = chart.locator('.tip')
+                    expect(readout).to_be_visible()
+                    text = readout.inner_text().replace('\u00a0', ' ').replace('\u202f', ' ')
+                    number = point['value']
+                    label = 'Немає оцінки' if number is None else f'{int(number):,}'.replace(',', ' ') + ',00 USD'
+                    self.assertEqual(text, point['date'] + ' · ' + label)
+                chart.press('End')
+                expect(chart.locator('.tip')).to_contain_text('119')
+                expect(chart.locator('.tip')).to_contain_text('USD')
+                chart.press('Escape')
+                expect(chart.locator('.tip')).to_be_hidden()
+                if captures:
+                    page.screenshot(path=str(Path(captures) / f'chromium-{width}-capital-dashboard.png'), animations='disabled')
+                app.locator('footer .add').tap()
+                expect(page.locator('#invDialog[open]')).to_be_visible()
+                page.locator('#invClose').tap()
+                expect(page.locator('#invDialog')).to_be_hidden()
+                expect(app.locator('footer [data-a="page:home"]')).to_have_attribute('aria-current', 'page')
+                app.evaluate('el=>{el.scrollTop=el.scrollHeight}')
+                page.evaluate('() => new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(()=>done(true))))')
+                last = rows.last
+                selected = last.get_attribute('data-a').removeprefix('asset:')
+                box, nav = last.bounding_box(), app.locator('footer').bounding_box()
+                self.assertGreaterEqual(box['y'], 0)
+                self.assertLessEqual(box['y'] + box['height'], nav['y'] - 8)
+                self.assertLessEqual(nav['y'] + nav['height'], height + 1)
+                if captures:
+                    page.screenshot(path=str(Path(captures) / f'chromium-{width}-capital-last-position.png'), animations='disabled')
+                last.tap()
+                expect(app.locator('#modal .panel')).to_be_visible()
+                app.locator(f'[data-a="detail:{selected}"]').tap()
+                expect(page.locator('#invDialog[open] .inv-position-detail')).to_be_visible()
+                expect(page.locator('#invPositionLots')).to_have_attribute('data-position-key', selected)
+                page.locator('#invClose').tap()
+                expect(page.locator('#invDialog')).to_be_hidden()
+                app.locator('[data-a="settings"]').tap()
+                app.locator('[data-a="finance"]').tap()
+                expect(page.locator('#dashboardApp')).to_be_visible()
+                self.assertEqual(enter()['revision'], data['revision'])
+                self.assertFalse(writes, writes)
+                self.assertFalse(errors, errors)
+                print('MOBILE_VISUAL_CAPITAL', width, 'positions=10 source=16 gap=1 return=ok writes=0', flush=True)
+            finally:
+                ctx.close()
+
+        with (ThreadPoolExecutor(1) as reader,
+              patch.object(services, 'market_valuations', side_effect=synthetic_history),
+              sync_playwright() as pw):
             browser = pw.chromium.launch(headless=True, args=['--disable-gpu'])
             try:
                 for width, height, actor in ((390, 844, 0), (320, 700, 1), (360, 744, 2)):
                     if actor < 2 and baseline_assets:
                         capture_baseline(browser, width, height, sessions[actor])
+                    if actor < 2:
+                        check_capital(browser, width, height, actor)
+                        self.assertEqual(before, reader.submit(readback).result(timeout=10))
+                    # Separate context: test the shipped fallback when the private
+                    # stylesheet is unavailable. Retain all legacy assertions below.
                     context = browser.new_context(viewport={'width': width, 'height': height},
                         is_mobile=True, has_touch=True, service_workers='block', reduced_motion='reduce')
                     try:
@@ -178,6 +304,12 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                         page.set_default_timeout(15000)
                         page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(
                             self.live_server_url + '/') else route.abort())
+                        missing_styles = []
+                        if actor < 2:
+                            def unavailable(route):
+                                missing_styles.append(urlsplit(route.request.url).path)
+                                route.abort('failed')
+                            page.route('**/static/miniapp/capital.css*', unavailable)
                         errors = []
                         page.on('pageerror', lambda error: errors.append(error.name))
                         page.goto(self.live_server_url + '/app/?source=pwa', wait_until='networkidle')
@@ -195,6 +327,8 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                         self.assertEqual(len(data['positions']), 10)
                         self.assertEqual(len(data['events']), 10)
                         self.assertEqual(len(data['portfolio_history']['points']), 16)
+                        self.assertIn('/static/miniapp/capital.css', missing_styles)
+                        expect(page.locator('#investmentsApp.capital-ready')).to_have_count(0)
                         expect(page.locator('#mobileHistory .portfolio-area-frame')).to_be_visible()
                         expect(page.locator('#invPortfolio .dashboard-assets > .asset-bars > li')).to_have_count(5)
                         expect(page.locator('#mobileHistory .portfolio-area-legend')).to_be_visible()
@@ -228,8 +362,9 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                         scrub = page.locator('#mobileHistory .portfolio-area-scrub')
                         scrub.focus()
                         scrub.press('End')
-                        self.assertIn('119', scrub.get_attribute('aria-valuetext'))
-                        self.assertIn('USD', scrub.get_attribute('aria-valuetext'))
+                        readout = scrub.get_attribute('aria-valuetext') or ''
+                        self.assertIn('119', readout)
+                        self.assertIn('USD', readout)
                         scrub.press('Escape')
                         page.evaluate('document.activeElement?.blur()')
                         self.assertFalse(scrub.evaluate('(element) => element === document.activeElement'))
@@ -256,6 +391,8 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                         page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
                         bounds = last.bounding_box()
                         nav = page.locator('.bottom-nav').bounding_box()
+                        if bounds is None or nav is None:
+                            self.fail('Missing holding or bottom navigation bounds')
                         self.assertGreaterEqual(bounds['y'], 0, (width, bounds, nav))
                         self.assertLessEqual(bounds['y'] + bounds['height'], nav['y'] - 8,
                             (width, bounds, nav))
