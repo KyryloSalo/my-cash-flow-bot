@@ -392,6 +392,11 @@ html:has([data-investments-demo] #investmentsApp.is-active.capital-ready) {scrol
   #investmentsApp.capital-ready #invDialog:modal .quick-trade .actions .inv-warning {padding-block:6px;margin-block:8px}
   #investmentsApp.capital-ready #invDialog:modal .quick-trade .actions:has(.inv-warning) .quick-total {margin-bottom:8px}
 }
+/* Expanded trades need space for the editable fee as well as the preview warning. */
+@media(max-width:800px){
+  #investmentsApp.capital-ready #invDialog:modal [data-simple-trade]:has(.quick-extra[open]) > .panelbody > .stack {gap:8px}
+  #investmentsApp.capital-ready #invDialog:modal [data-simple-trade]:has(.quick-extra[open]) .actions .inv-warning {padding-block:6px;margin-block:8px}
+}
 @media(min-width:801px){
   #investmentsApp.capital-ready #invDialog[open]:has(.quick-picker,.quick-trade){height:auto;max-height:92dvh}
   /* With both insets set, auto stretches a short cash form below its actions. */

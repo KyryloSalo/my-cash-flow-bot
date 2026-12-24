@@ -270,6 +270,16 @@
       const back = form.querySelector('[data-reselect]'), changed = form.querySelector('[data-changed]');
       const current = captureDialog(), live = () => current() && form.isConnected;
       if (manual) f.asset_type.value = draft.asset_type || '';
+      // A late preview can shrink the scroll pane after the browser revealed the fee.
+      // Move only that pane, never the page, focus or another field being edited.
+      const extraFields = form.querySelector('.quick-extra');
+      function revealFee() {
+        if (!live() || !extraFields.open || !root.classList.contains('capital-ready')) return;
+        const pane = form.querySelector('.panelbody');
+        const clipped = f.fee_amount.getBoundingClientRect().bottom - pane.getBoundingClientRect().bottom;
+        if (clipped > -8) pane.scrollTop += Math.ceil(clipped + 8);
+      }
+      extraFields.addEventListener('toggle', revealFee);
       const code = () => listing.currency || f.currency.value.trim().toUpperCase();
       const decimal = field => field.value.trim().replace(/[\s\u00a0\u202f]/g,'').replace(',', '.');
       const short = date => `${date.slice(8)}.${date.slice(5,7)}`;
@@ -377,6 +387,9 @@
         summary.innerHTML = (info.length ? `<small>${info.join(' · ')}</small>` : '') +
           `<div class="split quick-total"><span class="muted">${buy || total.startsWith('-') ? 'До сплати' : 'До отримання'}</span><h2>${tradeMoney(total.replace(/^-/,'') ,cmd.data.currency)}</h2></div>` +
           (extra.length ? `<small>Окремо до сплати: ${extra.join(', ')}</small>` : '') + warningsHTML(warnings);
+        if (document.activeElement === f.fee_amount || document.activeElement === extraFields.querySelector('summary')) {
+          revealFee();
+        }
       }
       function fail(message) { error.hidden = false; error.textContent = message; }
       function schedule() {

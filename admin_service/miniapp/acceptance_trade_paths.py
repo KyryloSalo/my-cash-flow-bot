@@ -71,6 +71,36 @@ def geometry(page, folder, engine):
     print('TRADE', engine, 'confirmation hit-tested: 320, compact height, landscape and larger text', flush=True)
 
 
+def check_fee_view(page, form, folder, engine):
+    # The asynchronous preview grows the footer *after* the browser focuses the fee.
+    # Check the initial view, without Playwright scrolling the input back into view.
+    fee = form.locator('[name=fee_amount]')
+    for width, height in ((360, 800), (390, 844), (320, 640)):
+        page.set_viewport_size({'width': width, 'height': height})
+        page.wait_for_function('w => innerWidth === w', arg=width)
+        form.locator('summary').click()
+        fee.fill('1')
+        expect(form.locator('[data-summary]')).to_contain_text('Комісія 1,00 USD')
+        expect(form.locator('[type=submit]')).to_be_enabled()
+        page.evaluate('document.fonts.ready.then(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))))')
+        page.screenshot(path=folder/f'{engine}-fee-{width}.png', animations='disabled')
+        visible = fee.evaluate('''input => {
+            const box = input.getBoundingClientRect();
+            const label = input.closest('label').getBoundingClientRect();
+            const body = input.closest('.panelbody').getBoundingClientRect();
+            const actions = input.form.querySelector('.actions').getBoundingClientRect();
+            const hit = y => document.elementFromPoint(box.x + box.width/2, y) === input;
+            return [label.top - body.top, Math.min(body.bottom, actions.top, innerHeight) - box.bottom,
+                    hit(box.top + 2), hit(box.bottom - 2)];
+        }''')
+        top, bottom, hit_top, hit_bottom = visible
+        assert top >= 0 and bottom >= 0 and hit_top and hit_bottom, (engine, width, 'fee clipped', visible)
+        fee.fill('')
+        form.locator('summary').click()
+        expect(form.locator('[type=submit]')).to_be_enabled()
+    page.set_viewport_size({'width': 390, 'height': 844})
+
+
 def picker(page, folder, engine):
     loc = page.locator
     search = loc('#invAddAssetSearch')
@@ -199,6 +229,7 @@ def picker(page, folder, engine):
             const action = button.getBoundingClientRect();
             return action.top >= value.bottom ? null : action.left - value.right;
         }''')
+        check_fee_view(page, form, folder, engine)
     form.locator('[name=quantity]').fill('100')
     expect(loc('#invFormError')).to_contain_text(re.compile(r'Не вистачає .+USD'))
     if capital(page):
