@@ -71,6 +71,17 @@ def geometry(page, folder, engine):
     print('TRADE', engine, 'confirmation hit-tested: 320, compact height, landscape and larger text', flush=True)
 
 
+def check_desktop_bottom(page, last_control, engine):
+    page.set_viewport_size({'width': 1440, 'height': 1000})
+    page.wait_for_function('() => innerWidth === 1440 && innerHeight === 1000 && document.fonts.status === "loaded"')
+    gap, center = last_control.evaluate('''control => {
+        const dialog = control.closest('dialog').getBoundingClientRect();
+        return [dialog.bottom - control.getBoundingClientRect().bottom, dialog.top + dialog.bottom - innerHeight];
+    }''')
+    assert 0 <= gap <= 26 and abs(center) <= 1, (engine, 'desktop dialog bottom', gap, center)
+    page.set_viewport_size({'width': 390, 'height': 844})
+
+
 def check_fee_view(page, form, folder, engine):
     # The asynchronous preview grows the footer *after* the browser focuses the fee.
     # Check the initial view, without Playwright scrolling the input back into view.
@@ -121,6 +132,8 @@ def picker(page, folder, engine):
         expect(local).to_have_count(1)
     search.fill('Unknown fixture')
     expect(loc('#invAddAssetStatus')).to_have_text('Збігів немає.')
+    if capital(page):
+        check_desktop_bottom(page, loc('[data-manual]'), engine)
     loc('[data-manual]').click()
     if capital(page):
         own = loc('#invOwnAsset')
@@ -229,6 +242,7 @@ def picker(page, folder, engine):
             const action = button.getBoundingClientRect();
             return action.top >= value.bottom ? null : action.left - value.right;
         }''')
+        check_desktop_bottom(page, form.locator('[type=submit]'), engine)
         check_fee_view(page, form, folder, engine)
     form.locator('[name=quantity]').fill('100')
     expect(loc('#invFormError')).to_contain_text(re.compile(r'Не вистачає .+USD'))

@@ -399,8 +399,9 @@ html:has([data-investments-demo] #investmentsApp.is-active.capital-ready) {scrol
 }
 @media(min-width:801px){
   #investmentsApp.capital-ready #invDialog[open]:has(.quick-picker,.quick-trade){height:auto;max-height:92dvh}
-  /* With both insets set, auto stretches a short cash form below its actions. */
-  #investmentsApp.capital-ready #invDialog:modal[open]:has([data-capital-flow]:not([data-capital-flow=account])) {height:fit-content}
+  /* With both insets set, auto stretches short forms and search results. */
+  #investmentsApp.capital-ready #invDialog:modal[open]:has(.quick-picker,[data-simple-trade],[data-capital-edit],
+    [data-capital-flow]:not([data-capital-flow=account])) {height:fit-content}
   #investmentsApp.capital-ready #invDialog:modal #invDialogBody:has(.quick-trade,.quick-picker) {flex:0 1 auto}
   #investmentsApp.capital-ready #invDialog:modal :is(.quick-trade,.quick-picker) {flex:0 1 auto;height:auto}
   #investmentsApp.capital-ready #invDialog:modal .quick-trade > .actions {max-height:40dvh}
