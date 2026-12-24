@@ -11,6 +11,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("delivery_stages_candidate", ROOT / "ops/delivery.py")
+if spec is None or spec.loader is None:
+    raise ImportError("cannot load staged delivery CLI under test")
 delivery = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(delivery)
 
@@ -49,8 +51,10 @@ class StagedDeliveryTests(unittest.TestCase):
     def state(self):
         return json.loads((self.root / ".hermes/delivery/stage1/task.json").read_text(encoding="utf-8"))
 
-    def configure(self, integration=("r1",), production=("r2",), cohort="cohort-a"):
+    def configure(self, integration=("r1",), production=("r2",), cohort="cohort-a", local_command=None):
         args = ["--approval", "human authorized staged plan, NOT production approval", "--cohort", cohort]
+        if local_command is not None:
+            args += ["--local-acceptance-command", local_command]
         for requirement in integration:
             args += ["--integration-requirement", requirement]
         for requirement in production:
@@ -284,6 +288,64 @@ class StagedDeliveryTests(unittest.TestCase):
         for text in ("disproved one", "disproved two"):
             self.cli("record-diagnosis", "--text", text, "--result", "disproved")
         self.assertIn("reassess", self.cli("readiness", "--stage", "integration").stderr)
+
+    def test_local_route_requires_fresh_preflight_and_cannot_replace_production(self):
+        self.start()
+        self.assertEqual(self.cli("preflight").returncode, 0)
+        configured = self.configure(local_command="python loopback.py")
+        self.assertEqual(configured.returncode, 0, configured.stderr)
+        self.assertEqual(self.state()["acceptance_command"], "python smoke.py")
+        self.assertIn("preflight", self.cli("readiness", "--stage", "integration").stderr)
+        self.assertEqual(self.cli("preflight").returncode, 0)
+        self.assertEqual(self.check("unit", "unit").returncode, 0)
+        self.assertEqual(self.check("local", "acceptance", "local", "python smoke.py").returncode, 0)
+        self.assertEqual(self.accept("r1", "local").returncode, 0)
+        self.assertIn("local target", self.cli("readiness", "--stage", "integration").stderr)
+        self.assertEqual(self.check("local", "acceptance", "local", "python loopback.py").returncode, 0)
+        self.assertEqual(self.cli("readiness", "--stage", "integration").returncode, 0)
+        self.assertEqual(self.check("live", "acceptance", "production", "python loopback.py").returncode, 0)
+        self.assertEqual(self.accept("r2", "live").returncode, 0)
+        self.assertIn("production target", self.cli("readiness").stderr)
+        self.assertEqual(self.check("live", "acceptance", "production", "python smoke.py").returncode, 0)
+        self.assertIn("readback", self.cli("readiness").stderr)
+        for kind in ("runtime", "activation"):
+            self.assertEqual(self.check(kind, kind, "production").returncode, 0)
+        self.assertEqual(self.cli("record-release", "--active-revision", self.state()["candidate"],
+                                  "--cohort", "cohort-a", "--evidence", str(self.evidence("release")),
+                                  "--behavior-enabled", "--authoritative").returncode, 0)
+        self.assertEqual(self.cli("readiness").returncode, 0)
+        self.assertEqual(self.check("local", "acceptance", "local", "python smoke.py").returncode, 0)
+        self.assertIn("local target", self.cli("readiness").stderr)
+
+    def test_invalid_or_changed_local_command_fails_closed(self):
+        self.start()
+        self.assertNotEqual(self.configure(local_command="  ").returncode, 0)
+        self.assertEqual(self.configure(local_command="python loopback.py").returncode, 0)
+        self.assertEqual(self.cli("preflight").returncode, 0)
+        self.assertEqual(self.check("unit", "unit").returncode, 0)
+        self.assertEqual(self.check("local", "acceptance", "local", "python loopback.py").returncode, 0)
+        self.assertEqual(self.accept("r1", "local").returncode, 0)
+        self.assertEqual(self.cli("readiness", "--stage", "integration").returncode, 0)
+        current = self.state()
+        self.assertEqual(self.configure().returncode, 0)
+        self.assertIn("preflight", self.cli("readiness", "--stage", "integration").stderr)
+        for invalid in (None, [], "", "  ", "other"):
+            with self.subTest(invalid=invalid):
+                self.write_state(dict(current, gates=dict(current["gates"], local_acceptance_command=invalid)))
+                self.assertRegex(self.cli("readiness", "--stage", "integration").stderr, "preflight|staged gate")
+
+    def test_preflight_rejects_malformed_local_route_without_recording_it(self):
+        self.start()
+        self.assertEqual(self.configure(local_command="python loopback.py").returncode, 0)
+        current = self.state()
+        for malformed in (None, dict(current["gates"], local_acceptance_command=[])):
+            with self.subTest(malformed=malformed):
+                broken = dict(current, gates=malformed)
+                self.write_state(broken)
+                result = self.cli("preflight")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("staged gate", result.stderr)
+                self.assertEqual(self.state(), broken)
 
     def test_completion_requires_all_production_readback_guards(self):
         self.production_ready()
