@@ -192,6 +192,13 @@ def picker(page, folder, engine):
     form.locator('[name=trade_date]').fill('2026-12-04')
     expect(loc('#quickHint button')).to_be_visible()
     expect(form.locator('[name=price]')).to_have_value('800')
+    if capital(page):
+        # The restored price and its action must not read as one string.
+        quote_gap = loc('#quickHint button').evaluate('''button => {
+            const value = button.previousElementSibling.getBoundingClientRect();
+            const action = button.getBoundingClientRect();
+            return action.top >= value.bottom ? null : action.left - value.right;
+        }''')
     form.locator('[name=quantity]').fill('100')
     expect(loc('#invFormError')).to_contain_text(re.compile(r'Не вистачає .+USD'))
     if capital(page):
@@ -212,6 +219,21 @@ def picker(page, folder, engine):
         expect(form.locator('[name=amount]')).to_have_value(re.compile(r'^[0-9]+(?:[.,][0-9]+)?$'))
         expect(form.locator('[name=source_amount]')).to_have_value(form.locator('[name=amount]').input_value())
         expect(form.locator('[name=source_amount]')).not_to_be_visible()
+        # Measure the closed, initial form before expanding any additional fields.
+        page.set_viewport_size({'width': 1440, 'height': 1000})
+        page.wait_for_function('''() => innerWidth === 1440 && innerHeight === 1000 &&
+            getComputedStyle(document.querySelector('#invCommandForm .actions')).paddingTop === '15px' &&
+            document.fonts.status === 'loaded' ''')
+        offsets = form.locator('.actions').evaluate('''actions => {
+            const box = actions.closest('dialog').getBoundingClientRect();
+            const bottom = actions.getBoundingClientRect().bottom;
+            return [box.bottom - bottom, box.top + box.bottom - innerHeight];
+        }''')
+        assert all(abs(delta) <= 1 for delta in offsets), (engine, 'funding footer, centering', offsets)
+        assert quote_gap is None or quote_gap >= 4, (engine, 'quote action gap', quote_gap)
+        page.set_viewport_size({'width': 390, 'height': 844})
+        page.wait_for_function('''() => innerWidth === 390 &&
+            getComputedStyle(document.querySelector('#invCommandForm .actions')).paddingTop === '12px' ''')
     page.screenshot(path=folder/f'{engine}-deposit.png')
     loc('[data-broker-deposit-back]').click()
     expect(form.locator('[name=quantity]')).to_have_value('100')
