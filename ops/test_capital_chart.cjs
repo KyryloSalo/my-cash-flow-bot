@@ -45,6 +45,21 @@ test('geometry keeps all samples, separates unknowns and long gaps, handles zero
   assert.equal(chart.project(many,320,200,4).samples.length,499);
 });
 function descendants(n){return [n,...n.children.flatMap(descendants)];}
+test('fractional quantities keep their unit on unpriced and quoted trades',()=>{
+  const chart=load(), el=new Node('div',chart.document);
+  const trade={kind:'sell',instrument_id:'MSFT',currency:'USD',quantity:'2.2307137'};
+  const data={portfolio_history:{end:'2026-12-04'},
+    asset_price_histories:{'MSFT|USD':{status:'available',currency:'USD',points:[{date:'2026-12-04',price:'404.97'}]}},
+    chart_trades:[{...trade,id:'a',trade_date:'2026-12-03'},
+      {...trade,id:'b',kind:'buy',trade_date:'2026-12-04',quantity:'24.67577303'}]};
+  const cleanup=chart.mount(el,{data,instrumentId:'MSFT',currency:'USD',period:'all',amount:(v,c)=>`${v} ${c}`});
+  const buttons=descendants(el).filter(n=>n.tagName==='button');
+  assert.equal(buttons.length,2);
+  assert.match(buttons[0].textContent,/Без котирування · 2\.2307137\u00a0од\.$/);
+  assert.match(buttons[1].textContent,/24\.67577303\u00a0од\.$/);
+  for(const button of buttons) assert.equal(button.attrs['aria-label'],button.textContent);
+  cleanup();
+});
 test('mount renders scoped real history, every trade including missing quote, safe labels and cleanup',()=>{
   const chart=load();assert.equal(typeof chart.mount,'function');
   const el=new Node('div',chart.document), selected=[];

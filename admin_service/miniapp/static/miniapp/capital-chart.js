@@ -176,7 +176,7 @@
       trades.replaceChildren(summary);trades.hidden=!visibleOperations.length;summary.textContent='Угоди ('+visibleOperations.length+')';
       visibleOperations.forEach(e=>{
         const exact=!intraday && geometry.samples.find(p=>p.date===tradeDay(e) && p.y!==null);
-        const label=(e.kind==='buy'?'Купівля':'Продаж')+' · '+tradeDay(e)+(intraday?' · Без точного часу на графіку':exact?'':' · Без котирування')+(e.quantity!=null?' · '+e.quantity+' од.':'');
+        const label=(e.kind==='buy'?'Купівля':'Продаж')+' · '+tradeDay(e)+(intraday?' · Без точного часу на графіку':exact?'':' · Без котирування')+(e.quantity!=null?' · '+e.quantity+'\u00a0од.':'');
         const b=make('button',{type:'button','aria-label':label},label);
         Object.assign(b.style,{display:'block',minHeight:'44px',width:'100%',textAlign:'left',background:'white',overflowWrap:'anywhere'});
         b.addEventListener('click',()=>o.onEvent?.(e.id));trades.append(b);
