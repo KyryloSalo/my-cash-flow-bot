@@ -1454,16 +1454,31 @@
     for (const [key, label] of [["accounts", "Рахунків"], ["instruments", "Інструментів"], ["prices", "Котирувань"], ["rates", "Курсів"]]) {
       if (pack[key]?.length) counts.push([`${label} у пакеті`, pack[key].length]);
     }
+    const accounts = presentationState(state).accounts;
     const sample = proposed.slice(0, 3).map(row => {
       const asset = [...state.instruments, ...(pack.instruments || [])].find(item => item.id === row.instrument_id);
-      const broker = [...state.accounts, ...(pack.accounts || [])].find(item => item.id === row.account_id);
+      const broker = [...accounts, ...(pack.accounts || [])].find(item => item.id === row.account_id);
+      const result = state.replay?.events?.[row.id];
+      const fees = result?.fees ?? row.fees ?? [];
       const fields = [["Операція", esc(kinds[row.kind] || "Інша операція")], ["Дата", esc(dateText(row.trade_date))],
         ["Рахунок", esc(broker?.name || account(row.account_id))]];
       if (row.instrument_id) fields.push(["Актив", esc(asset?.listings?.find(item => item.currency === row.currency)?.ticker || asset?.name || ticker(row.instrument_id))]);
       if (row.quantity != null) fields.push(["Кількість", amount(row.quantity)]);
       if (row.price != null) fields.push(["Ціна за одиницю", tradeMoney(row.price, row.currency)]);
       if (row.amount != null) fields.push(["Сума", tradeMoney(row.amount, row.currency)]);
-      for (const fee of row.fees || []) fields.push(["Комісія", tradeMoney(fee.amount, fee.currency)]);
+      if (row.kind === 'dividend' || row.kind === 'interest') {
+        fields.push(['До утримань', tradeMoney(result?.gross ?? row.gross, row.currency)]);
+        const withheld = result?.withheld ?? row.withheld;
+        if (withheld != null && !isZero(withheld)) {
+          fields.push(['Утримано', tradeMoney(withheld, result?.withheld_currency ?? row.withheld_currency ?? row.currency)]);
+        }
+      }
+      for (const fee of fees) fields.push(["Комісія", tradeMoney(fee.amount, fee.currency)]);
+      if (row.kind === 'buy' && result?.gross != null && result.currency === row.currency) {
+        // Other currencies remain separate movements; never convert or sum them here.
+        const nativeFee = currencyTotals(fees)[row.currency] || '0';
+        fields.push([`Списання у ${row.currency}`, tradeMoney(decimalAdd(result.gross, nativeFee), row.currency)]);
+      }
       return rowsHTML(fields);
     });
     const warnings = new Map((state.warnings || []).map(item => [item.code, item]));

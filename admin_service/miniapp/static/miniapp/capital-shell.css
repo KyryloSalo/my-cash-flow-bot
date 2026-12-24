@@ -21,6 +21,14 @@ body:has([data-investments-demo] #investmentsApp.is-active.capital-ready) { over
 #investmentsApp.capital-ready #invClose {grid-column:3;display:grid;place-items:center;border:0;background:transparent;box-shadow:none;color:#172b29}
 #investmentsApp.capital-ready #invDialogBody {min-height:0;padding:20px 24px;overflow:auto;overscroll-behavior:contain}
 #investmentsApp.capital-ready #invDialogBody:has(.quick-picker,.quick-trade) {padding:0;display:flex;flex-direction:column;flex:1}
+#investmentsApp.capital-ready #invDialogBody:has(> [data-import-review]) {
+ display:flex;flex-direction:column;gap:12px;padding-bottom:max(16px,env(safe-area-inset-bottom));
+}
+#investmentsApp.capital-ready [data-import-review] {min-height:0;overflow:auto;overscroll-behavior:contain}
+#investmentsApp.capital-ready [data-import-review] .inv-breakdown > div {padding-block:4px}
+#investmentsApp.capital-ready [data-import-review] .inv-breakdown + .inv-breakdown {border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
+#investmentsApp.capital-ready [data-import-review] ~ .inv-actions {flex:none;margin:0;gap:8px}
+#investmentsApp.capital-ready [data-import-review] ~ .inv-actions > button {min-height:44px;flex:1 0 100%}
 @media(max-width:800px){
  #investmentsApp.capital-ready #invDialog[open] {margin:auto auto 0;width:100%;max-width:640px;max-height:94dvh;border-radius:23px 23px 0 0}
  #investmentsApp.capital-ready #invDialog[open]:has(.quick-picker,.quick-trade:not(#invOwnAsset,[data-capital-flow=account])){height:var(--capital-height,100dvh);max-height:var(--capital-height,100dvh);margin:0 auto;border-radius:0;padding-top:env(safe-area-inset-top);top:var(--capital-offset,0px)}
