@@ -72,7 +72,15 @@ Use manual server access only for an explicitly approved incident. Any emergency
 
 ## Current verified release
 
-Current MINOR **0.47.0**, verified December 16, 2026 UTC.
+Current MINOR **0.48.0**, deployed December 25, 2026 UTC. The Vydno.CAPITAL interface is restricted to the existing two personal demo profiles. This is not a general rollout.
+
+Production run `51811921445` deployed `d2f4acba1ce5b75216986a2889752950aa94feb7` from validation `51809233623`. Deploy, Promote and exact-SHA readback passed. The encrypted backup matched its off-host receipt. The public PWA and shipped assets were verified, as were both sealed grants, distinct demo scopes and denial of anonymous state/export requests. The testers' own sessions and visual acceptance remain separate.
+
+See `docs/releases/0.48.0-capital-canary.md` for evidence, access limits and rollback. Do not reactivate or reseed the cohort to update the UI. The guarded seven-file documentation manifest is not a deployment input.
+
+### Historical release 0.47.0
+
+Historical MINOR **0.47.0**, verified December 16, 2026 UTC.
 
 PRs #119–#122 shipped runtime `51dcbf0cdd17a82cb100b36d775ced7bc5887c1c` to production. Exact-SHA validation `49839620914` and production run `49918161440` succeeded, including deploy and Promote. Deployment artifact `17055959359` records `readback=passed` at `2026-12-16T22:42:07.120578+00:00` (December 17 in UTC+03:00). Encrypted off-host backup artifact `17057555096` was verified: 2,205,968 bytes; server/off-host SHA256 `43481188e1e3055ff6a5db0fe29eaad109d6fe7c179b5c259f5ba2c08e973be7`.
 
