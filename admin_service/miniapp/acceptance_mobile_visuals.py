@@ -228,7 +228,9 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                 self.assertEqual(len(actual['tradeLabels']), 10)
                 self.assertTrue(0 <= actual['zero'] <= actual['pane'])
                 self.assertLessEqual(actual['pane'], 180)
-                self.assertAlmostEqual(chart.bounding_box()['height'], max(168, height * .24), delta=1)
+                plot = chart.locator('.trade-plot').bounding_box()
+                self.assertAlmostEqual(plot['height'], max(168, height * .24), delta=1)
+                self.assertGreaterEqual(chart.locator('details').bounding_box()['y'], plot['y'] + plot['height'] - 1)
                 # The SVG reserves 24 px for the inset and 33 px for dates/trades.
                 # Compare the actual data span with the plot, not the controls.
                 ys = [sample['y'] for sample in actual['samples'] if sample['y'] is not None]

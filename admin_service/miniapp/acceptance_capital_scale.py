@@ -38,7 +38,8 @@ def measured(page):
       const {node,args}=window.__capitalMount;
       const rows=CapitalChart.points(args), range=args.period==='custom'?CapitalMetrics.periodBounds(args.period,args.data.portfolio_history?.end || VydnoPeriods.today(),args.custom):undefined;
       const h=args.data.asset_price_histories?.[args.instrumentId+'|'+args.currency];
-      const g=CapitalChart.project(rows,node.clientWidth,node.clientHeight,h?.max_gap_days||4,range,!args.instrumentId);
+      const plot=node.querySelector('.trade-plot');
+      const g=CapitalChart.project(rows,plot.clientWidth,plot.clientHeight,h?.max_gap_days||4,range,!args.instrumentId);
       const paths=[...node.querySelectorAll('path[stroke-width="2.45"]')].map(p=>p.getAttribute('d'));
       const ys=paths.flatMap(d=>[...d.matchAll(/[ML]\s*[-\d.]+[, ]+([-\d.]+)/g)].map(m=>Number(m[1])));
       const bounds=node.getBoundingClientRect();

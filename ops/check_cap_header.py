@@ -25,7 +25,7 @@ def route_local(route):
         route.abort()
 
 
-with sync_playwright() as pw:
+def check_header(pw):
     for engine in (pw.chromium, pw.webkit):
         browser = engine.launch()
         page = browser.new_page(has_touch=True)
@@ -57,3 +57,8 @@ with sync_playwright() as pw:
             expect(page.locator('.topbar')).to_be_visible()
             print(engine.name, width, 'PASS')
         browser.close()
+
+
+if __name__ == '__main__':
+    with sync_playwright() as pw:
+        check_header(pw)
