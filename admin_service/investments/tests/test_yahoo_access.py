@@ -30,6 +30,10 @@ class YahooAccessTests(TestCase):
         prefix = patch("miniapp.yahoo_quotes.YAHOO_GUARD_PREFIX", f"test-yahoo:{uuid4()}", create=True)
         prefix.start()
         self.addCleanup(prefix.stop)
+        # A 429 from another case must not pre-empt this case's first history request.
+        history = patch("investments.market_history_cache.PREFIX", f"test-history:{uuid4()}")
+        history.start()
+        self.addCleanup(history.stop)
 
     def login(self, *, active=False):
         user = TelegramUser.objects.create(
