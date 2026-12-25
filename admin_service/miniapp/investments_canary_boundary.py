@@ -24,6 +24,7 @@ API_ROUTES = (
     ('yahoo/suggest/', 'yahoo_suggest', ('GET',)),
     ('yahoo/price/', 'yahoo_price', ('GET',)),
     ('binance/price/', 'binance_price', ('GET',)),
+    ('trade-close/', 'trade_close', ('GET',)),
     ('state/', 'state', ('GET',)),
     ('prepare/', 'prepare', ('POST',)),
     ('commit/', 'commit', ('POST',)),

@@ -86,6 +86,8 @@
       const error = result.error || {};
       const fields = { quantity: "кількість", price: "ціну", amount: "суму", trade_date: "дату", settlement_date: "дату розрахунку", currency: "валюту" };
       const messages = {
+        ...(demo ? {ambiguous_listing: 'Оберіть наявний інструмент або уточніть тікер.'} : {}),
+        ...(demo ? {oversell: 'Недостатньо активу на дату операції. Перевірте кількість.', listing_conflict: 'Цей лістинг уже існує з іншими реквізитами. Перевірте актив.'} : {}),
         invalid_draft: "Підтвердження застаріло. Перевірте операцію ще раз.",
         stale_revision: "Дані змінилися. Оновіть сторінку й перевірте операцію ще раз.",
         revision_conflict: "Дані змінилися. Оновіть сторінку й перевірте операцію ще раз.",
@@ -99,6 +101,9 @@
       if (response.status === 400 && url === root.dataset.importUrl && error.code === "invalid_date") {
         throw new Error("У файлі є некоректна дата. Використайте формат ISO: РРРР-ММ-ДД (наприклад, 2025-03-04).");
       }
+      if (demo && error.code === 'insufficient_cash') {
+        throw Object.assign(new Error(messages.insufficient_cash), {code:error.code, shortfall:error.shortfall, currency:error.currency, date:error.date});
+      }
       if (response.status === 400 && fields[error.field]) throw new Error(`Перевірте ${fields[error.field]}.`);
       throw new Error(messages[error.code] || "Не вдалося виконати дію. Спробуйте ще раз.");
     }
@@ -107,6 +112,12 @@
   }
   function stateUrl(extra = {}) {
     const query = new URLSearchParams({ page: "1", page_size: "50", account_id: $("invAccountFilter").value, year: $("invYearFilter").value, kind: $("invKindFilter").value, search: $("invSearch").value.trim(), ...extra });
+    const periods = demo && window.VydnoPeriods;
+    const journal = periods && periods.periodStates.get('operations');
+    if (journal && journal.period !== 'all') {
+      const {start,end} = periods.periodBounds(journal.period,periods.today(),journal.custom);
+      query.set('from',start); query.set('to',end);
+    }
     return root.dataset.stateUrl + "?" + query.toString();
   }
   async function refreshEvents(append = false, foreground = true) {
@@ -150,7 +161,18 @@
       root.removeAttribute("data-inv-checking-scope");
     }
   }
-  function eventById(id) { return data.events.concat(data.funding_events || []).find(row => row.id === id); }
+  // A marker can outlive the visible journal page. Keep one detail tied to
+  // its exact snapshot, never append it to the filtered journal or its totals.
+  const detailByState = new WeakMap();
+  function eventById(id) {
+    const detail = detailByState.get(data);
+    return data.events.find(row => row.id === id) || data.funding_events?.find(row => row.id === id) ||
+      (detail?.row.id === id ? detail.row : undefined);
+  }
+  function replayedEvent(row) {
+    const detail = detailByState.get(data);
+    return data.replay?.events?.[row.id] || (detail?.row.id === row.id ? detail.computed : row);
+  }
   function invalidateTax() {
     taxGeneration += 1;
     const result = $("invTaxResult");
@@ -214,7 +236,7 @@
     const details = JSON.stringify(value, (key, item) => ["warnings", "errors", "error", "traceback", "stack"].includes(key) ? undefined : item, 2);
     return `<details><summary>${esc(title || "Первинні дані та розрахунок")}</summary><pre>${esc(details)}</pre></details>`;
   }
-  function warningsHTML(warnings) {
+  function warningCopy(w) {
     const copy = {
       fee_excluded_from_tax_cost: ["Комісії потребують податкової перевірки", "Комісії враховано у фінансовому результаті, але не додано автоматично до податкових витрат. Для цього потрібна перевірка документів і застосовних правил."],
       missing_rate: ["Розрахунок податків неповний", "Підсумок ще не готовий до використання в декларації."],
@@ -228,8 +250,11 @@
       history_unconfirmed: ["Перевірте повноту історії", "Додайте всі особисті брокерські рахунки, операції та первинну собівартість, потрібні для розрахунку."],
       unsupported_year: ["Правила для цього року не підтверджено", "Розрахунок потребує окремої перевірки податкових правил за вибраний рік."]
     };
+    return copy[w.code] || ["Розрахунок податків потребує уточнення", w.message || "Перевірте дані перед використанням результату в декларації."];
+  }
+  function warningsHTML(warnings) {
     return (warnings || []).map(w => {
-      const [title, message] = copy[w.code] || ["Розрахунок податків потребує уточнення", "Перевірте дані перед використанням результату в декларації."];
+      const [title, message] = warningCopy(w);
       return `<aside class="inv-warning"><strong>${esc(title)}</strong><p>${esc(message)}</p></aside>`;
     }).join("");
   }
@@ -250,7 +275,104 @@
     // focus or open disclosure state before delivering the updated projection.
     if (!root.classList.contains("vydno-mobile")) renderPortfolio();
     renderEvents(); $("invAddBtn").hidden = tab === "tax";
-    root.dispatchEvent(new CustomEvent("vydno:investment-state", { detail: { data, amount, esc, normalizeSearch, matchesInstrument, isCryptoBroker } }));
+    const loadPeriod = demo ? async ({start, end}) => {
+      const origin = data;
+      const result = await request(stateUrl({pnl_from: start, pnl_to: end}));
+      if (origin !== data || result.revision !== origin.revision || result.scope?.type !== origin.scope?.type ||
+          result.scope?.family_id !== origin.scope?.family_id) return null;
+      const window = result.dashboard_periods?.windows?.custom;
+      return window?.start === start && window.end === end ? window : null;
+    } : null;
+    const ports = demo ? {
+      kinds, localDay, dateText, refreshEvents, action, showEvent, showPosition,
+      closeDialog, openDialog, notice, eventById, warningsHTML, warningCopy,
+      replayedEvent,
+      async loadYear(year, page, salePage, current) {
+        const snapshot = data, generation = stateGeneration, view = viewGeneration;
+        const account = $("invAccountFilter").value;
+        const params = new URLSearchParams({capital_year:'1', account_id:account, year,
+          page:String(page), page_size:'50', sale_page:String(salePage)});
+        const result = await request(root.dataset.stateUrl + '?' + params);
+        if (!current() || snapshot !== data || generation !== stateGeneration || view !== viewGeneration ||
+            scopeNeedsRefresh || account !== $("invAccountFilter").value || result.revision !== data.revision ||
+            result.scope?.type !== data.scope?.type || result.scope?.family_id !== data.scope?.family_id ||
+            result.annual?.year !== year || result.event_page?.page !== page || result.annual.sale_page !== salePage) return null;
+        return {summary:result.annual, events:result.events.map(row => result.replay.events[row.id] || row),
+          more:result.event_page.has_more};
+      },
+      exportYear(year, current) {
+        if (!current() || !/^\d{4}$/.test(year)) return;
+        return exportFile({current, elements:{format:{value:'csv'}, delivery:{value:'download'},
+          account_id:{value:$("invAccountFilter").value || 'all'}, year:{value:year}}});
+      },
+      async loadEvent(id, current) {
+        const generation = stateGeneration, view = viewGeneration, snapshot = data;
+        const account = $("invAccountFilter").value;
+        const params = new URLSearchParams({page:'1', page_size:'1', account_id:account, event_id:id});
+        const response = await request(root.dataset.stateUrl + '?' + params);
+        const row = response.events?.[0], computed = response.replay?.events?.[id];
+        if (!current() || data !== snapshot || generation !== stateGeneration || view !== viewGeneration ||
+            scopeNeedsRefresh || account !== $("invAccountFilter").value || response.revision !== data.revision ||
+            response.scope?.type !== data.scope?.type || response.scope?.family_id !== data.scope?.family_id ||
+            !computed || row?.id !== id || (account && row.account_id !== account &&
+              !(['cash_transfer', 'position_transfer'].includes(row.kind) && row.destination_account_id === account))) return false;
+        detailByState.set(snapshot, {row, computed});
+        return true;
+      },
+      positionTrade(row, kind) {
+        if (!quickTrade?.position) { addChosenAsset(row.account_id, row.instrument_id); return; }
+        quickTrade.position(row.account_id, row.instrument_id, row.currency, kind);
+      },
+      add: () => quickTrade ? quickTrade.add($("invAccountFilter").value) : addWorkspace(),
+      edit(id) { const row = eventById(id); if (row) eventForm(row); },
+      positionPrice(row) {
+        if (scopeNeedsRefresh || !root.classList.contains('is-active')) return;
+        const item = data.instruments.find(i => i.id === row.instrument_id);
+        if (!item || !row.currency) return;
+        const currency = esc(row.currency), id = esc(item.id);
+        openDialog('Оновити ціну', `<form id="invCommandForm" class="inv-form quick-trade" data-action="price">
+          <input type="hidden" name="instrument_id" value="${id}"><input type="hidden" name="currency" value="${currency}">
+          <div class="panelbody"><div class="stack">
+            <div class="row">${window.AssetLogos.render(item,{size:36})}<div class="grow"><h3>${esc(ticker(item.id))}</h3><small>${esc(item.name)} · ${currency}</small></div></div>
+            <label class="field"><span>Поточна ціна, ${currency}</span><input name="price" inputmode="decimal" value="${esc(row.price ?? '')}" required></label>
+            <details class="quick-extra"><summary>Додатково</summary>
+              ${field('date','Дата оцінки',localDay(),'type="date" required')}${field('source','Джерело / пояснення','manual','required')}
+            </details></div></div>
+          <div class="actions"><div id="invFormError" class="err" role="alert" hidden></div>
+            <button type="submit" class="btn wide big">Зберегти</button></div></form>`);
+        const form = $('invCommandForm');
+        form.oninput = () => { form.dataset.userEdited = 'true'; };
+        form.addEventListener('invalid', e => { const details = e.target.closest('details'); if (details) details.open = true; }, true);
+      },
+      async remove(id) {
+        const row = eventById(id);
+        if (!row || scopeNeedsRefresh || !root.classList.contains("is-active")) return;
+        // CAPITAL's sheet is not invDialog. Use the same guarded prepare/confirm
+        // flow and return destination as deletion from the detailed record.
+        openDialog("Видалити операцію?", '<p role="status">Перевіряємо зміни…</p>');
+        try {
+          await preview({action:"event_delete", data:row, event_id:id, expected_event_revision:row.revision});
+        } catch (error) {
+          if (dialog.open) openDialog("Не вдалося перевірити видалення", `<p role="alert">${esc(error.message)}</p>`);
+        }
+      },
+      async lots(key, page) {
+        const result = await request(stateUrl({position:key, lot_page:String(page)}));
+        if (result.revision !== data.revision) throw Error('Оновіть історію.');
+        return {rows:result.replay.lots, page:result.lot_page};
+      },
+      session(item, instrumentId, currency) {
+        const listings=(item?.listings || []).filter(li=>li?.currency===currency && li.ticker && ['yahoo','binance'].includes(String(li.exchange).toLowerCase()));
+        const loadSession=demo && listings.length===1 ? async()=>{
+          const symbol=listings[0].ticker,provider=listings[0].exchange.toLowerCase();
+          const query=new URLSearchParams({provider,symbol,currency,instrument_id:instrumentId,interval:'5m'});
+          const reply=await request('/app/api/investments/trade-close/?'+query);
+          return reply?.symbol===symbol && reply.currency===currency && reply.source===provider ? reply.points : [];
+        } : null;
+        return loadSession;
+      },
+    } : null;
+    root.dispatchEvent(new CustomEvent("vydno:investment-state", { detail: { data, amount, esc, normalizeSearch, matchesInstrument, isCryptoBroker, loadPeriod, ports } }));
     if (tab === "tax") refreshReportJobs();
   }
   function renderDashboard() {
@@ -363,13 +485,40 @@
   }
   function renderEvents() {
     const filter = $("invAccountFilter").value, year = $("invYearFilter").value, kind = $("invKindFilter").value, search = normalizeSearch($("invSearch").value);
-    const rows = data.events.filter(row => matchesEventAccount(row, filter) && (!year || row.trade_date.startsWith(year)) && (!search || matchesInstrument(instrument(row.instrument_id), search)) && (!kind || (kind === "transfer" ? ["cash_transfer", "position_transfer", "deposit", "withdrawal", "fx"].includes(row.kind) : row.kind === kind))).slice().reverse();
+    const periods=demo && window.VydnoPeriods;
+    const periodState=periods && (periods.periodStates.get('operations') || {period:'all',custom:null});
+    const bounds=periods?periods.periodBounds(periodState.period,periods.today(),periodState.custom):{start:null,end:null};
+    const within=row=>(!bounds.start || row.trade_date.slice(0,10)>=bounds.start) && (!bounds.end || row.trade_date.slice(0,10)<=bounds.end);
+    const rows = data.events.filter(row => within(row) && matchesEventAccount(row, filter) && (!year || row.trade_date.startsWith(year)) && (!search || matchesInstrument(instrument(row.instrument_id), search)) && (!kind || (kind === "transfer" ? ["cash_transfer", "position_transfer", "deposit", "withdrawal", "fx"].includes(row.kind) : row.kind === kind))).slice().reverse();
     $("invOperations").innerHTML = rows.length ? eventList(rows.slice(0, limit)) : empty("Нічого не знайдено", filter || year || kind || search ? "Змініть фільтри або пошуковий запит." : "Додайте першу операцію.");
+
     $("invMore").hidden = data.event_page ? !data.event_page.has_more : rows.length <= limit;
-    const funding = data.funding_events || data.events.filter(row => ["deposit", "withdrawal", "cash_transfer", "fx"].includes(row.kind) && matchesEventAccount(row, filter)).slice().reverse();
+    const funding = (data.funding_events || data.events.filter(row => ["deposit", "withdrawal", "cash_transfer", "fx"].includes(row.kind) && matchesEventAccount(row, filter)).slice().reverse()).filter(within);
     $("invFunding").innerHTML = eventList(funding) + (funding.length >= 50 ? '<button type="button" class="ghost-action" id="invFundingMore">Усі перекази в журналі →</button>' : "");
+    if(periods) {
+      const apply=(period,custom)=>{
+        const next={period,custom};
+        periods.periodStates.set('operations',next);
+        refreshEvents().catch(error=>{
+          if(periods.periodStates.get('operations')!==next)return;
+          periods.periodStates.set('operations',periodState);renderEvents();notice(error.message,true);
+        });
+      };
+      for(const id of ['invOperations','invFunding']) {
+        const host=document.createElement('section');host.className='investment-operation-period';
+        host.innerHTML=periods.periodControls(periodState.period,'data-operation-period')+(periodState.period==='custom'?`<p class="inv-note">${bounds.start} — ${bounds.end}</p>`:'');
+        $(id).prepend(host);
+        host.querySelectorAll('[data-operation-period]').forEach(button=>button.onclick=()=>apply(button.dataset.operationPeriod,periodState.custom));
+        periods.bindCalendar(host,periodState,apply);
+      }
+    }
   }
-  function invalidateDialog() { dialogGeneration += 1; prepared = null; }
+  function invalidateDialog() {
+    dialogGeneration += 1;
+    prepared = null;
+    dialog.querySelector('[data-trade-back]')?.remove();
+    dialog.querySelector('[data-capital-back]')?.remove();
+  }
   function captureDialog() {
     const generation = dialogGeneration;
     return () => generation === dialogGeneration && dialog.open && !scopeNeedsRefresh && root.classList.contains("is-active");
@@ -381,7 +530,7 @@
     else heading.textContent = title;
     body.innerHTML = html;
     if (!dialog.open) {
-      if (root.classList.contains("mobile-add-page")) dialog.show();
+      if (root.classList.contains("mobile-add-page") && !root.classList.contains("capital-ready")) dialog.show();
       else dialog.showModal();
     }
     dialog.scrollTop = 0;
@@ -418,6 +567,34 @@
     form.elements.broker.addEventListener("change", () => sync());
     sync(!preserveName);
   }
+  const quickTrade = demo && window.VydnoTrade?.create({root, state:() => data, request, openDialog, captureDialog, esc,
+    account, localDay, isCryptoBroker, openBrokerDeposit, tradeMoney, decimalAdd, warningsHTML, brokerCashText, chooseAccount:addWorkspace,
+    openDividend(accountId, instrumentId, currency) {
+      const instrument = data.instruments.find(item => item.id === instrumentId);
+      if (!instrument || !data.accounts.some(row => row.id === accountId)) {
+        notice('Спершу додайте актив до портфеля.', true);
+        return;
+      }
+      eventForm(null, {kind:'dividend', account_id:accountId, instrument_id:instrumentId, currency});
+      $("invDialogTitle").textContent = "Дивіденди";
+      if (capitalActive()) capitalFlow($('invCommandForm'), 'dividend', accountId);
+    },
+    async saved(result, trade, isCurrent) {
+      invalidateTax();
+      await refreshEvents();
+      if (!isCurrent()) return;
+      const {account_id, currency, kind} = trade;
+      const choices = data.instruments.filter(item => item.listings?.some(li => li.ticker === (trade.new_instrument?.ticker || trade.binance_symbol) && li.currency === currency));
+      const id = trade.instrument_id || result.instrument_id || (choices.length === 1 ? choices[0].id : null);
+      const key = [account_id, id, currency].join('|');
+      const position = data.positions.find(row => row.account_id === account_id && row.instrument_id === id && row.currency === currency);
+      if (!position && kind === 'buy') throw new Error('Оновіть позицію.');
+      closeDialog();
+      root.classList.remove('mobile-add-page');
+      if (position) await showPosition(key);
+      notice('Збережено.');
+    }
+  });
   function addWorkspace() {
     const accounts = data.accounts || [];
     const accountIcon = `<span class="inv-picker-icon" aria-hidden="true"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V6a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v1M3 12h18m-10 0v2h2v-2"/></svg></span>`;
@@ -619,6 +796,23 @@
     fields.source_account_id.required = false;
     if (html) restoreControls(form, html);
     let feeSignature, boundCurrency = '', externalCurrency = fields.source_currency.value || defaultCurrency;
+    // Only mirror an untouched external leg in the same currency. A statement
+    // amount, linked source or FX transfer must never be inferred from a credit.
+    let mirrored = false;
+    if (capitalActive()) {
+      if (!html && context.suggestedAmount && currency === defaultCurrency) fields.amount.value = context.suggestedAmount;
+      capitalFlow(form, 'deposit', accountId);
+      if (html) {
+        const restored = document.createElement('template');
+        restored.innerHTML = html;
+        form.querySelector('.quick-extra').open = !!restored.content.querySelector('.quick-extra[open]');
+        form.dataset.manualDebit = restored.content.querySelector('form')?.dataset.manualDebit || '';
+        form.dataset.userEdited = 'true';
+      }
+      form.addEventListener('input', event => {
+        if (event.target === fields.source_amount) form.dataset.manualDebit = 'true';
+      });
+    }
     const sync = () => {
       const selected = data.ledger_accounts?.find(row => String(row.id) === fields.source_account_id.value);
       const nextBoundCurrency = selected?.currency || '';
@@ -639,6 +833,15 @@
       const src = fundingCurrencyValue(fields,'source_currency'), dst = fundingCurrencyValue(fields,'currency');
       const validCodes = fundingCurrencyCode.test(src) && fundingCurrencyCode.test(dst);
       const fx = validCodes && src !== dst;
+      if (form.dataset.capitalFlow && !form.dataset.manualDebit) {
+        if (!selected && !fields.source_account_id.value && validCodes && !fx) {
+          fields.source_amount.value = fields.amount.value;
+          mirrored = true;
+        } else if (mirrored) {
+          fields.source_amount.value = '';
+          mirrored = false;
+        }
+      }
       form.querySelector('[data-funding-fx]').hidden = !fx;
       fields.fx_rate.required = fx;
       form.querySelector('[data-funding-rate-unit]').textContent = fx ? `${src} за 1 ${dst}, як у виписці` : '';
@@ -665,6 +868,7 @@
     if (html) form.dispatchEvent(new Event('input',{bubbles:true}));
   }
   function returnFromDeposit(context) {
+    if (context.resumePurchase) return context.resumePurchase();
     if (context.trade && context.tradeHTML) restoreTrade(context.trade, context.tradeHTML);
     else if (context.origin === 'chosen') addChosenAsset(context.accountId,context.instrumentId);
     else addAssetPicker(context.accountId);
@@ -833,15 +1037,159 @@
     tradeAssetCard(form);
     $('invDialogTitle').textContent = kind === "buy" ? "Купівля" : "Продаж";
   }
+  const capitalActive = () => demo && root.classList.contains('capital-ready');
+
+  function capitalBack(form, kind, accountId) {
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.dataset.capitalBack = '';
+    back.setAttribute('aria-label', 'Назад');
+    back.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
+    if (kind === 'deposit') back.dataset.brokerDepositBack = '';
+    back.onclick = event => {
+      event.stopPropagation();
+      if (form.dataset.userEdited === 'true' && !window.confirm('Відкинути незбережені поля?')) return;
+      if (kind === 'deposit') return returnFromDeposit(depositForms.get(form));
+      if (kind !== 'account') return quickTrade.add(accountId, null, '', kind === 'dividend' ? 'dividend' : 'more');
+      closeDialog();
+      root.querySelector('vydno-capital')?.shadowRoot?.querySelector('[data-a="pick"]')?.click();
+    };
+    $('invDialogTitle').before(back);
+    form.addEventListener('input', event => {
+      if (event.target !== form) form.dataset.userEdited = 'true';
+    });
+    form.addEventListener('invalid', event => {
+      for (let parent = event.target.parentElement; parent && parent !== form; parent = parent.parentElement) {
+        if (parent.tagName === 'DETAILS') parent.open = true;
+      }
+    }, true);
+  }
+
+  // Keep the original controls, constraints, preview/commit and snapshot path.
+  // Claim the form before the shared mobile observer can move its fee controls.
+  function capitalFrame(form, kind, title, submitText) {
+    form.dataset.mobileComposed = 'true';
+    form.dataset.capitalFlow = kind;
+    form.classList.add('quick-trade');
+    $('invDialogTitle').textContent = title;
+    const submit = form.querySelector('[type=submit]');
+    const error = form.querySelector('#invFormError') || document.createElement('div');
+    if (!error.id) {
+      error.id = 'invFormError'; error.className = 'err'; error.hidden = true;
+      error.setAttribute('role','alert');
+    }
+    submit.textContent = submitText;
+    submit.className = 'btn wide big';
+    const panel = document.createElement('div');
+    panel.className = 'panelbody';
+    panel.innerHTML = '<div class="stack"><details class="quick-extra"><summary>Додатково</summary><div class="stack"></div></details></div>';
+    const more = panel.querySelector('details');
+    const extra = more.querySelector('.stack');
+    const actions = document.createElement('div');
+    actions.className = 'actions';
+    actions.append(error, submit);
+    for (const label of form.querySelectorAll('label.form-field')) label.className = 'field';
+    extra.append(...form.children);
+    form.replaceChildren(panel, actions);
+    return {more, extra, actions};
+  }
+
+  function capitalAccount(form) {
+    const fields = form.elements;
+    const {more, extra} = capitalFrame(form, 'account', 'Новий портфель', 'Створити');
+    fields.name.closest('label').querySelector('span').textContent = 'Назва';
+    fields.name.placeholder = 'Мій портфель';
+    fields.broker.closest('label').querySelector('span').textContent = 'Рахунок';
+    fields.broker.value = 'Interactive Brokers';
+    more.before(fields.name.closest('label'), fields.broker.closest('label'),
+      fields.custom_broker.closest('label'), form.querySelector('[data-manual-wallet-note]'));
+    more.insertAdjacentHTML('beforebegin', '<label class="field"><span>Початковий баланс, USD</span><input name="opening_balance" inputmode="decimal" maxlength="49" placeholder="0,00"></label>');
+    extra.querySelector('p:last-child').textContent = 'Початковий баланс враховуємо на сьогодні. Не дублюйте його поповненням. Позиції додавайте окремо.';
+    capitalBack(form, 'account');
+  }
+
+  function capitalFlow(form, kind, accountId) {
+    const deposit = kind === 'deposit', dividend = kind === 'dividend';
+    const title = dividend ? 'Дивіденди' : deposit ? 'Поповнення' : 'Виведення';
+    const label = dividend ? 'Зберегти дивіденди' : deposit ? 'Поповнити' : 'Вивести';
+    const f = form.elements, cash = dividend ? f.gross : f.amount;
+    const broker = data.accounts.find(row => row.id === accountId);
+    form.querySelectorAll('.inv-back,.inv-context-summary,.inv-funding-target').forEach(node => node.remove());
+    form.classList.remove('inv-funding-form');
+    const {more, extra, actions} = capitalFrame(form, kind, title, label);
+    if (!deposit) {
+      f.kind.closest('label').hidden = true;
+      f.account_id.closest('label').hidden = true;
+      if (dividend) f.instrument_id.closest('label').hidden = true;
+      f.fee_payer.hidden = false;
+      f.fee_payer.insertAdjacentHTML('beforebegin','<label class="field"><span>Звідки списано комісію</span></label>');
+      const payer = f.fee_payer;
+      payer.previousElementSibling.append(payer);
+      if (dividend) payer.closest('label').hidden = true;
+      extra.append(f.note.closest('label'));
+    }
+    const identity = document.createElement('div');
+    if (dividend) {
+      const item = instrument(f.instrument_id.value);
+      identity.className = 'split';
+      identity.innerHTML = `<div class="row">${window.AssetLogos.render(item,{size:36})}<div class="grow"><h3>${esc(ticker(item.id))}</h3><small>${esc(item.name)}</small></div></div><button type="button" class="link">Змінити</button>`;
+      identity.querySelector('button').onclick = () => dialog.querySelector('[data-capital-back]').click();
+    } else {
+      identity.innerHTML = `<h3>${esc(broker.broker || broker.name)}</h3>`;
+    }
+    const balance = document.createElement('div');
+    balance.className = 'split sm muted';
+    balance.innerHTML = `<span>${esc(broker.name)}</span><span data-available></span>`;
+    const date = f.trade_date.closest('label'), amountField = cash.closest('label');
+    date.querySelector('span').textContent = 'Дата';
+    cash.placeholder = '0,00';
+    more.before(identity, balance, date, amountField);
+    const summary = document.createElement('div');
+    summary.dataset.summary = '';
+    summary.className = 'split quick-total';
+    summary.setAttribute('role','status');
+    summary.innerHTML = `<span class="muted">${kind === 'withdrawal' ? 'До сплати' : 'До отримання'}</span><h2></h2>`;
+    actions.prepend(summary);
+    const update = () => {
+      const code = deposit ? fundingCurrencyValue(f,'currency') : f.currency.value;
+      const valid = fundingCurrencyCode.test(code);
+      amountField.querySelector('span').textContent = valid ? `Сума, ${code}` : 'Сума';
+      const display = value => code === 'USD' ? value.replace(/^(.+?)(?:\s|&nbsp;)USD$/, '$$$1') : value;
+      balance.lastElementChild.innerHTML = display(brokerCashText(accountId, valid ? code : ''));
+      let net = normalizeDecimal(cash.value) || '0';
+      const number = /^\d{1,24}(?:\.\d{1,24})?$/;
+      let exact = valid && number.test(net);
+      // Never invent an exchange rate or combine different denominations.
+      for (const [value, currency, sign] of deposit ? [] : [
+        [f.fee_amount.value, f.fee_currency.value, dividend ? '-' : ''],
+        ...(dividend ? [[f.withheld.value, f.withheld_currency.value, '-']] : [])
+      ]) {
+        const cost = normalizeDecimal(value);
+        if (!cost || isZero(cost)) continue;
+        if (!number.test(cost) || currency !== code) exact = false;
+        if (exact) net = decimalAdd(net, sign + cost);
+      }
+      summary.lastElementChild.innerHTML = exact && !net.startsWith('-') ? display(tradeMoney(net, code)) : 'Уточніть суми';
+    };
+    form.addEventListener('input', update);
+    form.addEventListener('change', update);
+    update();
+    capitalBack(form, kind, accountId);
+  }
+
   function accountForm() {
-    openDialog("Новий рахунок", `<form id="invCommandForm" class="inv-form" data-action="account">${field("name", "Назва рахунку", "", 'required maxlength="180"')}${field("broker", "Брокер", "", 'maxlength="180"')}${select("linked_account_id", "Власний рахунок Vydno", options(data.ledger_accounts || [], item => item.name + " · " + item.currency, "Без зв’язку / зовнішня історія"))}${select("cash_mode", "Повнота cash-історії", '<option value="incomplete">Неповна · залишки не підтверджені</option><option value="complete">Повна · перевіряти кошти до кожної операції</option>')}<p class="inv-note">Після створення додайте початкові гроші та позиції окремими підтвердженими операціями. Система не створює кредит чи конвертацію автоматично.</p><button class="primary-btn" type="submit">Перевірити</button></form>`);
+    const cashMode = demo
+      ? select('cash_mode', 'Історія руху коштів', '<option value="incomplete">Неповна</option><option value="complete">Повна</option>') + '<p class="inv-note">За неповної історії залишки не підтверджені. За повної перевіряємо кошти перед кожною операцією.</p>'
+      : select("cash_mode", "Повнота cash-історії", '<option value="incomplete">Неповна · залишки не підтверджені</option><option value="complete">Повна · перевіряти кошти до кожної операції</option>');
+    openDialog("Новий рахунок", `<form id="invCommandForm" class="inv-form" data-action="account">${field("name", "Назва рахунку", "", 'required maxlength="180"')}${field("broker", "Брокер", "", 'maxlength="180"')}${select("linked_account_id", "Власний рахунок Vydno", options(data.ledger_accounts || [], item => item.name + " · " + item.currency, demo ? "Без зв’язку" : "Без зв’язку / зовнішня історія"))}${cashMode}<p class="inv-note">Після створення додайте початкові гроші та позиції окремими підтвердженими операціями. Система не створює кредит чи конвертацію автоматично.</p><button class="primary-btn" type="submit">Перевірити</button></form>`);
     const form = $("invCommandForm");
     form.elements.linked_account_id.required = false;
     const broker = form.elements.broker;
     broker.outerHTML = `<select name="broker" required><option value="Binance">Binance</option><option value="Kraken">Kraken</option><option value="Coinbase">Coinbase</option><option value="OKX">OKX</option><option value="Bybit">Bybit</option><option value="Trust Wallet">Trust Wallet · ручний гаманець</option><option value="Interactive Brokers">Interactive Brokers (IBKR)</option><option value="custom">Додати свого брокера</option></select>`;
     form.elements.broker.closest("label").insertAdjacentHTML("afterend", field("custom_broker", "Назва свого брокера", "", 'maxlength="180"'));
     form.querySelector(".inv-note").insertAdjacentHTML("beforebegin", '<p class="inv-note" data-manual-wallet-note hidden>Trust Wallet — лише ручний облік активів. Без підключення гаманця, ключів або виконання угод.</p>');
-    bindAccountBroker(form);
+    if (capitalActive()) capitalAccount(form);
+    bindAccountBroker(form, capitalActive());
   }
   function instrumentForm() {
     openDialog("Новий інструмент", `<form id="invCommandForm" class="inv-form" data-action="instrument">${field("name", "Повна назва", "", "required")}${select("asset_type", "Тип активу", '<option value="stock">Звичайна акція</option><option value="etf">ETF</option><option value="crypto">Криптоактив · ручний облік</option>')}${field("isin", "ISIN · якщо відомий", "", 'maxlength="12"')}${field("ticker", "Тикер лістингу", "", "required")}${field("mic", "Біржа / MIC", "", "")}${field("currency", "Валюта лістингу", "USD", 'required pattern="[A-Z0-9]{2,12}"')}${field("domicile", "Доміциль емітента / фонду · ISO країна", "", 'pattern="[A-Z]{2}"')}<p class="inv-note">Тикер не визначає ідентичність активу. Доміциль фонду не підтверджує країну джерела дивідендів або податковий кредит.</p><button class="primary-btn" type="submit">Перевірити</button></form>`);
@@ -853,9 +1201,9 @@
     if (!data.instruments.length) return instrumentForm();
     openDialog("Ручна ціна", `<form id="invCommandForm" class="inv-form" data-action="price">${select("instrument_id", "Інструмент", options(data.instruments, row => row.name))}${field("price", "Ціна одиниці", "", decimalAttrs + " required")}${field("currency", "Валюта", "USD", 'required pattern="[A-Z]{3}"')}${field("date", "Дата оцінки", localDay(), 'type="date" required')}${field("source", "Джерело / пояснення", "manual", "required")}<button class="primary-btn" type="submit">Перевірити</button></form>`);
   }
-  function eventForm(existing) {
+  function eventForm(existing, defaults = {}) {
     if (!data.accounts.length) return accountForm();
-    const row = existing || {}, defaultKind = row.kind || (tab === "funding" ? "deposit" : "buy");
+    const row = existing || defaults, defaultKind = row.kind || (tab === "funding" ? "deposit" : "buy");
     const accountOptions = options(data.accounts, item => item.name);
     openDialog(existing ? "Виправлення операції" : "Нова операція", `<form id="invCommandForm" class="inv-form" data-action="event" data-event-id="${esc(row.id || "")}" data-event-revision="${esc(row.revision || 1)}">
       ${select("kind", "Тип операції", Object.entries(kinds).map(([key, label]) => `<option value="${key}">${esc(label)}</option>`).join(""))}
@@ -891,6 +1239,74 @@
     toggleEventFields(form);
     form.querySelectorAll('[pattern="[A-Z]{3}"]').forEach(input => input.pattern = "[A-Z0-9]{2,12}");
     bindBinanceSearch(form, row);
+    if (existing && demo && root.classList.contains('capital-ready') && ['buy','sell'].includes(row.kind)) {
+      capitalTradeEditor(form, row);
+    }
+  }
+  function capitalTradeEditor(form, row) {
+    // Move the actual bound controls. The same validator, canonical command,
+    // revision check, preview and confirmation handle imported and manual trades.
+    const f = form.elements, button = form.querySelector('[type=submit]'), error = $('invFormError');
+    const body = document.createElement('div'), actions = document.createElement('div');
+    form.classList.add('quick-trade');
+    form.dataset.capitalEdit = 'true';
+    // The legacy observer moves fee controls into a different form layout.
+    form.dataset.mobileComposed = 'true';
+    f.instrument_id.closest('label').style.cssText = '';
+    $('invDialogTitle').textContent = 'Редагування';
+    body.className = 'panelbody';
+    body.innerHTML = `<div class="stack"><div data-edit-asset></div><div data-edit-account class="split sm muted"></div>
+      <details class="quick-extra"><summary>Додатково</summary><div class="stack"></div></details></div>`;
+    const stack = body.firstElementChild, more = stack.querySelector('details');
+    const extras = more.querySelector('.stack');
+    const quantity = f.quantity.closest('[data-for-kinds]'), date = f.trade_date.closest('label');
+    const price = f.price.closest('label'), priceGroup = price.parentElement;
+    const settlement = priceGroup.cloneNode(false);
+    settlement.append(f.settlement_date.closest('label'));
+    priceGroup.after(settlement);
+    for (const label of [f.quantity.closest('label'), date, price]) label.className = 'field';
+    f.quantity.closest('label').querySelector('span').textContent = 'Кількість';
+    stack.insertBefore(quantity, more);
+    stack.insertBefore(date, more);
+    stack.insertBefore(priceGroup, more);
+    actions.className = 'actions';
+    actions.innerHTML = '<div data-summary role="status"></div>';
+    button.className = 'btn wide big';
+    button.textContent = 'Зберегти зміни';
+    actions.append(error, button);
+    extras.append(...form.children);
+    form.replaceChildren(body, actions);
+    function update() {
+      const item = instrument(f.instrument_id.value), currency = f.currency.value;
+      const listing = (item.listings || []).find(l => l?.currency === currency);
+      const title = listing?.ticker || item.name;
+      const trade = ['buy','sell'].includes(f.kind.value);
+      const card = stack.querySelector('[data-edit-asset]');
+      card.hidden = !trade || !f.instrument_id.value;
+      card.innerHTML = `<div class="row">${window.AssetLogos.render(item,{size:36})}<div class="grow"><h3>${esc(title)}</h3><small>${esc(item.name)} · ${esc(listing?.mic || currency)}</small></div></div>`;
+      stack.querySelector('[data-edit-account]').textContent = account(f.account_id.value);
+      price.querySelector('span').textContent = 'Ціна за одиницю, ' + currency;
+      const summary = actions.querySelector('[data-summary]');
+      summary.replaceChildren();
+      if (!trade) return;
+      const principal = window.VydnoTrade.orderPrincipal(normalizeDecimal(f.quantity.value),normalizeDecimal(f.price.value));
+      if (!principal) return;
+      const buy = f.kind.value === 'buy';
+      let total = principal;
+      const foreign = [];
+      for (const fee of [{amount:normalizeDecimal(f.fee_amount.value),currency:f.fee_currency.value}, ...(row.fees || []).slice(1)]) {
+        if (!/^\d+(?:\.\d+)?$/.test(fee.amount)) return;
+        if (isZero(fee.amount)) continue;
+        if (fee.currency === currency) total = decimalAdd(total, buy ? fee.amount : '-'+fee.amount);
+        else foreign.push(tradeMoney(fee.amount,fee.currency));
+      }
+      summary.innerHTML = `<div class="split"><span class="muted">${buy || total.startsWith('-') ? 'До сплати' : 'До отримання'}</span><h2>${tradeMoney(total.replace(/^-/,'') ,currency)}</h2></div>` +
+        (foreign.length ? `<small>Комісія: ${foreign.join(' · ')}</small>` : '');
+    }
+    form.addEventListener('invalid', e => { if (extras.contains(e.target)) more.open = true; }, true);
+    form.addEventListener('input', () => { form.dataset.userEdited = 'true'; update(); });
+    form.addEventListener('change', update);
+    update();
   }
   function bindBinanceSearch(form, row) {
     const target = form.elements.instrument_id;
@@ -967,6 +1383,12 @@
       if (values.linked_account_id === "") delete values.linked_account_id;
       if (values.broker === "custom") values.broker = String(values.custom_broker || "").trim();
       delete values.custom_broker;
+      if (form.dataset.capitalFlow === 'account') {
+        const opening = values.opening_balance;
+        delete values.opening_balance;
+        if (opening && !/^\d{1,24}(?:\.\d{1,24})?$/.test(opening)) throw new Error('Перевірте початковий баланс.');
+        if (opening && !isZero(opening)) values.opening_cash = [{amount:opening, currency:'USD', date:localDay()}];
+      }
     }
     if (action === "instrument") {
       const verified = form.dataset.contextProvider === 'yahoo' && pendingNewAsset?.symbol === values.ticker && pendingNewAsset.currency === values.currency;
@@ -1011,14 +1433,177 @@
         const metadata = Object.fromEntries(Object.entries(previous).filter(([key]) =>
           !["id", "revision"].includes(key) && !form.elements.namedItem(key)));
         command.data = {...metadata, ...values};
+        if (demo) {
+          // The API projects ownership from the row; it is not broker evidence.
+          delete command.data.owner_user_id;
+          if (!Object.hasOwn(previous, 'fees') && !command.data.fees.length) delete command.data.fees;
+        }
+        if (demo && previous.price_estimate && ['price','trade_date','instrument_id','currency'].some(key => previous[key] !== values[key])) delete command.data.price_estimate;
       }
       command.event_id = form.dataset.eventId;
       command.expected_event_revision = Number(form.dataset.eventRevision);
     }
     return command;
   }
-  async function preview(command, returnHTML) {
+  function importSummary(state, pack) {
+    // Show the server's proposed changes, not the existing ledger or the raw CSV.
+    const proposed = state.proposed_events;
+    if (!Array.isArray(proposed)) throw new Error("Немає результату перевірки. Перевірте пакет ще раз.");
+    const counts = [["Нових операцій", proposed.length]];
+    if (pack.events?.length > proposed.length) counts.push(["Уже враховано", pack.events.length - proposed.length]);
+    for (const [key, label] of [["accounts", "Рахунків"], ["instruments", "Інструментів"], ["prices", "Котирувань"], ["rates", "Курсів"]]) {
+      if (pack[key]?.length) counts.push([`${label} у пакеті`, pack[key].length]);
+    }
+    const accounts = presentationState(state).accounts;
+    const sample = proposed.slice(0, 3).map(row => {
+      const asset = [...state.instruments, ...(pack.instruments || [])].find(item => item.id === row.instrument_id);
+      const broker = [...accounts, ...(pack.accounts || [])].find(item => item.id === row.account_id);
+      const result = state.replay?.events?.[row.id];
+      const fees = result?.fees ?? row.fees ?? [];
+      const fields = [["Операція", esc(kinds[row.kind] || "Інша операція")], ["Дата", esc(dateText(row.trade_date))],
+        ["Рахунок", esc(broker?.name || account(row.account_id))]];
+      if (row.instrument_id) fields.push(["Актив", esc(asset?.listings?.find(item => item.currency === row.currency)?.ticker || asset?.name || ticker(row.instrument_id))]);
+      if (row.quantity != null) fields.push(["Кількість", amount(row.quantity)]);
+      if (row.price != null) fields.push(["Ціна за одиницю", tradeMoney(row.price, row.currency)]);
+      if (row.amount != null) fields.push(["Сума", tradeMoney(row.amount, row.currency)]);
+      if (row.kind === 'dividend' || row.kind === 'interest') {
+        fields.push(['До утримань', tradeMoney(result?.gross ?? row.gross, row.currency)]);
+        const withheld = result?.withheld ?? row.withheld;
+        if (withheld != null && !isZero(withheld)) {
+          fields.push(['Утримано', tradeMoney(withheld, result?.withheld_currency ?? row.withheld_currency ?? row.currency)]);
+        }
+      }
+      for (const fee of fees) fields.push(["Комісія", tradeMoney(fee.amount, fee.currency)]);
+      if (row.kind === 'buy' && result?.gross != null && result.currency === row.currency) {
+        // Other currencies remain separate movements; never convert or sum them here.
+        const nativeFee = currencyTotals(fees)[row.currency] || '0';
+        fields.push([`Списання у ${row.currency}`, tradeMoney(decimalAdd(result.gross, nativeFee), row.currency)]);
+      }
+      return rowsHTML(fields);
+    });
+    const warnings = new Map((state.warnings || []).map(item => [item.code, item]));
+    const heading = proposed.length > sample.length ? "<p>Перші три нові операції:</p>" : "";
+    return `<section data-import-review>${rowsHTML(counts)}${heading}${sample.join("")}${warningsHTML([...warnings.values()])}</section>`;
+  }
+  // Row positions refer to the parsed file, never to the sorted/deduplicated replay.
+  function csvProposals(mapped, proposed) {
+    const key = row => JSON.stringify([row.account_id, row.id || row.external_id, row.external_id || row.id]);
+    const available = new Map(proposed.map(row => [key(row), row]));
+    const matches = mapped.map(row => {
+      const id = key(row), match = available.get(id);
+      available.delete(id);
+      return match;
+    });
+    if (available.size || matches.filter(Boolean).length !== proposed.length) {
+      throw new Error('Не вдалося звірити операції з файлом. Повторіть перевірку.');
+    }
+    return matches;
+  }
+
+  function csvRow(row, asset, broker) {
+    const symbol = asset?.listings?.find(item => item.currency === row.currency)?.ticker || asset?.name;
+    const kind = Object.hasOwn(kinds, row.kind) ? kinds[row.kind] : 'Операція';
+    const units = row.quantity == null ? '' : ` · ${amount(row.quantity)} од.`;
+    const value = row.price ?? row.gross ?? row.amount ?? row.source_amount;
+    const price = value == null ? '' : tradeMoney(value, row.currency || row.source_currency);
+    return `<label class="inv-csv-row"><input type="checkbox" checked>
+      ${asset ? `<span class="inv-csv-logo">${window.AssetLogos.render(asset, {size:24})}</span>` : ''}
+      <span class="inv-csv-name"><b>${esc(symbol || kind)}</b><small>${symbol ? esc(kind) : esc(broker)}${units}</small>
+      <small>${esc(dateText(row.trade_date))}${symbol ? ' · <span>' + esc(broker) + '</span>' : ''}</small></span>
+      <span class="inv-csv-value">${price}<small>${row.price != null ? 'за одиницю' : ''}</small></span></label>`;
+  }
+
+  function csvReview(command, returnHTML) {
+    const {package: pack, account_map, instrument_map} = command.data;
+    const assets = new Map(data.instruments.map(item => [item.id, item]));
+    const accounts = new Map(presentationState(data).accounts.map(item => [item.id, item.name]));
+    const rows = pack.events.map(row => csvRow(row, assets.get(instrument_map[row.instrument_id]),
+      accounts.get(account_map[row.account_id]) || 'Рахунок'));
+    openDialog('Імпорт операцій', `<section data-import-review>
+      <p class="inv-csv-info">Оберіть записи для додавання до портфеля.</p>
+      ${rows.join('')}<div id="invCsvSummary" aria-live="polite"></div></section>
+      <div id="invCommitError" class="inv-notice" role="alert" hidden></div>
+      <div class="inv-actions"><button class="primary-btn" type="button" id="invConfirm" disabled>Імпортувати вибрані</button>
+      <button class="ghost-action" type="button" id="invBack">Змінити зіставлення</button>
+      <button class="ghost-action" type="button" id="invImportCancel">Скасувати</button></div>`);
+    const current = captureDialog(), checks = [...dialog.querySelectorAll('.inv-csv-row input')];
+    const confirm = $('invConfirm'), summary = $('invCsvSummary'), error = $('invCommitError');
+    const cancel = $('invImportCancel'), back = $('invBack');
+    cancel.addEventListener('click', closeDialog);
+    back.addEventListener('click', () => openDialog('Зіставлення імпорту', returnHTML));
+
+    async function refreshSelection() {
+      if (!current()) return;
+      const generation = ++prepareGeneration;
+      prepared = null;
+      confirm.disabled = true;
+      error.hidden = true;
+      const indexes = checks.flatMap((box, i) => box.checked && !box.disabled ? [i] : []);
+      if (!indexes.length) {
+        summary.textContent = checks.every(box => box.disabled) ? 'Немає нових операцій.' : 'Оберіть хоча б одну нову операцію.';
+        confirm.textContent = 'Імпортувати вибрані';
+        return;
+      }
+      const events = indexes.map(i => pack.events[i]);
+      const selected = {action:'import', data:{...command.data, package:{...pack, events}}};
+      summary.textContent = '';
+      confirm.textContent = 'Перевіряємо вибрані…';
+      const latest = () => current() && generation === prepareGeneration;
+      try {
+        const response = await request(root.dataset.prepareUrl, selected);
+        if (!latest()) return;
+        const {preview: state, command: mapped} = response.draft;
+        const source = mapped.data.package.events;
+        if (!response.draft_token || source.length !== indexes.length || !Array.isArray(state.proposed_events)) {
+          throw new Error('Перевірте вибрані операції ще раз.');
+        }
+        const matches = csvProposals(source, state.proposed_events);
+        matches.forEach((row, n) => {
+          if (row) return;
+          const box = checks[indexes[n]];
+          box.checked = false;
+          box.disabled = true;
+          box.closest('label').querySelector('.inv-csv-value').textContent = 'Вже додано';
+        });
+        // Never retain a signed command containing a disabled duplicate.
+        if (matches.some(row => !row)) return refreshSelection();
+        const warnings = new Map((state.warnings || []).map(item => [item.code, item]));
+        const counts = [['Нових операцій', matches.length]];
+        const duplicates = checks.filter(box => box.disabled).length;
+        if (duplicates) counts.push(['Уже враховано', duplicates]);
+        summary.innerHTML = rowsHTML(counts) + warningsHTML([...warnings.values()]);
+        matches.forEach((row, n) => {
+          const result = state.replay?.events?.[row.id];
+          const fees = result?.fees ?? row.fees ?? [];
+          const value = checks[indexes[n]].closest('label').querySelector('.inv-csv-value');
+          if (row.kind === 'buy' && result?.gross != null && result.currency === row.currency) {
+            const debit = decimalAdd(result.gross, currencyTotals(fees)[row.currency] || '0');
+            const sign = isZero(debit) ? '' : '−';
+            value.innerHTML = `${sign}${tradeMoney(debit, row.currency)}<small>${tradeMoney(row.price, row.currency)} за од.</small>`;
+          }
+          const withheld = result?.withheld ?? row.withheld;
+          const extras = fees.map(fee => `Комісія: ${tradeMoney(fee.amount, fee.currency)}`);
+          if (withheld != null && !isZero(withheld)) extras.push(`Утримано: ${tradeMoney(withheld, result?.withheld_currency ?? row.withheld_currency ?? row.currency)}`);
+          value.querySelector('[data-csv-extra]')?.remove();
+          if (extras.length) value.insertAdjacentHTML('beforeend', `<small data-csv-extra>${extras.join('<br>')}</small>`);
+        });
+        prepared = {...response, originalCommand:selected, returnHTML, csv:true};
+        confirm.textContent = `Імпортувати вибрані · ${matches.length}`;
+        confirm.disabled = false;
+      } catch (problem) {
+        if (!latest()) return;
+        confirm.textContent = 'Імпортувати вибрані';
+        error.textContent = problem.message;
+        error.hidden = false;
+      }
+    }
+    dialog.querySelector('[data-import-review]').addEventListener('change', refreshSelection);
+    return refreshSelection();
+  }
+
+  async function preview(command, returnHTML, csv = false) {
     if (scopeNeedsRefresh || !dialog.open || !root.classList.contains("is-active")) return;
+    if (csv && capitalActive() && command.action === 'import') return csvReview(command, returnHTML);
     const generation = ++prepareGeneration;
     const dialogIsCurrent = captureDialog();
     const isCurrent = () => generation === prepareGeneration && dialogIsCurrent();
@@ -1042,7 +1627,9 @@
       [cmd.data.kind === "deposit" ? "Надходження до брокера" : "Списання у брокера", amount(funding.broker_amount, funding.broker_currency)],
       ["Комісія, сплачена джерелом", amount(funding.source_fees, funding.source_currency)]
     ]) : (resulting ? rowsHTML([["Сума угоди", amount(resulting.gross, resulting.currency)], ...((cmd.data.fees || []).map(fee => ["Комісія", amount(fee.amount, fee.currency)])), ...(cmd.data.kind === "sell" ? [["Результат", profitHTML(resulting, resulting.currency)]] : [])]) : "");
-    const summary = rowsHTML([
+    const summary = demo && cmd.action === "import" ? importSummary(state, cmd.data.package) : rowsHTML([
+      ...(demo && cmd.action === 'account' ? [['Назва', esc(cmd.data.name)], ['Рахунок', esc(cmd.data.broker)],
+        ...(cmd.data.opening_cash || []).map(row => ['Початковий баланс · ' + dateText(row.date), tradeMoney(row.amount, row.currency)])] : []),
       ...(cmd.data.kind ? [["Операція", esc(kinds[cmd.data.kind] || cmd.data.kind)]] : []),
       ...(cmd.data.instrument_id ? [["Актив", esc(cmd.data.instrument_id.startsWith("binance:") ? cmd.data.instrument_id.slice(8) : ticker(cmd.data.instrument_id))]] : []),
       ...(cmd.data.trade_date ? [["Дата", dateText(cmd.data.trade_date)]] : []),
@@ -1106,11 +1693,13 @@
   }
   function showEvent(id) {
     const row = eventById(id); if (!row) return;
-    const replayed = ((data.replay || {}).events || {})[id] || row;
+    const replayed = replayedEvent(row);
     const {value,pnl}=positionPresentation(row);
     const history=data.events.filter(e=>e.instrument_id===row.instrument_id && e.account_id===row.account_id && ['buy','sell'].includes(e.kind));
     openDialog(row.instrument_id?ticker(row.instrument_id):kinds[row.kind] || 'Операція', `${rowsHTML([
       ['Операція',esc(kinds[row.kind] || 'Операція')],['Дата',dateText(row.trade_date)],['Брокер',esc(account(row.account_id))],
+      ...(demo && row.price ? [['Ціна за одиницю',tradeMoney(row.price,row.currency)]] : []),
+      ...(demo && row.price_estimate ? [['Орієнтовно',(row.price_estimate.source === 'binance_daily_close' ? 'Binance' : 'Yahoo Finance')+' · '+esc(dateText(row.price_estimate.date))]] : []),
       ['Сума',eventAmount(replayed)],...(row.quantity?[['Кількість',amount(row.quantity)]]:[]),
       ...(row.instrument_id?[['Поточна вартість',amount(value?.market_value,value?.currency || row.currency)],['P&L позиції',amount(pnl,row.currency)],['Частка портфеля',portfolioShare(value)]]:[]),
       ...(row.kind==='sell'?[['P&L продажу',profitHTML(replayed,row.currency)]]:[])
@@ -1131,16 +1720,23 @@
       <section class="inv-position-overview" aria-label="Підсумок позиції">
         <p class="inv-position-account">${esc(account(accountId))}</p>
         <dl class="inv-position-metrics">
-          <div class="inv-position-total"><dt>Вартість позиції</dt><dd>${amount(value?.market_value,currency)}</dd></div>
-          <div><dt>Відкритий P&L</dt><dd data-tone="${pnlTone}">${pnlTone==='positive' ? '+' : ''}${pnlText}</dd></div>
+          <div class="inv-position-total"><dt>${demo?'Поточна вартість позиції':'Вартість позиції'}</dt><dd>${amount(value?.market_value,currency)}</dd></div>
+          <div><dt>${demo?'Поточний відкритий P&L':'Відкритий P&L'}</dt><dd data-tone="${pnlTone}">${pnlTone==='positive' ? '+' : ''}${pnlText}</dd></div>
           <div><dt>Кількість</dt><dd>${amount(position.quantity)} од.</dd></div>
         </dl>
       </section>
       <section id="assetPriceHistory" aria-live="polite"></section>
-      <section id="invPositionLots" data-position-key="${esc(key)}" aria-label="Лоти позиції"><button type="button" class="ghost-action" data-load-lot-page="1">Показати лоти</button><p class="inv-note" role="status" hidden></p></section>
+      <section id="invPositionLots" data-position-key="${esc(key)}" aria-label="Лоти позиції"><button type="button" class="ghost-action" data-load-lot-page="1">${demo?'Лоти':'Показати лоти'}</button><p class="inv-note" role="status" hidden></p></section>
       ${historyRows ? `<section class="inv-position-history"><h3>Записані операції</h3>${historyRows}</section>` : ''}
     </div>`,title);
-    window.renderAssetPriceHistory?.($('assetPriceHistory'),{data,instrumentId,accountId,currency,amount,esc});
+    const listings=(item?.listings || []).filter(li=>li?.currency===currency && li.ticker && ['yahoo','binance'].includes(String(li.exchange).toLowerCase()));
+    const loadSession=demo && listings.length===1 ? async()=>{
+      const symbol=listings[0].ticker,provider=listings[0].exchange.toLowerCase();
+      const query=new URLSearchParams({provider,symbol,currency,instrument_id:instrumentId,interval:'5m'});
+      const reply=await request('/app/api/investments/trade-close/?'+query);
+      return reply?.symbol===symbol && reply.currency===currency && reply.source===provider ? reply.points : [];
+    } : null;
+    window.renderAssetPriceHistory?.($('assetPriceHistory'),{data,instrumentId,accountId,currency,amount,esc,loadSession});
   }
   async function loadPositionLots(panel, lotPage) {
     if (panel.getAttribute("aria-busy") === "true") return;
@@ -1239,7 +1835,7 @@
     const view = viewGeneration, dialogVersion = dialogGeneration, wasOpen = dialog.open;
     const isCurrent = () => generation === exportGeneration && view === viewGeneration &&
       dialogVersion === dialogGeneration && wasOpen === dialog.open &&
-      !scopeNeedsRefresh && root.classList.contains("is-active");
+      !scopeNeedsRefresh && root.classList.contains("is-active") && (!form.current || form.current());
     const filters = {};
     if (form.elements.account_id.value !== "all") filters.account_ids = [form.elements.account_id.value];
     if (form.elements.year.value !== "all") filters.year = Number(form.elements.year.value);
@@ -1251,6 +1847,12 @@
         url.searchParams.set("format", format);
         for (const id of filters.account_ids || []) url.searchParams.append("account_ids", id);
         if (filters.year !== undefined) url.searchParams.set("year", filters.year);
+        if (form.journal) {
+          const active = new URL(stateUrl(), location.href).searchParams;
+          for (const key of ["from", "to", "search", "kind"]) {
+            if (active.get(key)) url.searchParams.set(key, active.get(key));
+          }
+        }
         const response = await fetch(url, { credentials: "same-origin", cache: "no-store", redirect: "error" });
         const mime = format === "xlsx" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" : "application/zip";
         if (!response.ok || response.headers.get("Content-Type")?.split(";")[0] !== mime) {
@@ -1283,7 +1885,7 @@
     if (scopeNeedsRefresh && !node.dataset.invTab && node.id !== "invClose") return;
     try {
       if (node.dataset.mobileCsv) {
-        await exportFile({elements:{format:{value:"csv"},delivery:{value:"download"},account_id:{value:$("invAccountFilter").value || "all"},year:{value:"all"}}});
+        await exportFile({journal:true,elements:{format:{value:"csv"},delivery:{value:"download"},account_id:{value:$("invAccountFilter").value || "all"},year:{value:"all"}}});
         return;
       }
       if (node.dataset.invTab) {
@@ -1295,12 +1897,13 @@
         if (tab === "tax") await refreshReportJobs();
       }
       else if (node.id === "invToolsBtn") tools();
-      else if (node.id === "invAddBtn") addWorkspace();
+      else if (node.id === "invAddBtn") quickTrade ? quickTrade.add() : addWorkspace();
       else if (node.dataset.addBack === "accounts") addWorkspace();
       else if (node.dataset.addBack === "assets") {
         const form = node.closest("#invCommandForm");
         if (form?.dataset.userEdited === "true" && !window.confirm("Є незбережені поля. Повернутися до рахунку й відкинути введене?")) return;
-        addAssetPicker(node.dataset.addAccount);
+        if (quickTrade) quickTrade.add(node.dataset.addAccount);
+        else addAssetPicker(node.dataset.addAccount);
       }
       else if (node.dataset.addBack === "chosen") {
         const form = node.closest("#invCommandForm");
@@ -1369,10 +1972,11 @@
         $("invDialogTitle").textContent = {deposit:"Поповнити рахунок",withdrawal:"Вивести кошти",cash_transfer:"Переказати між рахунками"}[node.dataset.addFunding];
         form.insertAdjacentHTML("afterbegin", `<button type="button" class="inv-back" data-add-back="assets" data-add-account="${esc(accountId)}">← До рахунку</button><p class="inv-context-summary">${esc(account(accountId))}<br><strong>Гроші рахунку</strong></p>`);
         form.elements.kind.dispatchEvent(new Event("change"));
+        if (capitalActive() && node.dataset.addFunding === 'withdrawal') capitalFlow(form, 'withdrawal', accountId);
       }
-      else if (node.dataset.addAccount && node.closest("#invAddWorkspace")) addAssetPicker(node.dataset.addAccount);
+      else if (node.dataset.addAccount && node.closest("#invAddWorkspace")) quickTrade ? quickTrade.add(node.dataset.addAccount) : addAssetPicker(node.dataset.addAccount);
       else if (node.id === "invClose") {
-        const form = $("invDialog").querySelector("#invCommandForm");
+        const form = $("invDialog").querySelector("#invCommandForm, #invOwnAsset, .quick-picker");
         if ((prepared || form?.dataset.userEdited === "true") && !window.confirm("Є незбережений запис. Закрити й відкинути введене?")) return;
         closeDialog();
       }
@@ -1457,15 +2061,32 @@
           form.elements.source_account_id?.dispatchEvent(new Event("change"));
           form.elements.fee_currency.value = feeCurrency;
           form.elements.kind.dispatchEvent(new Event("change"));
+          if (capitalActive() && ['withdrawal','dividend'].includes(oldForm?.dataset.capitalFlow)) {
+            capitalFlow(form, oldForm.dataset.capitalFlow, form.elements.account_id.value);
+            form.querySelector('.quick-extra').open = !!oldForm.querySelector('.quick-extra[open]');
+            form.dataset.userEdited = 'true';
+          }
           $("invDialogTitle").textContent = saved.returnTitle || "Повернення до полів";
           form.dispatchEvent(new Event("input", { bubbles: true }));
         } else {
           openDialog("Повернення до полів", saved.returnHTML);
-          if (cmd?.action === "account") bindAccountBroker($("invCommandForm"), true);
+          if (cmd?.action === "account") {
+            const form = $('invCommandForm');
+            bindAccountBroker(form, true);
+            if (form.dataset.capitalFlow === 'account') {
+              $('invDialogTitle').textContent = saved.returnTitle;
+              capitalBack(form, 'account');
+            }
+          }
         }
       }
       else if (node.id === "invConfirm" && prepared) {
         const isCurrent = captureDialog();
+        if (prepared.csv) {
+          if (node.disabled) return;
+          // An uncertain commit may only be retried with the same signed selection.
+          dialog.querySelectorAll('.inv-csv-row input, #invBack, #invImportCancel').forEach(control => { control.disabled = true; });
+        }
         const deposit = prepared.deposit;
         const newAsset = pendingNewAsset && prepared.originalCommand?.action === "instrument" &&
           (prepared.originalCommand.data?.listings || []).some(row => row.ticker === pendingNewAsset.symbol && row.currency === pendingNewAsset.currency)
@@ -1537,6 +2158,8 @@
     }
   }
   function refreshScopeBeforeShowing() {
+    detailByState.delete(data);
+    quickTrade?.reset?.();
     // Earlier state reads and confirmations must not restore the previous view.
     stateGeneration += 1;
     scopeNeedsRefresh = true;

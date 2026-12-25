@@ -30,7 +30,29 @@
     const change=subtract(last.price,before.price), [sign]=parts(change);
     return {tone:sign>0n?'up':sign<0n?'down':'flat',percent:percentage(change,before.price),from:before.date,to:last.date};
   }
-  const PERIODS = [['1','1 д.','1 день'],['7','1 тиж.','1 тиждень'],['30','1 міс.','1 місяць'],['90','3 міс.','3 місяці'],['all','Увесь час','Увесь час']];
+  const PERIODS = [['1','1Д','1 день'],['7','1Т','1 тиждень'],['30','1М','1 місяць'],['90','3М','3 місяці'],['365','1Р','1 рік'],['all','Увесь час','Увесь час']];
+  const LEGACY_PERIODS = [['1','1 д.','1 день'],['7','1 тиж.','1 тиждень'],['30','1 міс.','1 місяць'],['90','3 міс.','3 місяці'],['all','Увесь час','Увесь час']];
+  function periodBounds(period, end, custom) {
+    const valid = day => Number.isFinite(dayStamp(day)) && new Date(dayStamp(day)).toISOString().slice(0,10)===day;
+    if (!valid(end)) throw new RangeError('Невідома дата');
+    if (period==='custom') {
+      if (!valid(custom?.start) || !valid(custom?.end) || custom.start>custom.end || custom.end>end) throw new RangeError('Перевірте дати: від має бути не пізніше до, без майбутніх дат.');
+      return {...custom};
+    }
+    if (period==='all') return {start:null,end};
+    const date=new Date(dayStamp(end));
+    if (['30','90','365'].includes(period)) {
+      const day=date.getUTCDate(); date.setUTCDate(1);
+      date.setUTCMonth(date.getUTCMonth()-({'30':1,'90':3,'365':12}[period]));
+      date.setUTCDate(Math.min(day,new Date(Date.UTC(date.getUTCFullYear(),date.getUTCMonth()+1,0)).getUTCDate()));
+    } else date.setUTCDate(date.getUTCDate()-(Number(period)-1));
+    return {start:date.toISOString().slice(0,10),end};
+  }
+  function nativePriceRange(values) {
+    const low=Math.min(...values),high=Math.max(...values);
+    const padding=Math.max((high-low)*.12,Math.abs(high)*.01,Number.MIN_VALUE);
+    return {bottom:Math.max(low>0?low*.01:0,low-padding),top:high+padding};
+  }
   const positionId = r => [r.account_id,r.instrument_id,r.currency].join('|');
   const positive = value => isDecimal(value) && parts(value)[0] > 0n;
   function chartPoints(history, filter) {
@@ -38,7 +60,7 @@
     const first=all.findIndex(p=>[...(p.positions || []),...(p.cash_valuations || [])].some(r=>(!filter || r.account_id===filter) && Number(r.quantity??r.market_value)!==0));
     return first < 0 ? [] : all.slice(first);
   }
-  function dashboardPosition(row, history, periods, period, end, firstChartDate, intraday) {
+  function dashboardPosition(row, history, periods, period, end, firstChartDate, intraday, privatePeriods=false) {
     if (period==='1') {
       const unknown={row:{...row,cost_currency:null,cost_currency_excludes_foreign_fees:false},move:null};
       // Availability certifies complete USD history with no within-window ledger
@@ -67,7 +89,7 @@
       return {row:{...row,cost_currency:basis,cost_currency_excludes_foreign_fees:false},
         move:{tone:sign>0n?'up':sign<0n?'down':'flat',percent:percentage(change,basis),from:baseline.first_quote_as_of,to:row.quote_as_of}};
     }
-    const window=periods?.windows?.[period];
+    const window=periods?.windows?.[privatePeriods && period==='7'?'7_calendar':period];
     const start=window?.start, split=periods?.split_dates?.[row.instrument_id];
     const quoteDate=(row.valuation_date || row.quote_as_of)?.slice(0,10);
     const limit=(history?.max_gap_days || (history?.provider==='binance'?1:4))*86400000;
@@ -94,6 +116,26 @@
         : comparable ? sum([multiply(bucket.opening_quantity,before.price),bucket.new_cost]) : null;
     }
     return {row:{...row,cost_currency:basis,cost_currency_excludes_foreign_fees:false},move};
+  }
+  function customDashboardPositions(period, range, histories, filter, rates) {
+    const result=new Map();
+    if (!period || period.start!==range.start || period.end!==range.end) return result;
+    for (const [key,lot] of Object.entries(period.positions)) {
+      const [account_id,instrument_id,currency]=key.split('|');
+      if ((filter && filter!==account_id) || !positive(lot.quantity)) continue;
+      const history=histories?.[instrument_id+'|'+currency];
+      // Exact date marks only: never silently move a custom endpoint over a gap.
+      const points=history?.status==='available' && history.currency===currency
+        ? history.points.filter(p=>p.date===range.start || p.date===range.end) : [];
+      const price=points.find(p=>p.date===range.end)?.price;
+      const value=positive(price)?multiply(lot.quantity,price):null;
+      const fx=currency==='USD'?'1':rates?.[currency]?.rate;
+      const row={account_id,instrument_id,currency,price,quantity:lot.quantity,valuation_date:range.end,
+        market_value:value,market_value_usd:value!==null && positive(fx)?multiply(value,fx):null};
+      const periods={windows:{custom:period},split_dates:period.split_dates};
+      result.set(key,dashboardPosition(row,{...history,points},periods,'custom',range.end));
+    }
+    return result;
   }
   function historyPaths(values, x, y, floor, breakBefore=()=>false) {
     const runs=[];
@@ -154,8 +196,8 @@
       series.sort((a,b)=>a.date.localeCompare(b.date));
       return {series,reason:unavailable};
     }
-    const start=periods?.windows?.[period]?.start;
-    return {series:chartPoints(history,filter).filter(p=>!start || p.date>=start).map(p=>({
+    const start=periods?.windows?.[period]?.start, end=periods?.windows?.[period]?.end;
+    return {series:chartPoints(history,filter).filter(p=>(!start || p.date>=start) && (!end || p.date<=end)).map(p=>({
       date:p.date,value:portfolioValue(p.positions || [],p.cash_valuations || [],filter),
     })),reason:null};
   }
@@ -179,10 +221,34 @@
     const [w,f]=decimal(negative?-units:units,scale).split('.');
     return {short:label(w,f.replace(/0+$/,'')),exact,rounded:true};
   }
-  if (typeof module !== 'undefined') module.exports = {sum, multiply, subtract, eventMoney, freshness, ledgerMetrics, openPositionMetrics, portfolioValue, dashboardHistorySeries, positionPerformance, positionDirection, dashboardPosition, historyPaths, positionQuantity};
+  if (typeof module !== 'undefined') module.exports = {periodBounds,nativePriceRange,sum, multiply, subtract, eventMoney, freshness, ledgerMetrics, openPositionMetrics, portfolioValue, dashboardHistorySeries, positionPerformance, positionDirection, dashboardPosition, customDashboardPositions, historyPaths, positionQuantity};
   if (typeof document === 'undefined') return;
   const root = document.getElementById('investmentsApp');
   if (!root) return;
+  const canary=Boolean(root.closest('[data-investments-demo]'));
+  if (canary) window.CapitalMetrics = Object.freeze({sum, subtract, multiply, percentage, isDecimal, positionPerformance, positionDirection, periodBounds, nativePriceRange, dashboardPosition, customDashboardPositions, dashboardHistorySeries, chartPoints, historyPaths, positionQuantity, openPositionMetrics, portfolioValue, eventMoney, knownUsd, freshness});
+  const periodStates=new Map();
+  const today=()=>current?.data.portfolio_history?.end || new Date().toLocaleDateString('en-CA');
+  function periodControls(period, attribute) {
+    return `<div class="history-periods" role="group" aria-label="Період">${PERIODS.map(([v,label,name])=>`<button type="button" ${attribute}="${v}" aria-label="${name}" aria-pressed="${period===v}">${label}</button>`).join('')}<button type="button" data-calendar aria-label="Свій період" aria-pressed="${period==='custom'}">Календар</button></div>`;
+  }
+  function bindCalendar(node, state, apply) {
+    node.querySelector('[data-calendar]')?.addEventListener('click',()=>{
+      const dialog=document.createElement('dialog');dialog.className='investment-period-dialog';
+      const bounds=state.custom || {start:today(),end:today()};
+      dialog.innerHTML=`<form><h3>Свій період</h3><label>Від<input name="from" type="date" required max="${today()}" value="${bounds.start}"></label><label>До<input name="to" type="date" required max="${today()}" value="${bounds.end}"></label><p role="alert"></p><div class="inv-actions"><button type="submit">Застосувати</button><button type="button" data-cancel>Скасувати</button><button type="button" data-reset>Скинути</button></div></form>`;
+      document.body.append(dialog);dialog.showModal();
+      dialog.addEventListener('close',()=>dialog.remove());
+      dialog.querySelector('[data-cancel]').onclick=()=>dialog.close();
+      dialog.querySelector('[data-reset]').onclick=()=>{dialog.close();apply('all',null);};
+      dialog.querySelector('form').onsubmit=e=>{
+        e.preventDefault();
+        try {const custom=periodBounds('custom',today(),{start:dialog.querySelector('[name=from]').value,end:dialog.querySelector('[name=to]').value});dialog.close();apply('custom',custom);}
+        catch(error){dialog.querySelector('[role=alert]').textContent=error.message;}
+      };
+    });
+  }
+  window.VydnoPeriods={periodBounds,periodControls,bindCalendar,periodStates,today};
   let current;
   let brokerDefaultsSet = false;
   const expandedBrokers=new Set(), expandedAccounts=new Set(), expandedAssets=new Set();
@@ -211,7 +277,7 @@
       <p class="portfolio-area-empty" role="status" hidden></p>
       <button type="button" class="chart-unplotted-trades" aria-haspopup="dialog" aria-controls="portfolioTradeSheet" hidden></button>
 
-      <div class="portfolio-area-ranges" role="group" aria-label="Період дашборда">${PERIODS.map(([v,label,name])=>`<button type="button" data-history-period="${v}" aria-label="${name}" aria-pressed="${historyPeriod===v}"><span>${label}</span></button>`).join('')}</div>
+      ${canary?periodControls(historyPeriod,'data-history-period'):`<div class="portfolio-area-ranges" role="group" aria-label="Період дашборда">${LEGACY_PERIODS.map(([v,label,name])=>`<button type="button" data-history-period="${v}" aria-label="${name}" aria-pressed="${historyPeriod===v}"><span>${label}</span></button>`).join('')}</div>`}
       <dialog id="portfolioTradeSheet" class="portfolio-trade-sheet" aria-labelledby="portfolioTradeTitle">
         <header><strong id="portfolioTradeTitle"></strong><button type="button" data-close-trade-details autofocus>Закрити</button></header>
         <div class="history-trades-detail" role="region" aria-label="Список операцій" tabindex="0"></div>
@@ -238,6 +304,7 @@
   }
   if (dashboard && typeof ResizeObserver !== 'undefined') new ResizeObserver(layoutDashboard).observe(dashboard);
   let historyPeriod = 'all';
+  let historyCustom=null;
   let renderDashboardMetrics = () => {};
   function animateHistory(node) {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
@@ -285,9 +352,9 @@
       const ticker = item?.listings?.[0]?.ticker || item?.name || 'Актив';
       const name = item?.name && item.name!==ticker ? ` · ${item.name}` : '';
       const key = positionId(event), position = positions.get(key), valuation = valuations.get(key);
-      const price = event.price==null?'Ціна угоди невідома':`${amount(event.quantity)} од. × ${amount(event.price,event.currency)}`;
+      const price = event.price==null?'Ціна угоди невідома':`${canary?'<span class="investment-quantity-group">':''}${amount(event.quantity)} од.${canary?'</span>':''} × ${amount(event.price,event.currency)}`;
       const gross = isDecimal(event.price) && isDecimal(event.quantity) ? amount(multiply(event.quantity,event.price),event.currency) : null;
-      const live = position ? `У портфелі: ${amount(position.quantity)} од.${valuation?.market_value!=null?` · ${amount(valuation.market_value,valuation.currency)}`:''}` : 'Відкритої позиції немає';
+      const live = position ? `У портфелі: ${canary?'<span class="investment-quantity-group">':''}${amount(position.quantity)} од.${canary?'</span>':''}${valuation?.market_value!=null?` · ${amount(valuation.market_value,valuation.currency)}`:''}` : 'Відкритої позиції немає';
       return `<article data-chart-trade-id="${esc(event.id)}"><b>${esc(ticker+name)}</b><small>${esc(tradeKind(event)+' · '+chartTradeDate(tradeDay(event))+' · '+(account?.name || 'Рахунок'))}</small><span>${price}${gross==null?'':` · ${gross} без комісій`}</span><small>${live}</small>${showPositionLink&&position?`<button type="button" data-position="${esc(key)}">Деталі позиції</button>`:''}</article>`;
     }).join('');
   }
@@ -308,15 +375,24 @@
     const operations=(data.chart_trades ?? data.events).filter(event=>['buy','sell'].includes(event.kind) && (!filter || event.account_id===filter));
 
     const buttons=[...node.querySelectorAll('[data-history-period]')];
+    if(canary) bindCalendar(node,{custom:historyCustom},(period,custom)=>{
+      historyPeriod=period;historyCustom=custom;
+      // Recreate controls and chart together; metric state uses the same period.
+      render(current);
+    });
     const draw=()=>{
-      const start=data.dashboard_periods?.windows?.[historyPeriod]?.start;
+      const bounds=canary?periodBounds(historyPeriod,today(),historyCustom):null;
+      const start=bounds?.start || data.dashboard_periods?.windows?.[historyPeriod]?.start;
       const rangeStart=start || data.portfolio_history?.start || points[0]?.date;
-      const rangeEnd=data.portfolio_history?.end || points.at(-1)?.date;
+      const rangeEnd=bounds?.end || data.portfolio_history?.end || points.at(-1)?.date;
       // Date-only ledger events cannot be placed at a real intraday timestamp.
       // The backend exposes a chart only when there are no such in-window writes.
       const intradayAvailable=historyPeriod==='1' && data.portfolio_intraday?.status==='available';
       const visibleTrades=intradayAvailable ? [] : operations.filter(event=>(!rangeStart || tradeDay(event)>=rangeStart) && (!rangeEnd || tradeDay(event)<=rangeEnd));
-      const {series,reason}=dashboardHistorySeries(data.portfolio_history,data.dashboard_periods,historyPeriod,filter,data.portfolio_intraday);
+      const periods=bounds?{...data.dashboard_periods,windows:{...data.dashboard_periods?.windows,[historyPeriod]:{...data.dashboard_periods?.windows?.[historyPeriod],...bounds}}}:data.dashboard_periods;
+      const {series,reason}=dashboardHistorySeries(data.portfolio_history,periods,historyPeriod,filter,data.portfolio_intraday);
+      node.querySelector('.dashboard-period-dates')?.remove();
+      if(historyPeriod==='custom') node.insertAdjacentHTML('beforeend',`<p class="inv-note dashboard-period-dates">${rangeStart} — ${rangeEnd}</p>`);
       const dates=new Set(series.map(p=>p.date));
       // A trade can exist without a valuation. Keep its day on the axis, never invent a mark.
       for (const day of new Set(visibleTrades.map(tradeDay))) if (!dates.has(day)) series.push({date:day,value:null});
@@ -327,6 +403,7 @@
       if (historyPeriod===button.dataset.historyPeriod) return;
       historyPeriod=button.dataset.historyPeriod;
       buttons.forEach(item=>item.setAttribute('aria-pressed',String(item===button)));
+      if (canary) node.querySelector('[data-calendar]')?.setAttribute('aria-pressed','false');
       renderDashboardMetrics();
       draw();
     }));
@@ -337,33 +414,65 @@
   }
   // Histories arrive in the authorized bootstrap. Rendering is synchronous:
   // no in-flight A response can overwrite a later B selection.
-  window.renderAssetPriceHistory = function (node, {data, instrumentId, accountId, currency, amount, esc, initialPeriod='all'}) {
+  window.renderAssetPriceHistory = function (node, {data, instrumentId, accountId, currency, amount, esc, loadSession, initialPeriod='all'}) {
     const history=data.asset_price_histories?.[instrumentId+'|'+currency];
     const instrument=data.instruments.find(row=>row.id===instrumentId);
     const trades=(data.chart_trades || []).filter(e=>e.account_id===accountId && e.instrument_id===instrumentId && e.currency===currency && ['buy','sell'].includes(e.kind));
-    const stamp=d=>Date.parse(d+'T00:00:00Z');
+    const stamp=d=>Date.parse(d?.includes('T')?d:d+'T00:00:00Z');
     const markerLayer='<div class="chart-trade-layer asset-trade-markers" role="group" aria-label="Купівлі й продажі позиції"></div>';
     const tradeDetail='<div class="history-trades-detail" hidden></div>';
-    let period=initialPeriod;
+    const stateKey=['asset',accountId,instrumentId,currency].join('|');
+    const state=canary?(periodStates.get(stateKey) || {period:initialPeriod,custom:null}):{period:initialPeriod};
+    let period=state.period, session, generation=0;
     function draw() {
+      const seq=++generation;
+      const intraday=canary && period==='1' && session?.length>0;
       const original=history?.points || [];
       const days=[...original.map(p=>p.date),...trades.map(tradeDay)].sort();
       const end=days.at(-1);
-      const cutoff=period==='all' || !end ? days[0] : new Date(stamp(end)-Number(period)*86400000).toISOString().slice(0,10);
-      const points=original.filter(p=>p.date>=cutoff);
-      const operations=trades.filter(e=>tradeDay(e)>=cutoff);
+      const bounds=canary?periodBounds(period,today(),state.custom):{start:period==='all' || !end?days[0]:new Date(stamp(end)-Number(period)*86400000).toISOString().slice(0,10),end};
+      const cutoff=bounds.start || days[0];
+      const available=original.filter(p=>(!cutoff || p.date>=cutoff) && p.date<=bounds.end);
+      const points=intraday?session:canary && period==='1'?original.filter(p=>p.date<=bounds.end).slice(-1):available;
+      const operationStart=canary && period==='1' && points.length?points[0].date.slice(0,10):cutoff;
+      const operationEnd=canary && period==='1' && points.length?points.at(-1).date.slice(0,10):bounds.end;
+      const operations=trades.filter(e=>(!operationStart || tradeDay(e)>=operationStart) && tradeDay(e)<=operationEnd);
+      if(canary) {
+        state.period=period;periodStates.set(stateKey,state);
+        const rows=node.closest('.inv-position-detail')?.querySelectorAll('.inv-position-history [data-event]');
+        rows?.forEach(row=>{row.hidden=!operations.some(e=>e.id===row.dataset.event);});
+      }
       const samples = new Map(points.map(point=>[point.date,point]));
       const missing = operations.filter(event=>!samples.has(tradeDay(event)));
-      const first=stamp(period==='all'?days[0]:[points[0]?.date,...operations.map(tradeDay)].filter(Boolean).sort()[0]);
-      const last=stamp(end);
+      const first=stamp(canary && period==='custom'?bounds.start:period==='all'?days[0]:[points[0]?.date,...operations.map(tradeDay)].filter(Boolean).sort()[0]);
+      const last=stamp(canary && period==='custom'?bounds.end:canary && period==='1'?points.at(-1)?.date:end);
       const title='Ціна '+(history?.ticker || instrument?.listings?.[0]?.ticker || instrument?.name || 'актива');
       const controls=`<div class="history-periods" role="group" aria-label="Період ціни активу">${[['30','1 міс.'],['90','3 міс.'],['all','Увесь час']].map(([v,label])=>`<button type="button" data-asset-period="${v}" aria-pressed="${period===v}">${label}</button>`).join('')}</div>`;
-      node.innerHTML=`<div class="asset-chart-head"><h3>Історія ціни <span>${esc(currency)}</span></h3>${controls}</div>`;
+      node.innerHTML=`<div class="asset-chart-head"><h3>Історія ціни <span>${esc(currency)}</span></h3>${canary?periodControls(period,'data-asset-period'):controls}</div>`;
+      if(canary) {
+        bindCalendar(node,state,(value,custom)=>{period=value;state.custom=custom;draw();});
+        if(period==='custom') node.insertAdjacentHTML('beforeend',`<p class="inv-note">${bounds.start} — ${bounds.end}</p>`);
+        if(period==='1' && loadSession && session===undefined) {
+          node.insertAdjacentHTML('beforeend','<p role="status">Завантажуємо ціни сесії…</p>');
+          loadSession().catch(()=>[]).then(bars=>{
+            if(seq!==generation || !node.isConnected || !node.querySelector('[data-asset-period="1"][aria-pressed="true"]')) return;
+            session=(bars || []).filter(p=>Number.isFinite(Date.parse(p.time)) && positive(p.price)).map(p=>({date:p.time,price:p.price}));
+            draw();
+          });
+        } else if(intraday) {
+          node.insertAdjacentHTML('beforeend','<p class="inv-note">Закриття кожні 5 хв · UTC. Угоди без точного часу — у списку.</p>');
+        } else if(period==='1') {
+          const previous=original.filter(p=>p.date<points[0]?.date).at(-1);
+          const change=previous && points[0]?subtract(points[0].price,previous.price):null;
+          node.insertAdjacentHTML('beforeend',`<p class="inv-note">Доступні лише денні ціни${points[0]?' · '+points[0].date:''}${change!=null?' · Зміна до попереднього закриття: '+esc(amount(change,currency)):''}</p>`);
+        }
+      }
       node.querySelectorAll('[data-asset-period]').forEach(b=>b.addEventListener('click',()=>{
-        period=b.dataset.assetPeriod;draw();animateHistory(node);
+        period=b.dataset.assetPeriod;session=undefined;draw();animateHistory(node);
         node.querySelector(`[data-asset-period="${period}"]`)?.focus({preventScroll:true});
       }));
-      const x=d=>58+(stamp(d)-first)*290/Math.max(86400000,last-first);
+      const step=intraday?300000:86400000;
+      const x=d=>58+(stamp(d)-first)*290/Math.max(step,last-first);
       function addUnplottedTrades() {
         if (!missing.length) return;
         node.insertAdjacentHTML('beforeend', unplottedTrades());
@@ -398,31 +507,32 @@
         return clear;
       }
       if(!points.length){
-        node.insertAdjacentHTML('beforeend','<p role="status">Історія ціни недоступна</p>');
+        node.insertAdjacentHTML('beforeend','<p role="status">За цей період немає котирувань</p>');
         addUnplottedTrades();
         return;
       }
       const values=points.map(p=>Number(p.price)),low=Math.min(...values),high=Math.max(...values);
-      // Absolute native prices share a real zero baseline in every period.
-      // Axis bounds are not price samples; flat and microprice histories stay finite.
-      const padding=Math.max((high-low)*.12,high*.01,0.000001),bottom=0,top=high+padding;
+      // Native asset prices use their observed range; portfolio value keeps zero.
+      // Axis bounds are never synthesized observations.
+      const {bottom,top}=canary?nativePriceRange(values):{bottom:0,top:high+Math.max((high-low)*.12,high*.01,0.000001)};
       const y=v=>149-(v-bottom)*124/(top-bottom);
-      const date=d=>new Date(d+'T00:00:00Z').toLocaleDateString('uk-UA',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'UTC'});
+      const date=d=>intraday?new Date(stamp(d)).toISOString().slice(11,16):new Date(stamp(d)).toLocaleDateString('uk-UA',{day:'2-digit',month:'2-digit',year:'2-digit',timeZone:'UTC'});
       const maxGapDays=history?.max_gap_days || (history?.provider==='binance'?1:4);
-      const breaks=(a,b)=>stamp(b.date)-stamp(a.date)>maxGapDays*86400000;
-      const inGap=target=>points.some((p,i)=>i && breaks(points[i-1],p) && target>stamp(points[i-1].date)+.5*86400000 && target<stamp(p.date)-.5*86400000);
+      const breaks=(a,b)=>stamp(b.date)-stamp(a.date)>(intraday?step:step*maxGapDays);
+      const inGap=target=>points.some((p,i)=>i && breaks(points[i-1],p) && target>stamp(points[i-1].date)+.5*step && target<stamp(p.date)-.5*step);
       const paths=historyPaths(values,i=>x(points[i].date),y,149,i=>i>0&&breaks(points[i-1],points[i]));
       if(points.some((p,i)=>i && breaks(points[i-1],p)))node.insertAdjacentHTML('beforeend','<p class="asset-history-gap" role="status">Є пропуски даних</p>');
-      const axisFirst=new Date(first).toISOString().slice(0,10);
-      node.insertAdjacentHTML('beforeend',`<div class="history-plot asset-price-plot"><svg class="portfolio-history" viewBox="0 0 360 184" tabindex="0" role="group" aria-label="${esc(title+' · '+currency)}"><defs>${historyGradient('asset-history-wash')}</defs><g class="history-axis"><text x="2" y="13">${esc(currency)}</text>${[top,(top+bottom)/2,bottom].map(v=>`<line x1="58" x2="348" y1="${y(v)}" y2="${y(v)}"/><text x="50" y="${y(v)+4}" text-anchor="end">${v.toLocaleString('uk-UA',{maximumSignificantDigits:5,notation:high>=100000?'compact':'standard'})}</text>`).join('')}<text x="58" y="180">${date(axisFirst)}</text>${first!==last?`<text x="348" y="180" text-anchor="end">${date(end)}</text>`:''}</g><path class="history-area" d="${paths.fill}" fill="url(#asset-history-wash)"/><path class="history-line" d="${paths.line}"/><line class="history-cursor" y1="25" y2="149" visibility="hidden"/><circle class="history-marker" r="3.5"/></svg>${markerLayer}</div><output class="history-readout" aria-live="polite"></output>${tradeDetail}`);
+      const axisFirst=new Date(first).toISOString().slice(0,intraday?24:10);
+      const axisEnd=new Date(last).toISOString().slice(0,intraday?24:10);
+      node.insertAdjacentHTML('beforeend',`<div class="history-plot asset-price-plot"><svg class="portfolio-history" viewBox="0 0 360 184" tabindex="0" role="group" aria-label="${esc(title+' · '+currency)}"><defs>${historyGradient('asset-history-wash')}</defs><g class="history-axis"><text x="2" y="13">${esc(currency)}</text>${[top,(top+bottom)/2,bottom].map(v=>`<line x1="58" x2="348" y1="${y(v)}" y2="${y(v)}"/><text x="50" y="${y(v)+4}" text-anchor="end">${v.toLocaleString('uk-UA',{maximumSignificantDigits:5,notation:high>=100000?'compact':'standard'})}</text>`).join('')}<text x="58" y="180">${date(axisFirst)}</text>${first!==last?`<text x="348" y="180" text-anchor="end">${date(axisEnd)}</text>`:''}</g><path class="history-area" d="${paths.fill}" fill="url(#asset-history-wash)"/><path class="history-line" d="${paths.line}"/><line class="history-cursor" y1="25" y2="149" visibility="hidden"/><circle class="history-marker" r="3.5"/></svg>${markerLayer}</div><output class="history-readout" aria-live="polite"></output>${tradeDetail}`);
       const output=node.querySelector('output');
       const svg=node.querySelector('svg'), marker=svg.querySelector('.history-marker'),cursor=svg.querySelector('.history-cursor');
-      output.insertAdjacentHTML('afterend', `<p id="assetHistorySamples" class="history-samples">${quoteCount(points.length)}</p>`);
+      output.insertAdjacentHTML('afterend', `<p id="assetHistorySamples" class="history-samples" ${canary?'hidden':''}>${quoteCount(points.length)}</p>`);
       svg.setAttribute('aria-describedby','assetHistorySamples');
       let selected=points.length-1;
       const select=(p,interactive=true)=>{
         selected=points.indexOf(p); const at=x(p.date);
-        output.innerHTML=`<span>${date(p.date)}</span><strong>${esc(amount(p.price,currency))}</strong>`;
+        output.innerHTML=`<span>${intraday?esc(p.date.slice(0,10))+' '+date(p.date)+' UTC':date(p.date)}</span><strong>${esc(amount(p.price,currency))}</strong>`;
         marker.setAttribute('cx',at);marker.setAttribute('cy',y(Number(p.price)));marker.removeAttribute('visibility');
         cursor.setAttribute('x1',at);cursor.setAttribute('x2',at);cursor.setAttribute('visibility',interactive?'visible':'hidden');
       };
@@ -434,7 +544,7 @@
         const at=new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()).x;
         const target=first+Math.max(0,Math.min(1,(at-58)/290))*(last-first);
         clearTrades?.(false);
-        if(target<stamp(points[0].date)-.5*86400000 || target>stamp(points.at(-1).date)+.5*86400000 || inGap(target)){output.textContent='Історія ціни недоступна';marker.setAttribute('visibility','hidden');cursor.setAttribute('visibility','hidden');return;}
+        if(target<stamp(points[0].date)-.5*step || target>stamp(points.at(-1).date)+.5*step || inGap(target)){output.textContent='Історія ціни недоступна';marker.setAttribute('visibility','hidden');cursor.setAttribute('visibility','hidden');return;}
         select(points.reduce((best,p)=>Math.abs(stamp(p.date)-target)<Math.abs(stamp(best.date)-target)?p:best));
       });
       svg.addEventListener('keydown',e=>{
@@ -445,8 +555,8 @@
     }
     draw();
   };
-  function render({data, amount, esc, normalizeSearch, matchesInstrument, isCryptoBroker}) {
-    current = {data, amount, esc};
+  function render({data, amount, esc, normalizeSearch, matchesInstrument, isCryptoBroker, loadPeriod}) {
+    current = {data, amount, esc, normalizeSearch, matchesInstrument, isCryptoBroker, loadPeriod};
     root.classList.add('vydno-mobile');
     const filter = document.getElementById('invAccountFilter').value;
     const rows = (data.valuations || []).filter(r => (!filter || r.account_id === filter) && Number(r.quantity) !== 0);
@@ -474,8 +584,12 @@
     const percentLabel = value => new Intl.NumberFormat('uk-UA', {style:'percent', maximumFractionDigits:2, signDisplay:'exceptZero'}).format(Number(value)/100);
     const performanceTone=pnl=>pnl==null?'unavailable':Number(pnl)<0?'negative':Number(pnl)>0?'positive':'neutral';
     const firstChartDate=chartPoints(data.portfolio_history,filter)[0]?.date;
-    const dashboardPositions=()=>new Map(rows.map(r=>[positionId(r),dashboardPosition(r,
-      data.asset_price_histories?.[r.instrument_id+'|'+r.currency],data.dashboard_periods,historyPeriod,data.portfolio_history?.end,firstChartDate,data.portfolio_intraday)]));
+    let historicalWindow=null;
+    let periodPending=canary && historyPeriod==='custom' && Boolean(loadPeriod);
+    const dashboardPositions=()=>canary && historyPeriod==='custom'
+      ? customDashboardPositions(historicalWindow,historyCustom,data.asset_price_histories,filter,data.display_rates)
+      : new Map(rows.map(r=>[positionId(r),dashboardPosition(r,
+      data.asset_price_histories?.[r.instrument_id+'|'+r.currency],data.dashboard_periods,historyPeriod,data.portfolio_history?.end,firstChartDate,data.portfolio_intraday,canary)]));
     const staleRates=[...new Set([...rows,...cash].map(r=>r.currency))].filter(currency=>currency!=='USD'
       && data.display_rates?.[currency]?.stale && positive(data.display_rates[currency].rate));
     const rateDate=currency=>{
@@ -483,12 +597,14 @@
       return Number.isFinite(dayStamp(day))?day.split('-').reverse().join('.'):'дата невідома';
     };
     const dashboardPnl=positions=>{
-      if(!rows.length)return '';
-      const {pnl,percent}=openPositionMetrics([...positions.values()].map(value=>value.row),data.display_rates);
-      const period=PERIODS.find(([value])=>value===historyPeriod)[2].toLowerCase();
+      const custom=canary && historyPeriod==='custom';
+      if(!rows.length && !custom)return '';
+      const {pnl,percent}=positions.size ? openPositionMetrics([...positions.values()].map(value=>value.row),data.display_rates) : {pnl:null,percent:null};
+      const period=((canary?PERIODS:LEGACY_PERIODS).find(([value])=>value===historyPeriod)?.[2] || 'Свій період').toLowerCase();
       const explanation=`Період: ${period}. Лише відкриті лоти, без продажів і дивідендів. Перерахунок у USD за останнім відомим курсом.`;
-      const amountLabel=pnl==null?'—':(staleRates.length?'≈ ':'')+(Number(pnl)>0?'+':'')+amount(pnl,'USD');
-      return `<div class="dashboard-pnl ${performanceTone(pnl)}" data-pnl-value="${esc(pnl??'')}" title="${esc(explanation)}" aria-live="polite"><span>Відкритий P&L</span><div><strong>${amountLabel}</strong>${percent==null?'':`<span class="pnl-percent">${percentLabel(percent)}</span>`}</div></div>`;
+      const amountLabel=pnl==null?(custom && periodPending?'Рахуємо…':'—'):(staleRates.length?'≈ ':'')+(Number(pnl)>0?'+':'')+amount(pnl,'USD');
+      const label=custom?'Відкритий P&L за період':'Відкритий P&L';
+      return `<div class="dashboard-pnl ${performanceTone(pnl)}" data-pnl-value="${esc(pnl??'')}" title="${esc(explanation)}" aria-live="polite"><span>${label}</span><div><strong>${amountLabel}</strong>${percent==null?'':`<span class="pnl-percent">${percentLabel(percent)}</span>`}</div></div>`;
     };
     const initialPeriodPositions=dashboardPositions();
     const staleQuote=rows.some(r=>r.valuation_status==='stale' || r.quote_status==='stale');
@@ -504,7 +620,7 @@
     const refresh='<button class="dashboard-refresh" type="button" data-inv-action="refresh-valuation" aria-label="Оновити оцінку" title="Оновити оцінку"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.45 5.76M20 4v7h-7"/></svg></button>';
     const hero = `<div class="hero dashboard-value">
       <div class="dashboard-headline">
-        <h1 class="portfolio-total-label">${partial || partialCash?'Відома вартість портфеля':'Вартість портфеля'}</h1>
+        <h1 class="portfolio-total-label">${partial || partialCash?'Відома вартість портфеля':'Вартість портфеля'}${canary?' зараз':''}</h1>
         <div class="hero-number">${portfolioTotal==null?'Немає оцінки':dashMoney(portfolioTotal,'dashboard-number-digits')}</div>
         ${rows.length?refresh:''}
       </div>
@@ -546,7 +662,8 @@
     const previewLimit=5;
     const assetItems=(items,positions)=>items.map(r=>{
       const name=inst(r.instrument_id).name, symbol=ticker(r.instrument_id);
-      const {pnl,motion,direction}=presentation(r,positions.get(positionId(r))), descriptionId=`dashboard-position-${positionKey(r)}`;
+      const missing=canary && historyPeriod==='custom' ? {row:{cost_currency:null},move:null} : null;
+      const {pnl,motion,direction}=presentation(r,positions.get(positionId(r)) || missing), descriptionId=`dashboard-position-${positionKey(r)}`;
       const priceMove = motion.replace(/(<span class="position-move"[^>]*>)/, '$1<span class="position-price-label">Ціна </span>');
       return `<li data-asset-bar="${positionKey(r)}" data-position-direction="${direction}" data-value-usd="${r.market_value_usd==null?'':esc(r.market_value_usd)}">
         <button type="button" class="asset-bar-button" data-position="${positionKey(r)}" aria-label="${esc('Деталі позиції '+symbol)}" aria-describedby="${descriptionId}">
@@ -565,8 +682,20 @@
     renderDashboardMetrics=()=>{
       const positions=dashboardPositions(), pnl=dashboard.querySelector('.dashboard-pnl');
       if(pnl)pnl.outerHTML=dashboardPnl(positions);
+      else dashboard.querySelector('.dashboard-value').insertAdjacentHTML('beforeend',dashboardPnl(positions));
       dashboard.querySelector('.dashboard-assets').outerHTML=assetBars(positions,dashboard.querySelector('.dashboard-assets-more')?.open);
     };
+    if (periodPending) {
+      const owner=current, range=historyCustom;
+      loadPeriod(range).catch(()=>null).then(result=>{
+        if (current!==owner || historyPeriod!=='custom' || historyCustom!==range) return;
+        historicalWindow=result;
+        periodPending=false;
+        renderDashboardMetrics();
+        if (!result) dashboard.querySelector('.dashboard-pnl')?.insertAdjacentHTML('beforeend',
+          '<small>Не вдалося оновити. Виберіть період ще раз.</small>');
+      });
+    }
     const details = document.getElementById('invPortfolioDetails');
     const previousSearch=details.querySelector('#mobileAssetSearch');
     const restoreSearchFocus=previousSearch!=null && previousSearch===document.activeElement;
@@ -682,7 +811,13 @@
     }
   }
   root.addEventListener('vydno:investment-state',event=>{render(event.detail);layoutPages();renderTaxSummary();placeAccountControls();});
-  root.addEventListener('vydno:portfolio-clearing',disposeHistory);
+  root.addEventListener('vydno:portfolio-clearing',()=>{
+    disposeHistory();
+    if(canary) {
+      historyPeriod='all';historyCustom=null;periodStates.clear();
+      document.querySelectorAll('.investment-period-dialog').forEach(dialog=>dialog.close());
+    }
+  });
   document.getElementById('invTaxForm')?.elements.year.addEventListener('change',renderTaxSummary);
   root.addEventListener('toggle',event=>{
     const node=event.target;if(!(node instanceof HTMLElement))return;
@@ -699,8 +834,10 @@
   // Native form remains authoritative; the six prototype action tiles select its real kind.
   const dialog=document.getElementById('invDialog');
   const closeButton=document.getElementById('invClose');
-  closeButton.textContent='Закрити';
-  closeButton.classList.replace('icon-btn','ghost-action');
+  if (!canary) {
+    closeButton.textContent='Закрити';
+    closeButton.classList.replace('icon-btn','ghost-action');
+  }
   dialog.addEventListener('close',()=>{root.classList.remove('mobile-add-page');});
   new MutationObserver(()=>{
     const form=document.getElementById('invCommandForm');

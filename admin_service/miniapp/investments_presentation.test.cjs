@@ -71,3 +71,41 @@ test('normal users and non-seed account names are never rewritten', () => {
   const shown = project(response, true);
   for (const index of [1, 2, 3]) assert.equal(shown.accounts[index], response.accounts[index]);
 });
+
+test('import preview shows dividend, withholding and exact purchase debit before confirmation', () => {
+  const section = (from, to) => {
+    const start = source.indexOf(from), end = source.indexOf(to, start);
+    assert.ok(start >= 0 && end > start, from);
+    return source.slice(start, end);
+  };
+  const context = vm.createContext({
+    demo: true, kinds: { dividend: 'Дивіденди', buy: 'Купівля' }, warningsHTML: () => '',
+  });
+  vm.runInContext([
+    section('  const esc =', '  function ticker('),
+    section('  function presentationState(', '  function account('),
+    section('  function decimalAdd(', '  function tools('),
+    section('  const tradePrice =', '  function tradeAssetCard('),
+    section('  function rowsHTML(', '\n'),
+    section('  function importSummary(', '  async function preview('),
+  ].join('\n'), context);
+  const common = { account_id: 'a', trade_date: '2026-12-22', currency: 'USD' };
+  const state = {
+    accounts: [{ id: 'a', name: 'ДЕМО · Портфель 1', broker: 'DEMO USD' }],
+    instruments: [{ id: 'm', name: 'MSFT' }, { id: 'p', name: 'AAPL' }],
+    proposed_events: [
+      { ...common, id: 'd', kind: 'dividend', instrument_id: 'm', gross: '12.30', withheld: '0.05', withheld_currency: 'EUR' },
+      { ...common, id: 'b', kind: 'buy', instrument_id: 'p', quantity: '1', price: '240.00' },
+    ],
+    replay: { events: { b: { gross: '240.00', currency: 'USD', fees: [
+      { amount: '0.50', currency: 'USD' }, { amount: '1.25', currency: 'EUR' },
+    ] } } },
+  };
+  const before = JSON.stringify(state);
+  const summary = context.importSummary(state, { events: [...state.proposed_events, { gross: '999.00' }] }).replaceAll('\u00a0', ' ');
+  for (const detail of ['12,30 USD', '0,05 EUR', '240,50 USD', '0,50 USD', '1,25 EUR', 'Уже враховано']) {
+    assert.ok(summary.includes(detail), detail);
+  }
+  assert.doesNotMatch(summary, /ДЕМО|999,00/);
+  assert.equal(JSON.stringify(state), before);
+});

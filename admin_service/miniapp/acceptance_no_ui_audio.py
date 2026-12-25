@@ -142,20 +142,23 @@ class PwaSilenceBrowserAcceptance(navigation.CanaryModeBrowserAcceptance):
                 self.assertEqual(response.value.status, 200)
                 expect(page.locator('#investmentsApp')).to_be_visible()
                 expect(page.locator('#invAccountFilter')).to_contain_text(f'Портфель {actor + 1}')
-                periods = page.locator('[data-history-period]').evaluate_all('(nodes) => nodes.map(n => n.dataset.historyPeriod)')
-                self.assertIn('1', periods)
-                self.assertIn('all', periods)
-                for period in periods:
-                    button = page.locator(f'[data-history-period="{period}"]')
+                app = page.locator('vydno-capital')
+                expect(app.locator('.switch')).to_have_text(f'Портфель {actor + 1}')
+                expect(app.locator('.hero .ranges button')).to_have_count(7)
+                for index, label_text in enumerate(('1Д', '1Т', '1М', '3М', '1Р', 'Увесь час')):
+                    button = app.locator(f'[data-a="range:home:{index}"]')
+                    expect(button).to_have_text(label_text)
                     button.click()
                     expect(button).to_have_attribute('aria-pressed', 'true')
-                for tab in ('portfolio', 'operations', 'tax', 'dashboard'):
-                    button = page.locator(f'[data-inv-nav="{tab}"]')
+                for tab, panel in (('wallet', '#walletSearch'), ('ops', '#opSearch'),
+                                   ('tax', '.details h2'), ('home', '.hero')):
+                    button = app.locator(f'footer [data-a="page:{tab}"]')
                     button.click()
                     expect(button).to_have_attribute('aria-current', 'page')
-                    expect(page.locator(f'[data-inv-panel="{tab}"]')).to_be_visible()
+                    expect(app.locator(panel)).to_be_visible()
                 page.screenshot(path=str(captures / f'{label}-investments.png'), animations='disabled')
-                page.locator('[data-app-mode="finance"]').click()
+                app.locator('[data-a="settings"]').click()
+                app.locator('[data-a="finance"]').click()
                 expect(page.locator('[data-screen="overview"].is-active')).to_be_visible()
             stage = 'silence-assertions'
             page.wait_for_load_state('networkidle')

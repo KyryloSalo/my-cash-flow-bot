@@ -80,11 +80,76 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
                 browser = engine.launch(headless=True)
                 try:
                     for width, actor in ((390, 0), (320, 1), (1440, 0), (360, 2)):
-                        self.journey(browser, engine.name, width, actor, sessions[actor])
+                        with self.subTest(engine=engine.name, width=width, actor=actor):
+                            self.journey(browser, engine.name, width, actor, sessions[actor])
                 finally:
                     browser.close()
         self.assertEqual(before, self.ledger())
         print('MODE ledger unchanged', flush=True)
+
+    def test_year_response_during_navigation_press(self):
+        """A real annual response arriving between pointer down and up must not swallow Home."""
+        session = self.session_cookie(self.users[0])
+        before = self.ledger()
+        with sync_playwright() as pw:
+            for engine in (pw.webkit, pw.chromium):
+                browser = engine.launch(headless=True)
+                try:
+                    for width in (390, 320, 1440):
+                        with self.subTest(engine=engine.name, width=width):
+                            ctx = browser.new_context(viewport={'width': width, 'height': 844},
+                                is_mobile=width < 500, has_touch=width < 500,
+                                service_workers='block', reduced_motion='reduce')
+                            try:
+                                ctx.add_cookies([session])
+                                self.check_report_press(ctx.new_page(), engine.name, width)
+                            finally:
+                                ctx.close()
+                finally:
+                    browser.close()
+        self.assertEqual(self.ledger(), before)
+
+    def check_report_press(self, page, engine, width):
+        held, errors, writes = [], [], []
+        page.set_default_timeout(10000)
+        page.on('pageerror', lambda err: errors.append(err.name))
+        page.on('request', lambda r: writes.append(r.method) if '/app/api/investments/' in r.url
+                and r.method not in ('GET', 'HEAD', 'OPTIONS') else None)
+        page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(
+            self.live_server_url + '/') else route.abort())
+        page.goto(self.live_server_url + '/app/?source=pwa', wait_until='networkidle')
+        page.locator('#modeInvestmentsLink').click()
+        app = page.locator('vydno-capital')
+        nav = app.locator('footer' if width <= 800 else 'header nav')
+        home = nav.locator('[data-a="page:home"]')
+        tax = nav.locator('[data-a="page:tax"]')
+        expect(home).to_have_attribute('aria-current', 'page')
+        page.route('**/app/api/investments/state/**capital_year=1*', lambda route: held.append(route), times=1)
+        with page.expect_request(lambda req: 'capital_year=1' in req.url):
+            tax.click()
+        expect(tax).to_have_attribute('aria-current', 'page')
+        expect(app.locator('.details [role=status]')).to_be_visible()
+        self.assertEqual(len(held), 1)
+        pressed = home.element_handle()
+        box = home.bounding_box()
+        page.mouse.move(box['x'] + box['width']/2, box['y'] + box['height']/2)
+        page.mouse.down()
+        try:
+            with page.expect_response(lambda res: 'capital_year=1' in res.url) as response:
+                held.pop().continue_()
+            self.assertEqual(response.value.status, 200)
+            expect(app.locator('[data-a="fifo"]')).to_be_visible()
+            connected = pressed.evaluate('el => el.isConnected')
+        finally:
+            page.mouse.up()
+        active = nav.locator('[aria-current=page]').get_attribute('data-a')
+        print('CAPITAL year during press', engine, width, 'connected', connected, 'active', active, flush=True)
+        self.assertTrue(connected, 'Annual response replaced the pressed Home control')
+        expect(home).to_have_attribute('aria-current', 'page')
+        expect(nav.locator('[aria-current=page]')).to_have_count(1)
+        expect(app.locator('.hero')).to_be_visible()
+        self.assertEqual(errors, [])
+        self.assertEqual(writes, [])
 
     def test_authenticated_intraday_chart_uses_server_response_not_daily_carried_points(self):
         """Synthetic timestamps through real authenticated /state and shipped PWA."""
@@ -117,22 +182,44 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
                 context.add_cookies([cookie])
                 page = context.new_page()
                 errors = []
+                writes = []
+                page.on('request', lambda request: writes.append(request.method) if
+                        '/app/api/investments/' in request.url and request.method not in ('GET', 'HEAD', 'OPTIONS') else None)
                 page.on('pageerror', lambda error: errors.append(type(error).__name__))
                 page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(
                     self.live_server_url + '/') else route.abort())
                 page.goto(self.live_server_url + '/app/?source=pwa', wait_until='networkidle')
                 expect(page.locator('#appModeSwitch')).to_be_visible()
-                page.locator('#modeInvestmentsLink').click()
-                expect(page.locator('#investmentsApp')).to_be_visible(timeout=15000)
-                page.locator('[data-history-period="1"]').click()
-                expect(page.locator('#mobileHistory .portfolio-area-frame')).to_be_visible()
-                self.assertGreater(page.locator('#mobileHistory .portfolio-area-canvas canvas').count(), 0)
-                self.assertIn('USD', page.locator('#mobileHistory .portfolio-area-scrub').get_attribute('aria-valuetext'))
-                page.locator('[data-history-period="all"]').click()
+                with page.expect_response(lambda r: '/app/api/investments/state/' in r.url) as response:
+                    page.locator('#modeInvestmentsLink').click()
+                self.assertEqual(response.value.status, 200)
+                intraday = response.value.json()['portfolio_intraday']
+                self.assertEqual([row['time'] for row in intraday['points']],
+                                 [first.isoformat(), last.isoformat()])
+                self.assertFalse(intraday['interpolated'])
+                app = page.locator('vydno-capital')
+                expect(app).to_be_visible(timeout=15000)
+                app.locator('[data-a="range:home:0"]').click()
+                expect(app.locator('[data-a="range:home:0"]')).to_have_attribute('aria-pressed', 'true')
+                chart = app.locator('.hero .chart')
+                expect(chart).to_be_visible()
+                expect(chart.locator('svg')).to_have_attribute('aria-label',
+                    f'Історія: {first.isoformat()} · 100,00\u00a0USD — {last.isoformat()} · 110,00\u00a0USD')
+                self.assertGreater(chart.locator('svg path[stroke-width="2.45"]').count(), 0)
+                chart.press('Home')
+                expect(chart.locator('.tip')).to_be_visible()
+                expect(chart.locator('.tip')).to_have_text(f'{first.isoformat()} · 100,00 USD')
+                chart.press('End')
+                expect(chart.locator('.tip')).to_have_text(f'{last.isoformat()} · 110,00 USD')
+                chart.press('Escape')
+                expect(chart.locator('.tip')).not_to_be_visible()
+                app.locator('[data-a="range:home:5"]').click()
+                expect(app.locator('[data-a="range:home:5"]')).to_have_attribute('aria-pressed', 'true')
                 self.assertFalse(errors, errors)
             finally:
                 context.close()
                 browser.close()
+                self.assertFalse(writes, 'Chart navigation must not send investment write requests')
         self.assertEqual(before, self.ledger())
         print('MODE authenticated intraday synthetic fixture PASS, ledger unchanged', flush=True)
 
@@ -143,6 +230,9 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
         page = ctx.new_page()
         page.set_default_timeout(8000)
         errors = []
+        writes = []
+        page.on('request', lambda request: writes.append(request.method) if
+                '/app/api/investments/' in request.url and request.method not in ('GET', 'HEAD', 'OPTIONS') else None)
         page.on('pageerror', lambda error: errors.append(error.name))
         page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(
             self.live_server_url + '/') else route.abort())
@@ -179,6 +269,12 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
                 page.goto(self.live_server_url + '/app/investments/', wait_until='networkidle')
                 expect(loc('#appModeSwitch')).to_be_hidden()
                 expect(loc('#investmentsApp')).to_have_count(0)
+                expect(loc('vydno-capital')).to_have_count(0)
+                for path in ('state/', 'trade-close/'):
+                    denied = ctx.request.get(self.live_server_url + '/app/api/investments/' + path)
+                    self.assertEqual(denied.status, 403)
+                    self.assertEqual(denied.json()['error']['code'], 'investments_canary_denied')
+                self.assertFalse(errors, errors)
                 print('MODE', engine, width, 'outsider denied', flush=True)
                 return
             expect(loc('#appModeSwitch')).to_be_visible()
@@ -199,79 +295,162 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
             # The canonical private API/exports retain provenance, while the
             # authenticated PWA projects only the two exact seeded canary names.
             self.assertEqual([row['name'] for row in result.value.json()['accounts']], [f'ДЕМО · Портфель {actor + 1}'])
-            expect(loc('#investmentsApp')).to_be_visible()
+            app = loc('vydno-capital')
+            expect(app).to_be_visible()
             expect(loc('.investment-demo-label')).to_have_count(0)
-            expect(loc('#invAccountFilter')).to_contain_text(f'Портфель {actor + 1}')
-            self.assertNotIn('ДЕМО', loc('#investmentScreen').inner_text())
-            self.assertNotIn('Демонстраційний', loc('#investmentScreen').inner_text())
-            expect(loc('[data-app-mode=investments]')).to_have_attribute('aria-pressed', 'true')
-            page.wait_for_load_state('networkidle')
+            expect(app.locator('.switch')).to_have_text(f'Портфель {actor + 1}')
+            text = app.locator('#root').inner_text()
+            self.assertNotIn('ДЕМО', text)
+            self.assertNotIn('Демонстраційний', text)
+            self.assertNotIn('Real ', text)
+            # CAPITAL owns the one visible header/navigation. The legacy finance
+            # shell must not produce a second header or dock behind it.
+            expect(loc('.topbar')).not_to_be_visible()
+            expect(loc('.bottom-nav')).not_to_be_visible()
+            expect(app.locator('header')).to_be_visible()
+            # Reference desktop top is 78px plus its 1px border; mobile is 66px.
+            self.assertEqual(app.locator('header').evaluate('e => e.offsetHeight'),
+                             79 if width > 800 else 66)
+            nav = app.locator('header nav' if width > 800 else 'footer')
+            self.assertEqual(nav.locator('button:not(.add)').all_text_contents(),
+                             ['Огляд', 'Портфель', 'Операції', 'Податки'])
+            expect(nav.locator('[aria-current=page]')).to_have_count(1)
+            for svg in nav.locator('svg').all():
+                expect(svg).to_be_visible()
+                self.assertGreater(svg.bounding_box()['width'], 0)
+            self.assertTrue(page.evaluate('document.documentElement.scrollWidth <= innerWidth'))
             capture('dashboard')
-            check_dock(['Дашборд', 'Портфель', 'Додати', 'Операції', 'Податки'])
-            loc('[data-history-period="1"]').click()
-            expect(loc('#mobileHistory .portfolio-area-empty')).to_contain_text('внутрішньоденних котирувань')
-            loc('[data-history-period="all"]').click()
-            self.assertEqual(geometry(), start)
+            for index in range(6):
+                button = app.locator(f'[data-a="range:home:{index}"]')
+                button.click()
+                expect(button).to_have_attribute('aria-pressed', 'true')
+                expect(app.locator('.hero .ranges [aria-pressed=true]')).to_have_count(1)
+                if index == 0:
+                    expect(app.locator('.hero .chart')).to_contain_text('За цей період немає котирувань')
+            app.locator('[data-a="calendar:home"]').click()
+            expect(app.locator('.panel')).to_be_visible()
+            start_date = app.locator('#start').input_value()
+            end_date = app.locator('#end').input_value()
+            app.locator('[data-a="dates:home"]').click()
+            expect(app.locator('[data-a="calendar:home"]').first).to_have_attribute('aria-pressed', 'true')
+            app.locator('[data-a="calendar:home"]').first.click()
+            expect(app.locator('#start')).to_have_value(start_date)
+            expect(app.locator('#end')).to_have_value(end_date)
+            app.locator('[data-a="clearRange:home"]').click()
+            expect(app.locator('[data-a="range:home:2"]')).to_have_attribute('aria-pressed', 'true')
             if width == 390:
-                # Background the PWA, then require a fresh gate decision before resuming.
+                # The asynchronous P&L response must not steal a press on the
+                # calendar or discard its dates while the user is reopening it.
+                calendar = app.locator('.hero .ranges [data-a="calendar:home"]')
+                calendar.click()
+                pending_pnl = []
+                page.route('**/app/api/investments/state/**pnl_from=*',
+                           lambda route: pending_pnl.append(route), times=1)
+                with page.expect_request(lambda r: 'pnl_from=' in r.url):
+                    app.locator('[data-a="dates:home"]').click()
+                expect(calendar).to_have_attribute('aria-pressed', 'true')
+                self.assertEqual(len(pending_pnl), 1)
+                calendar.scroll_into_view_if_needed()
+                button = calendar.element_handle()
+                box = calendar.bounding_box()
+                page.mouse.move(box['x'] + box['width']/2, box['y'] + box['height']/2)
+                page.mouse.down()
+                try:
+                    with page.expect_response(lambda r: 'pnl_from=' in r.url) as pnl_response:
+                        pending_pnl.pop().continue_()
+                    self.assertEqual(pnl_response.value.status, 200)
+                    pnl_response.value.finished()
+                    page.evaluate('() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done(true))))')
+                    self.assertTrue(button.evaluate('el => el.isConnected'),
+                                    'P&L response replaced the pressed calendar button')
+                finally:
+                    page.mouse.up()
+                expect(app.locator('#start')).to_have_value(start_date)
+                expect(app.locator('#end')).to_have_value(end_date)
+                app.locator('[data-a="clearRange:home"]').click()
+                expect(app.locator('[data-a="range:home:2"]')).to_have_attribute('aria-pressed', 'true')
+                # Backgrounding destroys protected contents. A fresh gate alone
+                # must not expose cached CAPITAL before its state has returned.
                 page.evaluate('''() => {
                     Object.defineProperty(document, 'hidden', {value: true, configurable: true});
                     document.dispatchEvent(new Event('visibilitychange'));
                 }''')
                 expect(loc('#appModeSwitch')).to_be_hidden()
                 expect(loc('#investmentsApp')).to_be_hidden()
+                expect(app).to_have_count(0)
                 pending = []
                 page.route('**/app/api/investments/state/**', lambda route: pending.append(route), times=1)
                 page.evaluate('''() => {
                     delete document.hidden;
                     document.dispatchEvent(new Event('visibilitychange'));
                 }''')
-                expect(loc('#appModeSwitch')).to_be_visible()
                 expect(loc('#investmentsApp')).to_be_visible()
-                expect(loc('[data-inv-nav=dashboard]')).to_have_attribute('aria-current', 'page')
-                expect(loc('[data-inv-nav=add]')).to_be_disabled()
+                expect(loc('[data-app-mode=investments]')).to_have_attribute('aria-pressed', 'true')
+                expect(app).to_have_count(0)
+                expect(app.locator('[data-a="add"]')).to_have_count(0)
                 self.assertEqual(len(pending), 1)
                 pending.pop().continue_()
-                expect(loc('[data-inv-nav=add]')).to_be_enabled()
-            for tab in ('portfolio', 'add', 'operations', 'tax', 'dashboard', 'portfolio'):
-                item = loc(f'[data-inv-nav="{tab}"]')
+                expect(app).to_be_visible()
+                expect(nav.locator('[data-a="page:home"]')).to_have_attribute('aria-current', 'page')
+                expect(nav.locator('[data-a="add"]') if width <= 800 else app.locator('header [data-a="add"]')).to_be_enabled()
+            for tab in ('wallet', 'add', 'ops', 'tax', 'home', 'wallet'):
+                item = (nav.locator('[data-a="add"]') if width <= 800 else app.locator('header [data-a="add"]')) if tab == 'add' else nav.locator(f'[data-a="page:{tab}"]')
                 item.click()
-                expect(item).to_have_attribute('aria-current', 'page')
-                expect(loc('#invDialog[open]' if tab == 'add' else f'[data-inv-panel="{tab}"]')).to_be_visible()
+                if tab == 'add':
+                    expect(loc('#invDialog[open]')).to_be_visible()
+                    # Close the actual add UI without previewing or saving.
+                    loc('#invDialog').press('Escape')
+                    expect(loc('#invDialog')).not_to_be_visible()
+                else:
+                    expect(item).to_have_attribute('aria-current', 'page')
+                    expect(nav.locator('[aria-current=page]')).to_have_count(1)
+                    expect(app.locator({'wallet':'#walletSearch', 'ops':'#opSearch',
+                                        'tax':'.details h2', 'home':'.hero'}[tab])).to_be_visible()
                 capture(tab)
                 if tab == 'tax':
-                    expect(loc('.tax-coming-soon')).to_contain_text('Скоро')
-                if tab == 'operations':
-                    loc('#invOpenFunding').click()
-                    expect(loc('[data-inv-panel=funding]')).to_be_visible()
+                    expect(app.locator('.details')).to_contain_text('Скоро')
+                if tab == 'ops':
+                    app.locator('[data-a="funding"]').click()
+                    expect(app.locator('.panel')).to_be_visible()
+                    expect(app.locator('.panel h2')).to_have_text('Рух коштів')
                     expect(item).to_have_attribute('aria-current', 'page')
-                    loc('[data-inv-panel=funding] [data-inv-tab=operations]').click()
-            loc('[data-app-mode=finance]').click()
+                    app.locator('[data-a="close"]').click()
+                    expect(app.locator('.panel')).to_have_count(0)
+
+            def finance():
+                app.locator('[data-a="settings"]').click()
+                app.locator('[data-a="finance"]').click()
+                expect(loc('.topbar')).to_be_visible()
+                expect(app).not_to_be_visible()
+
+            finance()
             expect(loc('[data-screen=overview]')).to_be_visible()
-            expect(loc('#investmentsApp')).to_be_hidden()
             check_dock(['Огляд', 'Гроші', 'Додати', 'Аналітика', 'Статус'])
+            self.assertEqual(geometry(), start)
             loc('[data-target=money].nav-btn').click()
             loc('#modeInvestmentsLink').click()
-            expect(loc('[data-inv-nav=portfolio]')).to_have_attribute('aria-current', 'page')
-            loc('[data-app-mode=finance]').click()
+            expect(nav.locator('[data-a="page:wallet"]')).to_have_attribute('aria-current', 'page')
+            finance()
             expect(loc('[data-screen=money]')).to_be_visible()
             self.assertTrue(page.evaluate('window.modeJourney'))
             page.goto(self.live_server_url + '/app/investments/', wait_until='networkidle')
-            expect(loc('#investmentsApp')).to_be_visible()
+            expect(app).to_be_visible()
             if width == 390:
                 page.route('**/app/api/dashboard-entry', lambda route: route.fulfill(json={}))
                 page.evaluate("window.dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))")
                 expect(loc('#appModeSwitch')).to_be_hidden()
                 expect(loc('#investmentsApp')).to_be_hidden()
+                expect(app).to_have_count(0)
                 expect(loc('[data-inv-nav]')).to_have_count(0)
             else:
-                loc('[data-app-mode=finance]').click()
+                finance()
             expect(loc('[data-screen=overview]')).to_be_visible()
             self.assertFalse(errors, errors)
-            print('MODE', engine, width, 'PASS: finance 5, investments 5, shared header, return, direct', flush=True)
+            print('MODE', engine, width, 'PASS: finance 5, CAPITAL 5, single header, periods, return, direct', flush=True)
         except Exception:
             capture('failure')
             print('MODE FAILED', engine, width, 'errors', errors, flush=True)
             raise
         finally:
             ctx.close()
+            self.assertFalse(writes, 'Navigation must not send investment write requests')

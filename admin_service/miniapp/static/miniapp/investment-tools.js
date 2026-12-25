@@ -45,6 +45,10 @@
     });
     if (!isCurrent()) return;
     imported = result;
+    // A full restore can also create accounts, instruments or prices. Never
+    // present those side effects as a selection of statement rows.
+    imported.selectRows = root.classList.contains('capital-ready') && /\.(csv|zip)$/i.test(file.name) &&
+      Object.entries(result.package).every(([key, values]) => key === 'events' || !values.length);
     mappingForm();
   }
   function mappingRows(kind, references) {
@@ -60,7 +64,10 @@
   }
   function mappingForm() {
     const refs = imported.references;
-    context.openDialog("Зіставлення імпорту", `<form id="invImportMapForm" class="inv-form"><p class="inv-note">У файлі ${context.esc(imported.row_count)} операцій. Ідентифікатори власника з файлу не надають доступу. Оберіть власні рахунки та інструменти або явно створіть нові з метаданих пакета.</p><fieldset><legend>Рахунки</legend>${mappingRows("accounts", refs.accounts)}</fieldset><fieldset><legend>Інструменти</legend>${mappingRows("instruments", refs.instruments)}</fieldset><p class="inv-note">Сервер ще раз перевірить дублікати, послідовність, лоти, cash та курси. Пакет застосовується цілком або не застосовується зовсім; перед записом буде окреме підтвердження.</p>${errorBox}<button class="primary-btn" type="submit">Перевірити пакет перед записом</button></form>`);
+    const note = imported.selectRows
+      ? 'Далі виберіть операції. Сервер перевірить вибрані рядки на дублікати, послідовність, лоти, залишки та курси. Запис відбудеться лише після підтвердження.'
+      : 'Сервер ще раз перевірить дублікати, послідовність, лоти, cash та курси. Пакет застосовується цілком або не застосовується зовсім; перед записом буде окреме підтвердження.';
+    context.openDialog("Зіставлення імпорту", `<form id="invImportMapForm" class="inv-form"><p class="inv-note">У файлі ${context.esc(imported.row_count)} операцій. Ідентифікатори власника з файлу не надають доступу. Оберіть власні рахунки та інструменти або явно створіть нові з метаданих пакета.</p><fieldset><legend>Рахунки</legend>${mappingRows("accounts", refs.accounts)}</fieldset><fieldset><legend>Інструменти</legend>${mappingRows("instruments", refs.instruments)}</fieldset><p class="inv-note">${note}</p>${errorBox}<button class="primary-btn" type="submit">${imported.selectRows ? 'Вибрати операції' : 'Перевірити пакет перед записом'}</button></form>`);
   }
   async function prepareImport(form) {
     const mappings = {};
@@ -75,7 +82,7 @@
     form.querySelectorAll("option").forEach(option => option.toggleAttribute("selected", option.selected));
     const restored = form.cloneNode(true);
     restored.querySelector('[type="submit"]').disabled = false;
-    await context.preview({ action: "import", data: { package: imported.package, account_map: mappings.accounts, instrument_map: mappings.instruments } }, restored.outerHTML);
+    await context.preview({ action: "import", data: { package: imported.package, account_map: mappings.accounts, instrument_map: mappings.instruments } }, restored.outerHTML, imported.selectRows);
   }
   function wizardStart() {
     wizard = {year:String(new Date().getFullYear()),mode:"preview",profile:{},declaration_evidence:{},step:0};

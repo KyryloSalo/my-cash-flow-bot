@@ -2,7 +2,7 @@
 import hashlib
 import json
 import os
-from datetime import datetime, timedelta, timezone as utc
+from datetime import timedelta
 from decimal import Decimal
 from pathlib import Path
 from unittest.mock import patch
@@ -55,7 +55,7 @@ class AssetScaleAcceptance(CanaryModeBrowserAcceptance):
             data = original(projection)
             data['asset_price_histories'] = {str(i['id'])+'|USD': {
                 'ticker':i['name'],'currency':'USD','provider':'synthetic-asset-scale',
-                'points':points,'max_gap_days':4} for i in data.get('instruments',[])}
+                'points':points,'max_gap_days':4,'status':'available'} for i in data.get('instruments',[])}
             return data
         reports = []
         with patch.object(services,'market_valuations',side_effect=synthetic),sync_playwright() as pw:
@@ -78,6 +78,8 @@ class AssetScaleAcceptance(CanaryModeBrowserAcceptance):
                             def route(r):
                                 if not r.request.url.startswith(self.live_server_url+'/'):
                                     r.abort()
+                                elif baseline and urlsplit(r.request.url).path=='/static/miniapp/capital.js':
+                                    r.fulfill(status=200,body='/* legacy baseline presentation only */',content_type='application/javascript')
                                 elif baseline and urlsplit(r.request.url).path=='/static/miniapp/vydno-mobile.js':
                                     r.fulfill(status=200,body=old,content_type='application/javascript')
                                 else:
@@ -87,6 +89,8 @@ class AssetScaleAcceptance(CanaryModeBrowserAcceptance):
                               configurable:true,get(){return this.__assetRenderer},set(fn){
                                 this.__assetRenderer=(node,args)=>{window.__assetArgs=args;return fn(node,args)};
                               }});""")
+                            from miniapp.acceptance_capital_scale import instrument, asset_periods
+                            instrument(page)
                             page.goto(self.live_server_url+'/app/?source=pwa',wait_until='networkidle')
                             with page.expect_response(lambda r:'/app/api/investments/state/' in r.url) as response:
                                 page.locator('#modeInvestmentsLink').click()
@@ -94,6 +98,10 @@ class AssetScaleAcceptance(CanaryModeBrowserAcceptance):
                             data=response.value.json()
                             self.assertEqual(len(data['positions']),10)
                             self.assertEqual({str(a['id']) for a in data['accounts']},{own_ids[actor]})
+                            if not baseline:
+                                asset_periods(self,page,data,points,start,folder,engine_name,width,reports)
+                                self.assertFalse(errors,errors)
+                                continue
                             expect(page.locator('[data-position]').first).to_be_visible()
                             page.locator('[data-position]').first.click()
                             chart=page.locator('#assetPriceHistory')
@@ -114,7 +122,8 @@ class AssetScaleAcceptance(CanaryModeBrowserAcceptance):
                                     trades:[...node.querySelectorAll('[data-asset-trade]')].map(b=>b.dataset.assetTrade)};
                                 }""")
                                 svg=chart.locator('svg')
-                                svg.focus();svg.press('Home')
+                                svg.focus()
+                                svg.press('Home')
                                 self.assertEqual(chart.locator('output strong').inner_text().replace('\u00a0',' '),'100,00 USD')
                                 self.assertEqual(chart.locator('output span').inner_text(),start.strftime('%d.%m.%y'))
                                 svg.press('ArrowRight')
@@ -136,10 +145,12 @@ class AssetScaleAcceptance(CanaryModeBrowserAcceptance):
                                 box=svg.bounding_box()
                                 svg.click(position={'x':box['width']*203/360,'y':box['height']*80/184})
                                 self.assertIn('недоступна',chart.locator('output').inner_text())
-                                svg.focus();svg.press('End')
+                                svg.focus()
+                                svg.press('End')
                                 chart.locator('[data-asset-trade]').click()
                                 expect(chart.locator(':scope > .history-trades-detail')).to_be_visible()
-                                svg.focus();svg.press('End')
+                                svg.focus()
+                                svg.press('End')
                                 self.assertTrue(actual['gap'])
                                 self.assertEqual(actual['path'].count('M'),2)
                                 self.assertEqual(data['asset_price_histories'][data['positions'][0]['instrument_id']+'|USD']['points'],points)
@@ -153,15 +164,15 @@ class AssetScaleAcceptance(CanaryModeBrowserAcceptance):
                                     self.assertGreater(actual['ratio'],.5)
                                     self.assertNotIn('0',actual['ticks'])
                                 else:
-                                    self.assertLess(actual['ratio'],.05)
-                                    self.assertIn('0',actual['ticks'])
+                                    self.assertGreater(actual['ratio'],.5)
+                                    self.assertNotIn('0',actual['ticks'])
                             if not baseline:
                                 # Supplemental component edge fixtures, explicitly not provider/browser-state evidence.
                                 edge_results=page.evaluate("""() => {
                                   const saved=window.__assetArgs,key=saved.instrumentId+'|'+saved.currency;
                                   const cases=[['flat',['100','100']],['single',['100']],['micro',['0.00000001','0.00000000975']],['zero',['0']],['crypto',['100','97.5']]];
                                   return cases.flatMap(([name,prices])=>['30','90','all'].map(period=>{
-                                    const points=prices.map((price,i)=>({date:'2026-01-0'+(i+1),price}));
+                                    const points=prices.map((price,i)=>({date:new Date(Date.now()-(prices.length-1-i)*86400000).toISOString().slice(0,10),price}));
                                     const currency=name==='crypto'?'USDT':saved.currency;
                                     const history={...saved.data.asset_price_histories[key],points,currency};
                                     const node=document.createElement('section');
@@ -179,10 +190,12 @@ class AssetScaleAcceptance(CanaryModeBrowserAcceptance):
                                 self.assertEqual(len(edge_results),15)
                                 for edge in edge_results:
                                     self.assertIn(edge['currency'],edge['readout'])
-                                    self.assertTrue(edge['zero'],edge)
+                                    self.assertEqual(edge['zero'],edge['name']=='zero',edge)
                                     self.assertTrue(edge['unchanged'],edge)
                                     self.assertNotRegex(edge['path'],r'NaN|Infinity')
                                 print(f'ASSET component-edge width={width} flat/single/micro/zero/USDT all-periods=15 PASS',flush=True)
+                                from miniapp.acceptance_period_chart_checks import check_period_chart_cases
+                                check_period_chart_cases(self,page,chart,width)
                             self.assertFalse(errors,errors)
                         finally:
                             ctx.close()

@@ -16,6 +16,20 @@ def payload(*, currency='USD', interval='5m', kind='CRYPTOCURRENCY'):
             'timestamp': stamps, 'indicators': {'quote': [{'close': [10+i for i in range(len(stamps))]}]}}]}}
 
 class YahooIntradayTests(unittest.TestCase):
+    def test_default_clock_matches_explicit_cutoff_for_fresh_and_cached_bars(self):
+        expected, _ = self.call(payload())
+
+        class FixedClock(datetime):
+            @classmethod
+            def now(cls, tz=None):
+                return NOW.astimezone(tz)
+
+        with patch('investments.intraday_market.datetime', FixedClock), patch(
+                'investments.market_history_cache._guard_redis', return_value=MemoryRedis()), httpx.Client(
+                transport=httpx.MockTransport(lambda request: httpx.Response(200, json=payload()))) as client:
+            for _ in range(2):
+                self.assertEqual(provider_intraday('yahoo', 'ETH-USD', client=client), expected)
+
     def test_completed_five_minute_bars_are_not_refetched_every_minute(self):
         bars = [{'time': (NOW-timedelta(minutes=5)).isoformat(),
                  'as_of': (NOW-timedelta(minutes=5)).isoformat(),
@@ -103,7 +117,8 @@ class YahooIntradayTests(unittest.TestCase):
         # Friday before US spring DST -> Monday opens one UTC hour earlier.
         end = datetime(2026,3,6,21,tzinfo=timezone.utc)
         now = datetime(2026,3,8,12,tzinfo=timezone.utc)
-        data = payload(kind='ETF'); chart = data['chart']['result'][0]
+        data = payload(kind='ETF')
+        chart = data['chart']['result'][0]
         chart['meta']['currentTradingPeriod']['regular'] = {'start':int(end.timestamp())-23400,'end':int(end.timestamp())}
         chart['timestamp'] = [int(end.timestamp())-300]
         chart['indicators']['quote'][0]['close'] = [20]
@@ -115,10 +130,12 @@ class YahooIntradayTests(unittest.TestCase):
 
     def test_unverified_closure_and_missing_final_close_never_get_carry_permission(self):
         for missing_meta in (False,True):
-            data = payload(kind='ETF'); chart = data['chart']['result'][0]
+            data = payload(kind='ETF')
+            chart = data['chart']['result'][0]
             end = int(datetime(2026,12,11,21,tzinfo=timezone.utc).timestamp())
             chart['meta']['currentTradingPeriod']['regular'] = {'start':end-23400,'end':end}
-            if missing_meta: chart['meta'].pop('currentTradingPeriod')
+            if missing_meta:
+                chart['meta'].pop('currentTradingPeriod')
             chart['timestamp'] = [end-600]
             chart['indicators']['quote'][0]['close'] = [20]
             result,_ = self.call(data)
@@ -130,11 +147,13 @@ class YahooIntradayTests(unittest.TestCase):
         from investments.tests.test_intraday_portfolio_valuation import projection
         now = datetime(2026,12,14,21,6,tzinfo=timezone.utc)
         opened = int(now.replace(hour=14,minute=30).timestamp())
-        data=payload(kind='ETF'); chart=data['chart']['result'][0]
+        data=payload(kind='ETF')
+        chart=data['chart']['result'][0]
         chart['meta']['currentTradingPeriod']['regular']={'start':opened,'end':opened+23400}
         chart['timestamp']=[opened+300*i for i in range(79)]
         chart['indicators']['quote'][0]['close']=[100+i for i in range(79)]
-        p=projection(); p['positions']=p['positions'][1:]
+        p=projection()
+        p['positions']=p['positions'][1:]
         with httpx.Client(transport=httpx.MockTransport(lambda request:httpx.Response(200,json=data))) as client, patch(
                 'investments.market_history_cache._guard_redis',return_value=MemoryRedis()):
             result=intraday_portfolio(p,now=now,history_loader=lambda provider,symbol,**kw:provider_intraday(provider,symbol,client=client,**kw))
@@ -146,12 +165,14 @@ class YahooIntradayTests(unittest.TestCase):
 
     def test_huge_decimal_quote_is_rejected_before_formatting(self):
         for raw in ('1e1000', '1e-1000', '9'*65):
-            data=payload(); data['chart']['result'][0]['indicators']['quote'][0]['close'][0]=raw
+            data=payload()
+            data['chart']['result'][0]['indicators']['quote'][0]['close'][0]=raw
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 self.call(data)
 
     def test_next_session_metadata_can_verify_previous_regular_1600_close_overnight(self):
-        data=payload(kind='ETF'); chart=data['chart']['result'][0]
+        data=payload(kind='ETF')
+        chart=data['chart']['result'][0]
         end=int(datetime(2026,12,9,21,tzinfo=timezone.utc).timestamp())
         # Yahoo may already describe Thursday's session before it opens.
         chart['meta']['currentTradingPeriod']['regular']={'start':end+63000,'end':end+86400}

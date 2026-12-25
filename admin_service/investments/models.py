@@ -1,9 +1,13 @@
 import uuid
+from typing import TYPE_CHECKING, ClassVar
 from django.db import models
 from django.utils import timezone
 
 
 class InvestmentScope(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner_user_id = models.BigIntegerField(db_index=True)
     family_id = models.BigIntegerField(null=True, blank=True, db_index=True)
@@ -33,6 +37,9 @@ class InvestmentCanaryActivation(models.Model):
 
 
 class InvestmentAccount(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     scope = models.ForeignKey(InvestmentScope, on_delete=models.CASCADE, related_name="accounts")
     owner_user_id = models.BigIntegerField(db_index=True)
@@ -48,6 +55,9 @@ class InvestmentAccount(models.Model):
 
 
 class Instrument(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     scope = models.ForeignKey(InvestmentScope, on_delete=models.CASCADE, related_name="instruments")
     owner_user_id = models.BigIntegerField(db_index=True)
@@ -62,6 +72,9 @@ class Instrument(models.Model):
 
 
 class InvestmentEvent(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     scope = models.ForeignKey(InvestmentScope, on_delete=models.CASCADE, related_name="events")
     account = models.ForeignKey(InvestmentAccount, on_delete=models.PROTECT, related_name="events")
@@ -78,6 +91,9 @@ class InvestmentEvent(models.Model):
 
 
 class PriceSnapshot(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     scope = models.ForeignKey(InvestmentScope, on_delete=models.CASCADE, related_name="prices")
     instrument = models.ForeignKey(Instrument, on_delete=models.PROTECT, related_name="prices")
@@ -92,6 +108,9 @@ class PriceSnapshot(models.Model):
 
 
 class IdempotencyReceipt(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.BigAutoField(primary_key=True)
     scope = models.ForeignKey(InvestmentScope, on_delete=models.CASCADE, related_name="receipts")
     actor_user_id = models.BigIntegerField(db_index=True)
@@ -105,6 +124,9 @@ class IdempotencyReceipt(models.Model):
 
 
 class InvestmentProfile(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     scope = models.ForeignKey(InvestmentScope, on_delete=models.CASCADE, related_name="profiles")
     owner_user_id = models.BigIntegerField(db_index=True)
     tax_year = models.PositiveSmallIntegerField(null=True, blank=True)
@@ -119,6 +141,9 @@ class InvestmentProfile(models.Model):
 
 
 class InvestmentArtifact(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner_tg_user_id = models.BigIntegerField(db_index=True)
     family_id = models.BigIntegerField(null=True, blank=True, db_index=True)
@@ -135,6 +160,9 @@ class InvestmentArtifact(models.Model):
 
 
 class ImportBatch(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     scope = models.ForeignKey(InvestmentScope, on_delete=models.CASCADE, related_name="import_batches")
     actor_user_id = models.BigIntegerField(db_index=True)
@@ -150,6 +178,9 @@ class ImportBatch(models.Model):
 
 class InvestmentReportJob(models.Model):
     """Durable owner-bound work; duplicate deliveries are fenced by a lease."""
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     owner_tg_user_id = models.BigIntegerField(db_index=True)
     actor_created_at = models.DateTimeField()

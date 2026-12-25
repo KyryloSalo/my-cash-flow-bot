@@ -132,6 +132,10 @@ def emit(data):
 def gate_partition(data, gates):
     if not isinstance(gates, dict):
         raise SystemExit("invalid staged gate partition")
+    if "local_acceptance_command" in gates:
+        local = gates["local_acceptance_command"]
+        if not isinstance(local, str) or not local.strip():
+            raise SystemExit("invalid staged gate local acceptance command")
     groups = [gates.get(name) for name in ("integration", "production")]
     if any(not isinstance(group, list) or not group or
            any(not isinstance(value, str) or not value.strip() for value in group)
@@ -176,6 +180,7 @@ def parser():
     gates.add_argument("--production-requirement", action="append", required=True)
     gates.add_argument("--approval", required=True, help="Explicit authorization for the staged plan, NOT production Environment approval")
     gates.add_argument("--cohort", required=True)
+    gates.add_argument("--local-acceptance-command", help="Named local scenario only; production still requires the original route")
     subs.choices["readiness"].add_argument("--stage", choices=["integration", "completion"], default="completion")
     for name in ("clarification", "requirement"):
         command(name).add_argument("text")
@@ -239,9 +244,16 @@ def readiness(root, sid, data, stage="completion"):
         if stage == "integration":
             raise SystemExit("integration stage requires an explicitly configured staged plan")
         required_ids = {r["id"] for r in data["requirements"]}
-    route_envs = ({"local"} if stage == "integration" else {"local", "production"}) if staged else {data["target"]}
-    for environment in sorted(route_envs):
-        if not any(check["kind"] == "acceptance" and check["command"].strip() == route and
+    local = gates.get("local_acceptance_command") if staged else None
+    if preflight.get("local_acceptance_command") != local:
+        raise SystemExit("current local acceptance route preflight required")
+    routes = {data["target"]: route}
+    if staged:
+        routes = {"local": local.strip() if local is not None else route}
+        if stage != "integration":
+            routes["production"] = route
+    for environment, command in routes.items():
+        if not any(check["kind"] == "acceptance" and check["command"].strip() == command and
                    check["environment"] == environment for check in successful):
             raise SystemExit("named acceptance route has no passing " + environment + " target-environment evidence")
     required_kinds = {"acceptance"} | ({"unit"} if data["kind"] != "documentation" else set())
@@ -317,6 +329,8 @@ def main(argv=None):
     if args.cmd == "configure-gates":
         plan = {"integration": args.integration_requirement, "production": args.production_requirement,
                 "approval": args.approval, "cohort": args.cohort}
+        if args.local_acceptance_command is not None:
+            plan["local_acceptance_command"] = args.local_acceptance_command.strip()
         gate_partition(data, plan)
         data["gates"] = plan
         data["status"] = "in_progress"
@@ -325,13 +339,20 @@ def main(argv=None):
         return 0
     if args.cmd == "preflight":
         current = candidate(root)
+        if "gates" in data:
+            gate_partition(data, data["gates"])
+        local = data.get("gates", {}).get("local_acceptance_command")
         report = {"interpreter": sys.executable, "python": sys.version.split()[0], "root": str(root),
               "base_sha": data["base_sha"], "head_sha": git(root, "rev-parse", "HEAD"), "candidate": current,
               "dirty": "+sha256:" in current, "acceptance_command": data["acceptance_command"],
               "route_verified": False, "integration_owner": data["integration_owner"]}
+        if local is not None:
+            report["local_acceptance_command"] = local
         if data["acceptance_command"].strip():
             data["preflight"] = {"candidate": current, "acceptance_command": data["acceptance_command"].strip(),
                                  "interpreter": sys.executable, "checked_at": now()}
+            if local is not None:
+                data["preflight"]["local_acceptance_command"] = local
             save(root, sid, data)
         emit(report)
         return 0 if data["acceptance_command"].strip() else 2

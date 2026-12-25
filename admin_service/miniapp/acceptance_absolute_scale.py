@@ -96,12 +96,16 @@ class AbsoluteScaleAcceptance(CanaryModeBrowserAcceptance):
                                 def route(r):
                                     if not r.request.url.startswith(self.live_server_url+'/'):
                                         r.abort()
+                                    elif baseline and urlsplit(r.request.url).path=='/static/miniapp/capital.js':
+                                        r.fulfill(status=200,body='/* legacy baseline presentation only */',content_type='application/javascript')
                                     elif baseline and urlsplit(r.request.url).path=='/static/miniapp/portfolio-area.js':
                                         served.append(True)
                                         r.fulfill(status=200,body=old,content_type='application/javascript')
                                     else:
                                         r.continue_()
                                 page.route('**/*',route)
+                                from miniapp.acceptance_capital_scale import instrument, absolute_period, select_period, chart
+                                instrument(page)
                                 page.goto(self.live_server_url+'/app/?source=pwa',wait_until='networkidle')
                                 page.evaluate(INSTRUMENT_CHART.replace(
                                     'const add=chart.addSeries.bind(chart);',
@@ -117,6 +121,20 @@ class AbsoluteScaleAcceptance(CanaryModeBrowserAcceptance):
                                 self.assertEqual(len(data['events']),10)
                                 self.assertEqual({str(a['id']) for a in data['accounts']},{own_ids[actor]})
                                 for period in (('7',) if baseline else ('7','30','90','all','1')):
+                                    if not baseline:
+                                        if period=='1':
+                                            select_period(page,'home','1')
+                                            expect(chart(page)).to_contain_text('За цей період немає котирувань')
+                                            mode['intraday'] = True
+                                            cold_valuation()
+                                            page.locator('vydno-capital [data-a="settings"]').click()
+                                            page.locator('vydno-capital [data-a="finance"]').click()
+                                            with page.expect_response(lambda r:'/app/api/investments/state/' in r.url) as response:
+                                                page.locator('#modeInvestmentsLink').click()
+                                            data = response.value.json()
+                                            self.assertEqual(data['portfolio_intraday']['status'],'available')
+                                        absolute_period(self,page,period,data,values,folder,engine.name,width,reports)
+                                        continue
                                     page.locator(f'[data-history-period="{period}"]').click()
                                     if period=='1':
                                         expect(page.locator('#mobileHistory .portfolio-area-empty')).to_contain_text('внутрішньоденних котирувань')
@@ -165,12 +183,13 @@ class AbsoluteScaleAcceptance(CanaryModeBrowserAcceptance):
                                     scrub = page.locator('#mobileHistory .portfolio-area-scrub')
                                     scrub.focus()
                                     scrub.press('End')
-                                    self.assertIn('118',scrub.get_attribute('aria-valuetext'))
-                                    self.assertIn('USD',scrub.get_attribute('aria-valuetext'))
+                                    readout = scrub.get_attribute('aria-valuetext') or ''
+                                    self.assertIn('118',readout)
+                                    self.assertIn('USD',readout)
                                     scrub.press('Home')
                                     scrub.press('ArrowRight')
                                     scrub.press('ArrowRight')
-                                    self.assertIn('недоступна',scrub.get_attribute('aria-valuetext'))
+                                    self.assertIn('недоступна',scrub.get_attribute('aria-valuetext') or '')
                                     scrub.press('Escape')
                                     page.evaluate('document.activeElement?.blur()')
                                     if period=='7':

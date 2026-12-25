@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING, ClassVar
+
 from django.db import models
 from django.utils import timezone
 
@@ -7,6 +9,9 @@ from users.models import TelegramUser
 
 
 class Account(models.Model):
+    if TYPE_CHECKING:
+        objects: ClassVar[models.Manager]
+
     id = models.BigAutoField(primary_key=True)
     tg_user = models.ForeignKey(
         TelegramUser,

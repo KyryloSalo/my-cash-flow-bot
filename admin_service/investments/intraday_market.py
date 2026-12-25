@@ -13,15 +13,15 @@ from redis.exceptions import RedisError
 from .market_history_cache import cached_series
 
 
-def _yahoo_intraday(symbol, *, now=None, client=None):
+def _yahoo_intraday(symbol, *, now: datetime | None = None, client=None):
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
     from miniapp.yahoo_quotes import validate_symbol
     symbol = validate_symbol(symbol)
-    now = now or datetime.now(timezone.utc)
-    if now.tzinfo is None:
+    observed_at = now or datetime.now(timezone.utc)
+    if observed_at.tzinfo is None:
         raise ValueError('intraday_requires_aware_time')
-    now = now.astimezone(timezone.utc)
-    start = now - timedelta(hours=24)
+    cutoff = observed_at.astimezone(timezone.utc)
+    start = cutoff - timedelta(hours=24)
 
     def load():
         owned = client is None
@@ -80,7 +80,7 @@ def _yahoo_intraday(symbol, *, now=None, client=None):
                 previous = stamp
                 # A final live snapshot can have a non-grid timestamp; it is
                 # not a completed bar and must never become a chart endpoint.
-                if stamp + 300 >= now.timestamp():
+                if stamp + 300 >= cutoff.timestamp():
                     continue
                 if stamp % 300:
                     raise ValueError('invalid_intraday_timestamp')
@@ -93,13 +93,13 @@ def _yahoo_intraday(symbol, *, now=None, client=None):
                             any(stamp == end.timestamp() for _, end in sessions)):
                         continue
                 instant = datetime.fromtimestamp(stamp, timezone.utc) + timedelta(minutes=5)
-                if instant >= now or raw is None:
+                if instant >= cutoff or raw is None:
                     continue
                 if len(str(raw)) > 64:
                     raise ValueError('oversized_intraday_price')
                 price = Decimal(str(raw))
                 if (not price.is_finite() or price <= 0 or abs(price.adjusted()) > 24 or
-                        len(price.as_tuple().digits) > 40 or now - instant > timedelta(days=6)):
+                        len(price.as_tuple().digits) > 40 or cutoff - instant > timedelta(days=6)):
                     raise ValueError('invalid_intraday_price_or_age')
                 points.append({'time': instant.isoformat(), 'as_of': instant.isoformat(),
                                'price': format(price, 'f'), 'source': 'yahoo_5m_close'})
@@ -127,9 +127,19 @@ def _yahoo_intraday(symbol, *, now=None, client=None):
                 reopened = next_day.replace(hour=9, minute=30, second=0, microsecond=0).astimezone(timezone.utc)
                 closed_intervals.append({'start': end.isoformat(), 'end': reopened.isoformat(),
                                          'quote_as_of': end.isoformat()})
-            closed = bool(zone and now.astimezone(zone).weekday() in (5, 6) and
+            closed = bool(zone and cutoff.astimezone(zone).weekday() in (5, 6) and
                           any(datetime.fromisoformat(c['start']) <= start and
-                              now < datetime.fromisoformat(c['end']) for c in closed_intervals))
+                              cutoff < datetime.fromisoformat(c['end']) for c in closed_intervals))
+            # A portfolio needs one carry-in; the asset chart needs the complete
+            # last trading day, even on Sunday. Never turn either into new bars.
+            session_points = []
+            session_zone = meta.get('exchangeTimezoneName') if meta.get('symbol') == symbol else None
+            if points and session_zone and meta.get('instrumentType') in {'EQUITY', 'ETF'}:
+                exchange_zone = ZoneInfo(session_zone)
+                def session_day(point):
+                    return datetime.fromisoformat(point['time']).astimezone(exchange_zone).date()
+                latest = session_day(points[-1])
+                session_points = [p for p in points if session_day(p) == latest]
             before = [p for p in points if datetime.fromisoformat(p['time']) < start]
             inside = [p for p in points if datetime.fromisoformat(p['time']) >= start]
             points = before[-1:] + inside
@@ -137,6 +147,7 @@ def _yahoo_intraday(symbol, *, now=None, client=None):
                 raise ValueError('oversized_intraday_series')
             retained = {p['time'] for p in points}
             return {'currency': 'USD', 'points': points, 'closed_weekend': closed,
+                    'zone': session_zone, 'session_points': session_points,
                     'closed_intervals': [c for c in closed_intervals if c['quote_as_of'] in retained]}
         except (InvalidOperation, KeyError, IndexError, TypeError, AttributeError, OverflowError, OSError, ZoneInfoNotFoundError) as error:
             raise ValueError('invalid_intraday_payload') from error
@@ -144,24 +155,24 @@ def _yahoo_intraday(symbol, *, now=None, client=None):
             if owned:
                 transport.close()
     try:
-        shared = cached_series('yahoo', '5m-usd-v2-sessions:' + symbol, load, fresh_for=300)
+        shared = cached_series('yahoo', '5m-usd-v3-sessions:' + symbol, load, fresh_for=300)
     except RedisError as error:
         raise ValueError('shared_intraday_cache_unavailable') from error
     data = shared['data']
     if data.get('currency') != 'USD' or not isinstance(data.get('points'), list) or len(data['points']) > 300:
         raise ValueError('invalid_cached_intraday_series')
     # Cached window boundaries are re-evaluated, never actor/account cached.
-    points = [p for p in data['points'] if datetime.fromisoformat(p['time']) < now]
+    points = [p for p in data['points'] if datetime.fromisoformat(p['time']) < cutoff]
     before = [p for p in points if datetime.fromisoformat(p['time']) < start]
     points = before[-1:] + [p for p in points if datetime.fromisoformat(p['time']) >= start]
     retained = {p['time'] for p in points}
     closures = [c for c in data.get('closed_intervals', []) if c['quote_as_of'] in retained]
-    weekend = (now.astimezone(ZoneInfo('America/New_York')).weekday() in (5, 6) and
-               any(datetime.fromisoformat(c['start']) <= start and now < datetime.fromisoformat(c['end'])
+    weekend = (cutoff.astimezone(ZoneInfo('America/New_York')).weekday() in (5, 6) and
+               any(datetime.fromisoformat(c['start']) <= start and cutoff < datetime.fromisoformat(c['end'])
                    for c in closures))
     return {'provider': 'yahoo', 'symbol': symbol, **data, 'points': points,
             'closed_weekend': weekend, 'closed_intervals': closures,
-            'start': start.isoformat(), 'end': now.isoformat(), 'stale': shared['stale'],
+            'start': start.isoformat(), 'end': cutoff.isoformat(), 'stale': shared['stale'],
             'status': 'available' if points else 'unavailable',
             'reason': None if points else 'no_completed_intraday_bars', 'interpolated': False}
 

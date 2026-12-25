@@ -12,7 +12,10 @@ STATIC = ROOT / 'admin_service/miniapp/static/miniapp'
 def main():
     mobile = (STATIC / 'vydno-mobile.js').read_text(encoding='utf-8')
     # Execute the shipped markup generator, not a separately maintained HTML clone.
-    markup = mobile[mobile.index('  function chart() {'):mobile.index('  const dashboard =')]
+    start = mobile.index('  const PERIODS =')
+    markup = mobile[start:mobile.index('  function periodBounds(', start)]
+    markup += mobile[mobile.index('  function periodControls('):mobile.index('  function bindCalendar(')]
+    markup += mobile[mobile.index('  function chart() {'):mobile.index('  const dashboard =')]
     failures = []
     with sync_playwright() as pw:
         for engine in ('chromium', 'webkit'):
@@ -24,10 +27,49 @@ def main():
                 page.route('**/*', lambda route: route.abort())
                 page.set_content('<main id="investmentsApp"></main>')
                 page.add_style_tag(path=str(STATIC / 'vydno-folio.css'))
-                page.evaluate("""code => {
-                  const PERIODS=[['all','Увесь час','Увесь час']]; const historyPeriod='all';
-                  document.querySelector('main').innerHTML=eval(code+';chart()');
+                isolation = page.evaluate("""code => {
+                  const historyPeriod='all';
+                  const render = canary => eval(code+';chart()');
+                  const main = document.querySelector('main');
+                  const labels = () => Array.from(main.querySelectorAll('[data-history-period]'), b => b.textContent);
+                  main.innerHTML = render(false);
+                  if (main.querySelector('[data-calendar], [data-history-period="365"]'))
+                    throw new Error('Private periods leaked into the legacy chart');
+                  const legacy = labels();
+                  main.innerHTML = render(true);
+                  const buttons = Array.from(main.querySelectorAll('[data-history-period]'));
+                  if (!main.querySelector('[data-calendar]') || buttons.map(b => b.dataset.historyPeriod).join() !== '1,7,30,90,365,all')
+                    throw new Error('Incomplete investment period chooser');
+                  return {legacy, demo: labels()};
                 }""", markup)
+                # The shared dock is a sibling of the investment screen, not its child.
+                isolation['dock'] = page.evaluate("""() => {
+                  const body = document.body, main = document.querySelector('main');
+                  const slot = document.createElement('div'), dock = document.createElement('nav');
+                  dock.className = 'bottom-nav';
+                  dock.innerHTML = '<button class="nav-btn" data-inv-nav="portfolio"><span>Портфель</span></button>' +
+                    '<button class="nav-btn"><span>Фінанси</span></button>';
+                  const switcher = document.createElement('div');
+                  switcher.className = 'mode-switch';
+                  main.before(slot); slot.append(main); body.append(switcher, dock);
+                  body.classList.add('calm-fintech-v2');
+                  const styles = () => Array.from(dock.querySelectorAll('span'), el => getComputedStyle(el).whiteSpace);
+                  main.classList.add('is-active');
+                  const legacy = styles();
+                  slot.setAttribute('data-investments-demo', '');
+                  const active = styles();
+                  main.classList.remove('is-active');
+                  const inactive = styles();
+                  slot.replaceWith(main); switcher.remove(); dock.remove(); body.classList.remove('calm-fintech-v2');
+                  return {legacy, active, inactive};
+                }""")
+                print('PERIOD_ISOLATION', engine, isolation, flush=True)
+                assert isolation == {
+                    'legacy': ['1 д.', '1 тиж.', '1 міс.', '3 міс.', 'Увесь час'],
+                    'demo': ['1Д', '1Т', '1М', '3М', '1Р', 'Увесь час'],
+                    'dock': {'legacy': ['normal', 'normal'], 'active': ['nowrap', 'normal'],
+                             'inactive': ['normal', 'normal']},
+                }, isolation
                 page.add_script_tag(path=str(STATIC / 'vendor/lightweight-charts/lightweight-charts-5.3.0.js'))
                 # Observe actual public APIs while forwarding every call to the real vendor.
                 page.evaluate("""() => {
@@ -83,7 +125,7 @@ def main():
                         failures.append(f'{engine}/{name}: {error}')
                 # Short periods retain their real timestamps, but their Y scale
                 # represents absolute USD value just like all-time history.
-                for period in ('1', '7', '30', '90', 'all'):
+                for period in ('1', '7', '30', '90', '365', 'all'):
                     page.evaluate("""period => {
                       chartProbe.series=[];chartProbe.data=[];
                       const dates=period==='1' ? ['2026-01-01T10:00:00Z','2026-01-01T10:05:00Z'] : ['2026-01-01','2026-01-02'];
@@ -105,7 +147,7 @@ def main():
                 # autoscale makes this ~2.5% move look like almost a full crash.
                 # Every period plots absolute USD value, so zero belongs in
                 # scale metadata, never among the observed data samples.
-                for period in ('7', '30', '90', '1', 'all'):
+                for period in ('7', '30', '90', '365', '1', 'all'):
                     page.evaluate("""period => {
                       chartProbe.series=[];chartProbe.data=[];
                       const dates=period==='1' ? ['2026-01-01T10:00:00Z','2026-01-01T10:05:00Z'] : ['2026-01-01','2026-01-02'];
@@ -183,7 +225,7 @@ def main():
                 page.evaluate('() => new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))')
                 assert page.locator('.portfolio-area-legend').is_hidden(), 'No trade ticks must mean no legend'
                 print(json.dumps({'engine':engine,'width':320,**narrow,'legend_hidden_when_no_trades':True}),flush=True)
-                for period in ('7', '30', '90', '1', 'all'):
+                for period in ('7', '30', '90', '365', '1', 'all'):
                     page.evaluate("""period => {
                       chartProbe.series=[];chartProbe.data=[];
                       const dates=period==='1' ? ['2026-01-01T10:00:00Z','2026-01-01T10:05:00Z'] : ['2026-01-01','2026-01-02'];

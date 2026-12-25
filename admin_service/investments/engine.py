@@ -16,6 +16,14 @@ from .tax import annual_tax
 
 
 ENGINE_VERSION = "accounting-fifo-v1"
+
+
+class _InsufficientCash(DomainError):
+    shortfall: str
+    currency: str
+    date: str
+
+
 _KINDS = frozenset({"buy", "sell", "interest", "dividend", "dividend_correction", "deposit", "withdrawal", "fee",
                     "opening_position", "opening_cash", "position_transfer", "cash_transfer",
                     "fx", "split", "reverse_split", "unsupported_corporate_action"})
@@ -410,7 +418,7 @@ class _Replay:
                 orders.add(sequence)
         balances = defaultdict(lambda: defaultdict(lambda: ZERO))
         ordered = sorted(combined.values(), key=lambda item: (item["date"], item["sequence"] or 0))
-        for movement in ordered:
+        for index, movement in enumerate(ordered):
             account, currency = movement["account_id"], movement["currency"]
             before = balances[account][currency]
             balances[account][currency] += movement["amount"]
@@ -423,8 +431,19 @@ class _Replay:
 
             if balances[account][currency] < ZERO:
                 if self.cash_mode_for(account) == "complete":
-                    raise DomainError("insufficient_cash", "Cash is insufficient in this account and currency on this date.",
-                                      event_id=movement["event_id"])
+                    error = _InsufficientCash("insufficient_cash", "Cash is insufficient in this account and currency on this date.",
+                                        event_id=movement["event_id"])
+                    # Preserve the first rejection and its funding deadline. A single
+                    # deposit must also cover later debits in the same account and unit.
+                    running = lowest = balances[account][currency]
+                    for later in ordered[index + 1:]:
+                        if later['account_id'] == account and later['currency'] == currency:
+                            running += later['amount']
+                            lowest = min(lowest, running)
+                    error.shortfall = format(-lowest, 'f')
+                    error.currency = currency
+                    error.date = movement['date']
+                    raise error
                 self._current = self.events[movement["event_id"]]
                 self.warn("partial_cash_history", "Partial-history cash is negative; this is not a verified broker balance.",
                           affects_tax=False, currency=currency, account_id=account)
@@ -487,6 +506,19 @@ def replay(events, rates, *, cash_mode="partial", cash_modes=None, include_audit
     with localcontext() as context:
         context.prec = PRECISION
         return _Replay(events, rates, cash_mode, cash_modes).result(include_audit=include_audit, audit_event_ids=audit_event_ids, cash_event_ids=cash_event_ids)
+
+
+def position_lots_on(events, rates, day):
+    """A position-only cut of an authorized, validated ledger, not a cash replay."""
+    with localcontext() as context:
+        context.prec = PRECISION
+        state = _Replay(events, rates, 'partial')
+        for row in state.rows:
+            if row['trade_date'] > day:
+                break
+            state.process(row)
+        _, lots = state.position_result(include_audit=True)
+        return wire(lots)
 
 
 def daily_position_snapshots(events, rates, days, *, cash_modes=None):
