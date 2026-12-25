@@ -7,6 +7,11 @@ const old = require('../admin_service/miniapp/static/miniapp/vydno-mobile.js');
 class Node {
   constructor(tag,doc){this.tagName=tag;this.ownerDocument=doc;this.children=[];this.style={};this.attrs={};this.listeners={};this.clientWidth=320;this.clientHeight=200;this.isConnected=true;}
   append(...nodes){this.children.push(...nodes);}
+  get textContent(){return this.children.length ? this.children.map(n=>n.textContent).join('') : this.text || '';}
+  set textContent(value){this.text=value;this.children=[];}
+  contains(node){return this===node || this.children.some(child=>child.contains(node));}
+  focus(){this.focused=true;}
+  scrollIntoView(){this.scrolled=true;}
   appendChild(node){this.append(node);return node;}
   replaceChildren(...nodes){this.children=[...nodes];}
   setAttribute(k,v){this.attrs[k]=String(v);}
@@ -124,7 +129,7 @@ test('touch release keeps readout visible; mouse leave still hides it',()=>{
   const chart=load(),el=new Node('div',chart.document);
   chart.mount(el,{data:{portfolio_history:{end:'2026-12-21'},asset_price_histories:{'i|USD':{status:'available',currency:'USD',points:[{date:'2026-12-20',price:'100'},{date:'2026-12-21',price:'99'}]}}},instrumentId:'i',currency:'USD',period:'all',amount:(v,c)=>v+' '+c});
   const tip=descendants(el).find(n=>n.attrs.class==='tip');
-  el.listeners.pointerdown({clientX:100,pointerType:'touch'});
+  el.listeners.pointerdown({target:el,clientX:100,pointerType:'touch'});
   assert.equal(tip.style.display,'block');
   el.listeners.pointerleave({pointerType:'touch'});
   assert.equal(tip.style.display,'block');
@@ -135,7 +140,7 @@ test('pointer inside an unobserved provider interval reports missing price, keyb
   const chart=load(),el=new Node('div',chart.document);
   chart.mount(el,{data:{portfolio_history:{end:'2026-12-21'},asset_price_histories:{'i|USD':{status:'available',currency:'USD',max_gap_days:4,points:[{date:'2026-12-01',price:'100'},{date:'2026-12-02',price:'99.5'},{date:'2026-12-20',price:'98'},{date:'2026-12-21',price:'97.5'}]}}},instrumentId:'i',currency:'USD',period:'all',amount:(v,c)=>v+' '+c});
   const tip=descendants(el).find(n=>n.attrs.class==='tip');
-  el.listeners.pointerdown({clientX:160,pointerType:'touch'});
+  el.listeners.pointerdown({target:el,clientX:160,pointerType:'touch'});
   assert.match(tip.textContent,/недоступна/);
   el.listeners.keydown({key:'End',preventDefault(){}});
   assert.match(tip.textContent,/2026-12-21 · 97.5 USD/);

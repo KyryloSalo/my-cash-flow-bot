@@ -71,15 +71,16 @@
       Object.entries(attrs).forEach(([k,v])=>n.setAttribute(k,String(v)));
       if(text!==undefined)n.textContent=String(text);return n;
     };
-    const host=make('div');Object.assign(host.style,{position:'absolute',inset:'0'});
+    const host=make('div',{class:'trade-plot'});
     const image=make('svg',{width:'100%',height:'100%',fill:'#71827e','font-size':'12',role:'group'},undefined,true);
     image.style.display='block';image.style.overflow='visible';
     const tip=make('div',{class:'tip',role:'status','aria-live':'polite'});
     Object.assign(tip.style,{display:'none',maxWidth:'100%',boxSizing:'border-box',pointerEvents:'none',overflowWrap:'anywhere'});
     const note=make('div',{role:'status'});Object.assign(note.style,{position:'absolute',left:'3px',top:'0',fontSize:'12px',color:'#71827e',maxWidth:'100%'});
-    const trades=make('details');Object.assign(trades.style,{position:'absolute',left:'3px',top:'22px',maxWidth:'calc(100% - 6px)',maxHeight:'65%',overflow:'auto',fontSize:'12px',zIndex:'2'});
+    const trades=make('details',{class:'trade-list'});
     const summary=make('summary',{},'Угоди');summary.style.cursor='pointer';trades.append(summary);
-    host.append(image,tip,note,trades);element.replaceChildren(host);
+    host.append(image,tip,note);element.replaceChildren(host,trades);
+    let selection=[];
     let geometry, rows=[], known=[];
     const tradeDay=e=>String(e.trade_date || '').slice(0,10);
     const history=o.data.asset_price_histories?.[o.instrumentId+'|'+o.currency];
@@ -99,6 +100,7 @@
     // Touch emits pointerleave on release, not just when moving off the chart.
     const leave=e=>{if(e.pointerType!=='touch')hide();};
     const pointer=e=>{
+      if(trades.contains(e.target) || (e.target!==element && e.target.closest('g[role=button]'))){hide();return;}
       if(!geometry || !rows.length)return;
       const x=e.clientX-element.getBoundingClientRect().left;
       // A nearest close is not a quote for an unobserved interval. Preserve
@@ -133,7 +135,7 @@
       const intraday=Boolean(session?.length);
       const visibleOperations=o.instrumentId && o.period==='1' && rows.length
         ? operations.filter(e=>tradeDay(e)>=rows[0].date.slice(0,10) && tradeDay(e)<=rows.at(-1).date.slice(0,10)) : operations.filter(e=>!range.start || tradeDay(e)>=range.start);
-      const width=element.clientWidth,height=element.clientHeight;
+      const width=element.clientWidth,height=host.clientHeight;
       if(!width || !height)return;
       const gap=intraday?10/1440:(history?.max_gap_days || (history?.provider==='binance'?1:4));
       geometry=project(rows,width,height,gap,o.period==='custom'?range:undefined,!o.instrumentId);
@@ -141,7 +143,7 @@
       image.replaceChildren();image.setAttribute('viewBox',`0 0 ${width} ${height}`);
       image.setAttribute('aria-label',known.length?'Історія: '+describe(known[0])+' — '+describe(known.at(-1)):'За цей період немає котирувань');
       note.textContent=loading?'Завантажуємо ціни сесії…':!known.length?'За цей період немає котирувань':o.instrumentId && o.period==='1' && !intraday?'Доступні лише денні ціни · '+rows[0].date:'';
-      trades.style.top=note.textContent?'22px':'0px';
+
       const color=known.length>1 && metrics().subtract(known.at(-1).value,known[0].value).startsWith('-')?'#d65350':'#00966d';
       const id='capital-history-'+(++sequence),defs=make('defs',{},undefined,true),gradient=make('linearGradient',{id,x1:'0',y1:'0',x2:'0',y2:'1'},undefined,true);
       gradient.append(make('stop',{'stop-color':color,'stop-opacity':'.19'},undefined,true),make('stop',{offset:'1','stop-color':color,'stop-opacity':'0'},undefined,true));defs.append(gradient);image.append(defs);
@@ -173,37 +175,63 @@
         const p=geometry.samples[index];
         image.append(make('text',{x:p.x,y:height-5,'text-anchor':j===0?'start':j===ticks?'end':'middle'},p.date.includes('T')?p.date.slice(11,16)+' UTC':p.date.slice(8,10)+'.'+p.date.slice(5,7),true));
       }
-      trades.replaceChildren(summary);trades.hidden=!visibleOperations.length;summary.textContent='Угоди ('+visibleOperations.length+')';
+      trades.replaceChildren(summary);trades.hidden=!visibleOperations.length;
+      const buttons=new Map();
       visibleOperations.forEach(e=>{
         const exact=!intraday && geometry.samples.find(p=>p.date===tradeDay(e) && p.y!==null);
         const label=(e.kind==='buy'?'Купівля':'Продаж')+' · '+tradeDay(e)+(intraday?' · Без точного часу на графіку':exact?'':' · Без котирування')+(e.quantity!=null?' · '+e.quantity+'\u00a0од.':'');
-        const b=make('button',{type:'button','aria-label':label},label);
-        Object.assign(b.style,{display:'block',minHeight:'44px',width:'100%',textAlign:'left',background:'white',overflowWrap:'anywhere'});
-        b.addEventListener('click',()=>o.onEvent?.(e.id));trades.append(b);
+        const b=make('button',{type:'button',class:e.kind,'aria-label':label});
+        const separator=()=>make('span',{hidden:''},' · ');
+        const [side,date,...rest]=label.split(' · ');
+        b.append(make('strong',{},side),separator(),make('time',{},date));
+        const quantity=e.quantity!=null?rest.pop():null;
+        if(rest.length)b.append(separator(),make('small',{},rest.join(' · ')));
+        if(quantity)b.append(separator(),make('span',{class:'units'},quantity));
+        b.addEventListener('click',()=>o.onEvent?.(e.id));buttons.set(e,b);
       });
+      function list(events){
+        selection=events.filter(e=>buttons.has(e));
+        summary.textContent=`Угоди (${buttons.size})`;
+        const rest=visibleOperations.filter(e=>!selection.includes(e));
+        const rows=make('div',{class:'trade-rows'});
+        for(const e of selection)rows.append(buttons.get(e));
+        if(selection.length && rest.length)rows.append(make('small',{},'Інші угоди за період'));
+        for(const e of rest)rows.append(buttons.get(e));
+        trades.replaceChildren(summary,rows);
+      }
+      list(selection);
       if(o.markers){
         const groups=[];
         visibleOperations.forEach(e=>{
           const p=!intraday && geometry.samples.find(p=>p.date===tradeDay(e) && p.y!==null);if(!p)return;
-          let g=groups.find(g=>Math.abs(g.point.x-p.x)<24);
+          let g=groups.find(g=>Math.abs(g.point.x-p.x)<44);
           if(!g){g={point:p,events:[]};groups.push(g);}g.events.push(e);
         });
         groups.forEach(g=>{
           const plus=g.events.every(e=>e.kind==='buy'),minus=g.events.every(e=>e.kind==='sell');
           const marker=make('g',{role:'button',tabindex:'0','aria-label':'Угоди: '+g.events.length+' · '+g.events.map(tradeDay).join(',')},undefined,true);
-          const reveal=()=>{trades.open=true;};marker.addEventListener('click',reveal);marker.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();reveal();}});
+          const reveal=()=>{
+            hide();list(g.events);trades.open=true;
+            buttons.get(g.events[0]).focus({preventScroll:true});
+            trades.scrollIntoView({block:'nearest'});
+          };
+          marker.addEventListener('click',reveal);marker.addEventListener('keydown',e=>{if(['Enter',' '].includes(e.key)){e.preventDefault();reveal();}});
           marker.style.cursor='pointer';
           // A separate lane preserves the actual line; same-date trades cluster
           // without suppressing any operation from the accessible list.
-          const lane=geometry.height+10;
-          marker.append(make('circle',{cx:g.point.x,cy:lane,r:'10',fill:minus?'#d3564a':'#08755a',stroke:'white','stroke-width':'2'},undefined,true),make('text',{x:g.point.x,y:lane+4,'text-anchor':'middle','font-size':'12','font-weight':'bold',fill:'white'},g.events.length>1?g.events.length:plus?'+':'−',true));image.append(marker);
+          const lane=geometry.height+8, x=Math.max(13,Math.min(width-13,g.point.x));
+          const ink=plus?'#08755a':minus?'#b23c36':'#324e66';
+          marker.append(make('rect',{x:Math.max(0,x-20),y:lane-21,width:Math.min(40,width-x+20),height:40,fill:'transparent'},undefined,true),
+            make('circle',{cx:x,cy:lane,r:10,fill:ink,stroke:'white','stroke-width':1},undefined,true),
+            make('text',{x,y:lane+4,'text-anchor':'middle','font-size':12,'font-weight':700,fill:'white'},g.events.length>1?g.events.length:plus?'↑':'↓',true));
+          image.append(marker);
         });
       }
     }
     element.addEventListener('pointermove',pointer);element.addEventListener('pointerdown',pointer);
     element.addEventListener('pointerleave',leave);element.addEventListener('keydown',keyboard);
     const observer=window.ResizeObserver?new window.ResizeObserver(draw):null;
-    if(observer)observer.observe(element);else window.addEventListener('resize',draw);
+    if(observer)observer.observe(host);else window.addEventListener('resize',draw);
     const cleanup=()=>{
       if(!active)return;active=false;observer?.disconnect();window.removeEventListener('resize',draw);
       element.removeEventListener('pointermove',pointer);element.removeEventListener('pointerdown',pointer);element.removeEventListener('pointerleave',leave);element.removeEventListener('keydown',keyboard);

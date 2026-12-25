@@ -296,7 +296,22 @@ footer button.add{flex:0 0 48px;background:var(--dark);height:48px;color:white;b
 :host([data-hidden]) .chart{visibility:hidden}
 #modal .panel[aria-modal=true]{overscroll-behavior:contain}
 .panelhead h2{overflow-wrap:anywhere}
-.chart{min-width:0}
+.chart{min-width:0;display:flex;flex-direction:column}
+.trade-plot{position:relative;flex:1;min-height:inherit}
+.trade-plot>svg{position:absolute;inset:0}
+.trade-list{cursor:auto;font-size:13px;min-width:0}
+.trade-list summary{font-size:14px;min-height:44px;padding:12px 0}
+.trade-rows{max-height:184px;overflow:auto;overscroll-behavior:contain}
+.trade-rows button{display:grid;grid-template-columns:auto 1fr auto;gap:4px 8px;align-items:center;width:100%;min-height:48px;padding:6px 3px;text-align:left;font-size:13px;font-variant-numeric:tabular-nums;border-top:1px solid var(--line);overflow-wrap:anywhere}
+.trade-rows strong{color:#08755a}
+.trade-rows .sell strong{color:#b23c36}
+.trade-rows time,.trade-rows small{color:var(--muted);font-size:12px}
+.trade-rows small{display:block;grid-column:1/-1;padding:5px 0}
+.trade-rows button:focus{background:var(--wash);outline-offset:-2px}
+@container (max-width:310px){.trade-rows button{grid-template-columns:1fr auto}.trade-rows time{grid-row:2}.trade-rows span{grid-column:2;grid-row:1/3}}
+.trade-list{container-type:inline-size}
+.trade-rows .units{grid-column:3;grid-row:1}
+@container (max-width:310px){.trade-rows .units{grid-column:2;grid-row:1/3}.trade-rows small{grid-row:3}}
 .asset .row .grow,.legend>span{min-width:0}
 .notice{display:block;padding:10px 0;color:var(--red)}
 .asset:focus-visible,.record:focus-visible{outline-offset:-3px}

@@ -378,7 +378,7 @@
       (page==='home'?I('hide',view.privacy?'hide':'eye','Видимість балансу','icon mobile'):'');
     const warnings=[m.partial?'Часткова оцінка: бракує історії або курсу.':null,
       m.holds.some(h=>h.row.valuation_status==='stale')?'Застарілі котирування':null,
-      ...(state.warnings || []).map(w=>ports.warningCopy(w)[0])].filter(Boolean);
+      ...(state.warnings || []).filter(w=>page!=='home' || w.code!=='missing_rate').map(w=>ports.warningCopy(w)[0])].filter(Boolean);
     const warning=warnings.length ? `<div role="status" class="notice">${esc([...new Set(warnings)].join(' · '))}</div>`:'';
     const focus = dom.activeElement, pos = focus?.selectionStart;
     const content = {home,wallet,ops:operations,tax:taxes}[page](m);
