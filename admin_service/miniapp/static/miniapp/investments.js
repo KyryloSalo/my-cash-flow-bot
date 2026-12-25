@@ -1485,8 +1485,125 @@
     const heading = proposed.length > sample.length ? "<p>Перші три нові операції:</p>" : "";
     return `<section data-import-review>${rowsHTML(counts)}${heading}${sample.join("")}${warningsHTML([...warnings.values()])}</section>`;
   }
-  async function preview(command, returnHTML) {
+  // Row positions refer to the parsed file, never to the sorted/deduplicated replay.
+  function csvProposals(mapped, proposed) {
+    const key = row => JSON.stringify([row.account_id, row.id || row.external_id, row.external_id || row.id]);
+    const available = new Map(proposed.map(row => [key(row), row]));
+    const matches = mapped.map(row => {
+      const id = key(row), match = available.get(id);
+      available.delete(id);
+      return match;
+    });
+    if (available.size || matches.filter(Boolean).length !== proposed.length) {
+      throw new Error('Не вдалося звірити операції з файлом. Повторіть перевірку.');
+    }
+    return matches;
+  }
+
+  function csvRow(row, asset, broker) {
+    const symbol = asset?.listings?.find(item => item.currency === row.currency)?.ticker || asset?.name;
+    const kind = Object.hasOwn(kinds, row.kind) ? kinds[row.kind] : 'Операція';
+    const units = row.quantity == null ? '' : ` · ${amount(row.quantity)} од.`;
+    const value = row.price ?? row.gross ?? row.amount ?? row.source_amount;
+    const price = value == null ? '' : tradeMoney(value, row.currency || row.source_currency);
+    return `<label class="inv-csv-row"><input type="checkbox" checked>
+      ${asset ? `<span class="inv-csv-logo">${window.AssetLogos.render(asset, {size:24})}</span>` : ''}
+      <span class="inv-csv-name"><b>${esc(symbol || kind)}</b><small>${symbol ? esc(kind) : esc(broker)}${units}</small>
+      <small>${esc(dateText(row.trade_date))}${symbol ? ' · <span>' + esc(broker) + '</span>' : ''}</small></span>
+      <span class="inv-csv-value">${price}<small>${row.price != null ? 'за одиницю' : ''}</small></span></label>`;
+  }
+
+  function csvReview(command, returnHTML) {
+    const {package: pack, account_map, instrument_map} = command.data;
+    const assets = new Map(data.instruments.map(item => [item.id, item]));
+    const accounts = new Map(presentationState(data).accounts.map(item => [item.id, item.name]));
+    const rows = pack.events.map(row => csvRow(row, assets.get(instrument_map[row.instrument_id]),
+      accounts.get(account_map[row.account_id]) || 'Рахунок'));
+    openDialog('Імпорт операцій', `<section data-import-review>
+      <p class="inv-csv-info">Оберіть записи для додавання до портфеля.</p>
+      ${rows.join('')}<div id="invCsvSummary" aria-live="polite"></div></section>
+      <div id="invCommitError" class="inv-notice" role="alert" hidden></div>
+      <div class="inv-actions"><button class="primary-btn" type="button" id="invConfirm" disabled>Імпортувати вибрані</button>
+      <button class="ghost-action" type="button" id="invBack">Змінити зіставлення</button>
+      <button class="ghost-action" type="button" id="invImportCancel">Скасувати</button></div>`);
+    const current = captureDialog(), checks = [...dialog.querySelectorAll('.inv-csv-row input')];
+    const confirm = $('invConfirm'), summary = $('invCsvSummary'), error = $('invCommitError');
+    const cancel = $('invImportCancel'), back = $('invBack');
+    cancel.addEventListener('click', closeDialog);
+    back.addEventListener('click', () => openDialog('Зіставлення імпорту', returnHTML));
+
+    async function refreshSelection() {
+      if (!current()) return;
+      const generation = ++prepareGeneration;
+      prepared = null;
+      confirm.disabled = true;
+      error.hidden = true;
+      const indexes = checks.flatMap((box, i) => box.checked && !box.disabled ? [i] : []);
+      if (!indexes.length) {
+        summary.textContent = checks.every(box => box.disabled) ? 'Немає нових операцій.' : 'Оберіть хоча б одну нову операцію.';
+        confirm.textContent = 'Імпортувати вибрані';
+        return;
+      }
+      const events = indexes.map(i => pack.events[i]);
+      const selected = {action:'import', data:{...command.data, package:{...pack, events}}};
+      summary.textContent = '';
+      confirm.textContent = 'Перевіряємо вибрані…';
+      const latest = () => current() && generation === prepareGeneration;
+      try {
+        const response = await request(root.dataset.prepareUrl, selected);
+        if (!latest()) return;
+        const {preview: state, command: mapped} = response.draft;
+        const source = mapped.data.package.events;
+        if (!response.draft_token || source.length !== indexes.length || !Array.isArray(state.proposed_events)) {
+          throw new Error('Перевірте вибрані операції ще раз.');
+        }
+        const matches = csvProposals(source, state.proposed_events);
+        matches.forEach((row, n) => {
+          if (row) return;
+          const box = checks[indexes[n]];
+          box.checked = false;
+          box.disabled = true;
+          box.closest('label').querySelector('.inv-csv-value').textContent = 'Вже додано';
+        });
+        // Never retain a signed command containing a disabled duplicate.
+        if (matches.some(row => !row)) return refreshSelection();
+        const warnings = new Map((state.warnings || []).map(item => [item.code, item]));
+        const counts = [['Нових операцій', matches.length]];
+        const duplicates = checks.filter(box => box.disabled).length;
+        if (duplicates) counts.push(['Уже враховано', duplicates]);
+        summary.innerHTML = rowsHTML(counts) + warningsHTML([...warnings.values()]);
+        matches.forEach((row, n) => {
+          const result = state.replay?.events?.[row.id];
+          const fees = result?.fees ?? row.fees ?? [];
+          const value = checks[indexes[n]].closest('label').querySelector('.inv-csv-value');
+          if (row.kind === 'buy' && result?.gross != null && result.currency === row.currency) {
+            const debit = decimalAdd(result.gross, currencyTotals(fees)[row.currency] || '0');
+            const sign = isZero(debit) ? '' : '−';
+            value.innerHTML = `${sign}${tradeMoney(debit, row.currency)}<small>${tradeMoney(row.price, row.currency)} за од.</small>`;
+          }
+          const withheld = result?.withheld ?? row.withheld;
+          const extras = fees.map(fee => `Комісія: ${tradeMoney(fee.amount, fee.currency)}`);
+          if (withheld != null && !isZero(withheld)) extras.push(`Утримано: ${tradeMoney(withheld, result?.withheld_currency ?? row.withheld_currency ?? row.currency)}`);
+          value.querySelector('[data-csv-extra]')?.remove();
+          if (extras.length) value.insertAdjacentHTML('beforeend', `<small data-csv-extra>${extras.join('<br>')}</small>`);
+        });
+        prepared = {...response, originalCommand:selected, returnHTML, csv:true};
+        confirm.textContent = `Імпортувати вибрані · ${matches.length}`;
+        confirm.disabled = false;
+      } catch (problem) {
+        if (!latest()) return;
+        confirm.textContent = 'Імпортувати вибрані';
+        error.textContent = problem.message;
+        error.hidden = false;
+      }
+    }
+    dialog.querySelector('[data-import-review]').addEventListener('change', refreshSelection);
+    return refreshSelection();
+  }
+
+  async function preview(command, returnHTML, csv = false) {
     if (scopeNeedsRefresh || !dialog.open || !root.classList.contains("is-active")) return;
+    if (csv && capitalActive() && command.action === 'import') return csvReview(command, returnHTML);
     const generation = ++prepareGeneration;
     const dialogIsCurrent = captureDialog();
     const isCurrent = () => generation === prepareGeneration && dialogIsCurrent();
@@ -1965,6 +2082,11 @@
       }
       else if (node.id === "invConfirm" && prepared) {
         const isCurrent = captureDialog();
+        if (prepared.csv) {
+          if (node.disabled) return;
+          // An uncertain commit may only be retried with the same signed selection.
+          dialog.querySelectorAll('.inv-csv-row input, #invBack, #invImportCancel').forEach(control => { control.disabled = true; });
+        }
         const deposit = prepared.deposit;
         const newAsset = pendingNewAsset && prepared.originalCommand?.action === "instrument" &&
           (prepared.originalCommand.data?.listings || []).some(row => row.ticker === pendingNewAsset.symbol && row.currency === pendingNewAsset.currency)

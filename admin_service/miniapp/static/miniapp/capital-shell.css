@@ -29,6 +29,35 @@ body:has([data-investments-demo] #investmentsApp.is-active.capital-ready) { over
 #investmentsApp.capital-ready [data-import-review] .inv-breakdown + .inv-breakdown {border-top:1px solid var(--line);margin-top:6px;padding-top:6px}
 #investmentsApp.capital-ready [data-import-review] ~ .inv-actions {flex:none;margin:0;gap:8px}
 #investmentsApp.capital-ready [data-import-review] ~ .inv-actions > button {min-height:44px;flex:1 0 100%}
+#investmentsApp.capital-ready #invDialog:has(#invCsvSummary)::backdrop {backdrop-filter:blur(3px)}
+#investmentsApp.capital-ready #invDialog:modal #invDialogBody:has(#invCsvSummary) {padding-inline:24px}
+#investmentsApp.capital-ready .inv-csv-info {background:#f1f7f5;border-radius:14px;padding:14px 16px;line-height:1.5;font-size:14px;color:#426560;margin:0 0 12px}
+#investmentsApp.capital-ready .inv-csv-logo {display:grid;place-items:center;flex:none;width:42px;height:42px;box-sizing:border-box;border-radius:50%;border:1px solid #e8ebea;background:white;overflow:hidden}
+#investmentsApp.capital-ready [data-import-review] .inv-csv-row {
+ display:flex;align-items:center;gap:12px;min-height:70px;padding:9px 0;box-sizing:border-box;
+ border-bottom:1px solid var(--line);text-align:left;font-size:15px;cursor:pointer;
+}
+#investmentsApp.capital-ready .inv-csv-row input {flex:none;width:16px;height:16px;margin:0;accent-color:auto}
+#investmentsApp.capital-ready .inv-csv-row:has(:disabled) {cursor:default;color:var(--muted)}
+#investmentsApp.capital-ready .inv-csv-row input:focus-visible {outline:2px solid var(--green);outline-offset:2px}
+#investmentsApp.capital-ready .inv-csv-row small {display:block;font-size:12px;font-weight:400;color:var(--muted)}
+#investmentsApp.capital-ready .inv-csv-name {flex:1;min-width:0;overflow-wrap:anywhere}
+#investmentsApp.capital-ready .inv-csv-name small span {display:inline-block;max-width:100%}
+#investmentsApp.capital-ready .inv-csv-value {max-width:39%;text-align:right;font-weight:600;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#investmentsApp.capital-ready [data-import-review]:has(#invCsvSummary) {scroll-padding-block:8px}
+#investmentsApp.capital-ready #invCsvSummary:has(.inv-warning) {padding-bottom:8px}
+#investmentsApp.capital-ready #invCsvSummary .inv-warning:last-child {margin-bottom:0;scroll-margin-block:8px}
+#investmentsApp.capital-ready [data-import-review]:has(#invCsvSummary) ~ .inv-actions {display:grid;grid-template-columns:1fr 1fr}
+#investmentsApp.capital-ready #invDialogBody:has(#invCsvSummary) #invConfirm {grid-column:1/-1;min-height:52px;background:var(--dark);border-radius:12px;font-size:16px}
+@media(max-width:800px) {
+ #investmentsApp.capital-ready #invDialog:modal #invDialogBody:has(#invCsvSummary) {padding-inline:20px}
+ #investmentsApp.capital-ready .inv-csv-logo {width:39px;height:39px}
+}
+@media(max-width:370px) {
+ #investmentsApp.capital-ready #invDialog:modal #invDialogBody:has(#invCsvSummary) {padding-inline:14px}
+ #investmentsApp.capital-ready .inv-csv-logo {width:34px;height:34px}
+ #investmentsApp.capital-ready [data-import-review] .inv-csv-row {gap:8px;font-size:14px}
+}
 @media(max-width:800px){
  #investmentsApp.capital-ready #invDialog[open] {margin:auto auto 0;width:100%;max-width:640px;max-height:94dvh;border-radius:23px 23px 0 0}
  #investmentsApp.capital-ready #invDialog[open]:has(.quick-picker,.quick-trade:not(#invOwnAsset,[data-capital-flow=account])){height:var(--capital-height,100dvh);max-height:var(--capital-height,100dvh);margin:0 auto;border-radius:0;padding-top:env(safe-area-inset-top);top:var(--capital-offset,0px)}
