@@ -128,7 +128,7 @@ class AbsoluteScaleAcceptance(CanaryModeBrowserAcceptance):
                                             mode['intraday'] = True
                                             cold_valuation()
                                             page.locator('vydno-capital [data-a="settings"]').click()
-                                            page.locator('vydno-capital [data-a="finance"]').click()
+                                            page.locator('vydno-capital #modal [data-a="finance"]').click()
                                             with page.expect_response(lambda r:'/app/api/investments/state/' in r.url) as response:
                                                 page.locator('#modeInvestmentsLink').click()
                                             data = response.value.json()

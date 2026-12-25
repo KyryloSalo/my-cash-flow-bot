@@ -158,7 +158,7 @@ class PwaSilenceBrowserAcceptance(navigation.CanaryModeBrowserAcceptance):
                     expect(app.locator(panel)).to_be_visible()
                 page.screenshot(path=str(captures / f'{label}-investments.png'), animations='disabled')
                 app.locator('[data-a="settings"]').click()
-                app.locator('[data-a="finance"]').click()
+                app.locator('#modal [data-a="finance"]').click()
                 expect(page.locator('[data-screen="overview"].is-active')).to_be_visible()
             stage = 'silence-assertions'
             page.wait_for_load_state('networkidle')

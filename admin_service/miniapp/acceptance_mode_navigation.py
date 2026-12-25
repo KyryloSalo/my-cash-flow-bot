@@ -419,7 +419,7 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
 
             def finance():
                 app.locator('[data-a="settings"]').click()
-                app.locator('[data-a="finance"]').click()
+                app.locator('#modal [data-a="finance"]').click()
                 expect(loc('.topbar')).to_be_visible()
                 expect(app).not_to_be_visible()
 

@@ -53,8 +53,12 @@ small{display:block;color:var(--muted);font-weight:400;margin-top:3px}
 
 header{background:white;border-bottom:1px solid var(--line)}
 .top{height:78px;gap:24px}
-.brand{font-weight:750;font-size:25px;gap:9px;letter-spacing:-1.2px}
-.brand svg{width:34px;height:34px}
+.brand{flex:none;font-weight:650;font-size:18px;gap:8px;letter-spacing:-.8px;white-space:nowrap;padding:0;min-height:44px}
+.brand-mark,.brand-mark img{display:block;width:25px;height:25px;flex:none;object-fit:contain}
+.brand-title span{color:var(--forest,var(--dark))}
+.capital-modes:not(:empty){display:flex;max-width:360px;gap:3px;padding:3px;background:var(--wash);border:1px solid var(--line);border-radius:14px;margin-bottom:10px}
+.capital-modes button{flex:1;min-height:44px;font-size:14px;font-weight:600;border-radius:10px;color:var(--muted)}
+.capital-modes [aria-pressed=true]{background:white;color:var(--dark);box-shadow:0 1px 3px #102a231a}
 .nav{gap:6px}
 .nav button{font-size:15px;min-height:42px;color:#586966;font-weight:500;padding:0 16px;border-radius:12px}
 .nav button.on{background:#e7f5ef;color:#00684f;font-weight:600}
@@ -190,8 +194,7 @@ details[open] summary{margin-bottom:7px}
 .desktop,.nav,.controls>.btn,header .controls .round,.tableheader,.asset>.desk{display:none!important}
 .mobile{display:flex}
 .top{height:66px}
-.brand{font-size:21px;gap:6px}
-.brand svg{width:29px;height:29px}
+.capital-modes:not(:empty){max-width:none}
 .avatar{width:36px;height:36px}
 .controls{gap:12px}
 header{border:0}

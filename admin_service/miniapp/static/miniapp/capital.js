@@ -58,7 +58,23 @@
   const date = value => esc(ports.dateText(value));
   const icons={home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',wallet:'M20 8H5a2 2 0 0 1 0-4h13v4 M3 6v12a2 2 0 0 0 2 2h15V8 M20 12h-5v4h5',ops:'M4 7h16l-4-4 M20 17H4l4 4',tax:'M5 21V3l3 2 4-2 4 2 3-2v18l-3-2-4 2-4-2z M9 15l6-6 M9 9h.1 M15 15h.1',plus:'M12 5v14 M5 12h14',down:'m6 9 6 6 6-6',next:'m9 6 6 6-6 6',back:'m15 6-6 6 6 6',close:'M6 6l12 12 M6 18 18 6',eye:'M2 12Q12-4 22 12Q12 28 2 12Z M15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0',hide:'M3 3l18 18 M9 5Q16 3 22 12L19 16 M5 7L2 12Q8 21 16 18',cal:'M4 5h16v16H4z M4 10h16 M8 3v4 M16 3v4 M8 14h2 M14 14h2 M8 17h2',find:'M18 10A8 8 0 1 1 2 10a8 8 0 0 1 16 0 M16 16l5 5',pie:'M10 3a9 9 0 1 0 11 11H10z M14 2v8h8a9 9 0 0 0-8-8z',sort:'M4 6h16 M6 12h12 M9 18h6',tick:'M4 12l5 5L20 6',file:'M4 3h10l6 6v12H4z M14 3v6h6 M8 13h8 M8 17h6',edit:'m4 16 12-12 4 4L8 20l-5 1z M14 6l4 4',restore:'M3 10a9 9 0 1 1 2 8 M3 4v6h6',trend:'M2 17l7-7 4 4 8-9 M15 5h6v6',cash:'M2 5h20v14H2z M15 12a3 3 0 1 0-6 0 3 3 0 1 0 6 0 M6 12h.1M18 12h.1',gear:'M4 7h9m4 0h3M4 17h3m4 0h9 M17 7a2 2 0 1 0-4 0 2 2 0 1 0 4 0M11 17a2 2 0 1 0-4 0 2 2 0 1 0 4 0',download:'M12 3v12m-5-5 5 5 5-5 M4 16v5h16v-5',more:'M5 12h.2M12 12h.2M19 12h.2'};
   function i(k,n=20){return '<svg width="'+n+'" height="'+n+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="'+icons[k]+'"/></svg>'};
-  const brand='<svg viewBox="0 0 36 36"><path fill="#075949" d="M0 6h9l9 17L27 6h9L22 32h-8z"/><path fill="#2dc894" d="M13 6h10l-5 10z"/></svg>Vydno';
+  function renderIdentity() {
+    const source = document.querySelector('.topbar .brand');
+    const target = query('header .brand');
+    if (source) target.replaceChildren(...Array.from(source.children, node => node.cloneNode(true)));
+    const modes = byId('appModeSwitch');
+    if (!modes?.classList.contains('mode-switch') || modes.hidden) return;
+    const group = query('header .capital-modes');
+    for (const mode of modes.children) {
+      const active = mode.dataset.appMode === 'investments';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = mode.textContent;
+      button.setAttribute('aria-pressed', String(active));
+      if (!active) button.dataset.a = 'finance';
+      group.append(button);
+    }
+  }
   function B(a,t,c='',l=''){return '<button class="'+c+'" data-a="'+esc(a)+'" '+(l?'aria-label="'+esc(l)+'" title="'+esc(l)+'"':'')+'>'+t+'</button>'};
   const I=(a,k,l,c='icon')=>B(a,i(k),c,l),tag=t=>'<span class="tag">'+t+'</span>',gap='<div class="gap"></div>',line='<div class="line"></div>',kv=(k,v)=>'<div class="kv"><span>'+k+'</span><b>'+v+'</b></div>',info=s=>'<div class="info">'+s+'</div>',empty=s=>'<div class="empty">'+s+'</div>';
   const types=['Акції','ETF','Криптовалюта','Гроші','Інше'],colors=['#086653','#46cc9b','#8b94ef','#f2b665','#58b1d6','#e57f74','#92b868','#b58fc6'];
@@ -355,7 +371,7 @@
     if (!state || !styled) return;
     mounted?.(); mounted=null;
     const m=model(), page=view.page;
-    const header = B('page:home',brand,'brand','Vydno')+'<nav class="nav">'+tabs()+'</nav><div class="controls">'+
+    const header = B('page:home','vydno.capital','brand','Vydno')+'<nav class="nav">'+tabs()+'</nav><div class="controls">'+
       B('add',i('plus')+'Додати','btn')+B('settings',i('gear'),'avatar','Налаштування')+'</div>';
     const pick = B('pick','<span class="desktop">'+i('wallet',17)+'</span><span class="truncate">'+esc(accountName())+'</span>'+i('down',16),'switch');
     const title=(page==='home'?'<h1 class="desktop">Інвестиції</h1>':'<h1>'+names[page]+'</h1>')+pick+
@@ -366,7 +382,8 @@
     const warning=warnings.length ? `<div role="status" class="notice">${esc([...new Set(warnings)].join(' · '))}</div>`:'';
     const focus = dom.activeElement, pos = focus?.selectionStart;
     const content = {home,wallet,ops:operations,tax:taxes}[page](m);
-    main.innerHTML=`<header><div class="container top">${header}</div></header><main class="container"><div class="head ${page}">${title}</div>${warning}${content}</main><footer>${tabs(true)}</footer>`;
+    main.innerHTML=`<header><div class="container top">${header}</div><div class="container"><div class="capital-modes" role="group" aria-label="Режим застосунку"></div></div></header><main class="container"><div class="head ${page}">${title}</div>${warning}${content}</main><footer>${tabs(true)}</footer>`;
+    renderIdentity();
     root.classList.add('capital-ready');
     host.toggleAttribute('data-hidden', view.privacy);
     if (focus?.id==='opSearch') { const input=query('#opSearch'); input?.focus({preventScroll:true}); input?.setSelectionRange(pos,pos); }

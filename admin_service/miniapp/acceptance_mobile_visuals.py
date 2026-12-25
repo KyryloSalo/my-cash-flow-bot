@@ -274,7 +274,7 @@ class PopulatedMobileVisuals(CanaryModeBrowserAcceptance):
                 page.locator('#invClose').tap()
                 expect(page.locator('#invDialog')).to_be_hidden()
                 app.locator('[data-a="settings"]').tap()
-                app.locator('[data-a="finance"]').tap()
+                app.locator('#modal [data-a="finance"]').tap()
                 expect(page.locator('#dashboardApp')).to_be_visible()
                 self.assertEqual(enter()['revision'], data['revision'])
                 self.assertFalse(writes, writes)
