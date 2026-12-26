@@ -72,7 +72,13 @@ Use manual server access only for an explicitly approved incident. Any emergency
 
 ## Current verified release
 
-Current MINOR **0.48.0**, deployed December 25, 2026 UTC. The Vydno.CAPITAL interface is restricted to the existing two personal demo profiles. This is not a general rollout.
+MINOR **0.49.0** — December 26, 2026 UTC. PR #131 adds buying by amount to the two existing private CAPITAL demo profiles. No public rollout, reactivation or migration.
+
+Production `51936745524` deployed `2514b99570e1f22009eefa1f26b3c52087d7b1df` from validation `51935100394`. Deploy, Promote, backup verification and readback passed. Public JS/CSS match the revision. Physical iPhone Safari and installed PWA acceptance is pending. See `docs/releases/0.49.0-capital-buy.md`.
+
+## Previous verified release (historical)
+
+MINOR **0.48.0**, deployed December 25, 2026 UTC. The Vydno.CAPITAL interface is restricted to the existing two personal demo profiles. This is not a general rollout.
 
 Production run `51811921445` deployed `d2f4acba1ce5b75216986a2889752950aa94feb7` from validation `51809233623`. Deploy, Promote and exact-SHA readback passed. The encrypted backup matched its off-host receipt. The public PWA and shipped assets were verified, as were both sealed grants, distinct demo scopes and denial of anonymous state/export requests. The testers' own sessions and visual acceptance remain separate.
 
