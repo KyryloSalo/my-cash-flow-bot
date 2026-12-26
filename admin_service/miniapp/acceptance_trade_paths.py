@@ -62,7 +62,8 @@ def geometry(page, folder, engine):
             el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)) &&
             document.documentElement.scrollWidth <= innerWidth+1;
         }'''), (engine,width,height,'unreachable confirmation')
-        bounds = [form.locator(f'[name={field}]').bounding_box() for field in ('quantity','trade_date','price')]
+        fields = ('quantity', 'price', 'trade_date') if form.locator('.buy-value').count() else ('quantity', 'trade_date', 'price')
+        bounds = [form.locator(f'[name={field}]').bounding_box() for field in fields]
         for a, b in zip(bounds, bounds[1:]):
             assert a['x'] >= 0 and a['x']+a['width'] <= width+1
             assert b['y']-a['y']-a['height'] >= 12
