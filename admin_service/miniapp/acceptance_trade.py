@@ -356,6 +356,21 @@ class TradeAcceptance(CanaryModeBrowserAcceptance):
                     loc('[data-add-instrument]').filter(has_text='CSPX.L').first.click()
                     if before:
                         loc('[data-trade-kind=buy]').click()
+                    if not before:
+                        group = loc('#invCommandForm .buy-value')
+                        for width in (320, 390):
+                            page.set_viewport_size({'width': width, 'height': 844})
+                            for mode in ('amount', 'quantity'):
+                                group.locator(f'[data-mode={mode}]').tap()
+                                expect(group.locator(f'[name={mode}]')).to_be_visible()
+                                gap = group.locator(f'[name={mode}]').evaluate('''input =>
+                                    input.getBoundingClientRect().top -
+                                    input.closest('.buy-value').querySelector('.tabs').getBoundingClientRect().bottom
+                                ''')
+                                print('GAP', engine.name, width, mode, gap, flush=True)
+                                group.screenshot(path=folder / f'{engine.name}-{width}-{mode}.png')
+                                self.assertAlmostEqual(gap, 12, delta=1)
+                                self.assertLessEqual(group.evaluate('el => el.scrollWidth - el.clientWidth'), 1)
                     loc('#invCommandForm [name=quantity]').fill('10')
                     loc('#invCommandForm [name=trade_date]').fill('2026-12-03')
                     if not before:

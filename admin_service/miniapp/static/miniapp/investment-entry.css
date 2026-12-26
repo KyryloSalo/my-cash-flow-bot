@@ -35,7 +35,9 @@
   display: none !important;
 }
 #investmentsApp.capital-ready #invDialog .quick-trade .buy-value {
-  gap: 10px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: 12px;
 }
 #investmentsApp.capital-ready #invDialog .buy-amount {
   display: grid;
