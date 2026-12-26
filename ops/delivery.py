@@ -160,6 +160,9 @@ def parser():
         return sub
     start = command("start")
     start.add_argument("--task-id", default=None)
+    start.add_argument("--mode", type=str.lower, choices=("standard", "full"),
+                       help="local execution policy; omit for legacy behavior. FAST does not start a task")
+    command("escalate").add_argument("--reason", required=True)
     req = start.add_mutually_exclusive_group(required=True)
     req.add_argument("--request")
     req.add_argument("--request-file")
@@ -169,7 +172,7 @@ def parser():
     start.add_argument("--acceptance-command", default="")
     start.add_argument("--owner", default="local integrator")
     start.add_argument("--cohort", default="")
-    start.add_argument("--review-required", dest="review_required", action="store_true", default=True)
+    start.add_argument("--review-required", dest="review_required", action="store_true", default=None)
     start.add_argument("--no-review-required", dest="review_required", action="store_false")
     start.add_argument("--review-waiver", default="")
     start.add_argument("--new-task", action="store_true")
@@ -215,6 +218,30 @@ def parser():
     return ap
 
 
+def standard_local(data):
+    # Old schema-1 contracts have no mode. Keep their strict candidate-bound gates.
+    if "mode" not in data:
+        return False
+    if data["mode"] == "full" and data.get("review_required") is True:
+        return False
+    if (data["mode"] != "standard" or data.get("target") != "local" or
+            "gates" in data or "deployment" in data or data.get("requested_cohort")
+            or type(data.get("review_required")) is not bool):
+        raise SystemExit("invalid execution mode or review policy; staged and production tasks require FULL")
+    return True
+
+
+def standard_binding(data):
+    # Never label an initial preflight as if rerun on the final source.
+    initial = data.get("preflight")
+    if (not isinstance(initial, dict) or not initial.get("candidate") or not initial.get("checked_at")
+            or initial.get("acceptance_command") != data["acceptance_command"].strip()
+            or initial.get("interpreter") != sys.executable or not data["acceptance_command"].strip()):
+        raise SystemExit("initial STANDARD preflight required with same interpreter and route")
+    return {"candidate": data["candidate"], "initial_candidate": initial["candidate"],
+            "preflight_at": initial["checked_at"], "route": initial["acceptance_command"]}
+
+
 def readiness(root, sid, data, stage="completion"):
     if data["candidate"] != candidate(root):
         raise SystemExit("candidate changed; snapshot and verify the new candidate")
@@ -222,7 +249,10 @@ def readiness(root, sid, data, stage="completion"):
     if not route:
         raise SystemExit("named acceptance route required")
     preflight = data.get("preflight", {})
-    if preflight.get("candidate") != data["candidate"] or preflight.get("acceptance_command") != route:
+    if standard_local(data):
+        if standard_binding(data) != data.get("snapshot"):
+            raise SystemExit("current STANDARD snapshot required")
+    elif not isinstance(preflight, dict) or preflight.get("candidate") != data["candidate"] or preflight.get("acceptance_command") != route:
         raise SystemExit("current-candidate preflight required")
     if data.get("reassess_required"):
         raise SystemExit("reassess required after repeated disproved diagnoses or the same blocker")
@@ -292,6 +322,14 @@ def main(argv=None):
         print(candidate(root))
         return 0
     if args.cmd == "start":
+        if args.mode == "standard" and (args.target != "local" or args.cohort):
+            raise SystemExit("STANDARD is local only; use FULL for production")
+        if args.mode == "full" and args.review_required is False:
+            raise SystemExit("FULL requires independent review")
+        if args.review_required is None:
+            args.review_required = args.mode != "standard"
+            if not args.review_required:
+                args.review_waiver = "STANDARD local default; request review when risk warrants"
         request = args.request
         if request is None:
             path = safe_path(root, args.request_file)
@@ -317,6 +355,8 @@ def main(argv=None):
                 "review_waiver": args.review_waiver, "requested_cohort": args.cohort,
                 "reproduction": {"status": "missing"}, "checks": [], "blockers": [], "diagnoses": [],
                 "reassessments": [], "reassess_required": False, "status": "in_progress", "created_at": now()}
+        if args.mode:
+            data["mode"] = args.mode
         for text in args.requirement:
             data["requirements"].append({"id": "r" + str(len(data["requirements"]) + 1), "expected": text, "status": "unverified", "evidence_ids": []})
         save(root, sid, data)
@@ -326,6 +366,15 @@ def main(argv=None):
     if args.cmd == "status":
         emit(data)
         return 0
+    if args.cmd == "escalate":
+        if not standard_local(data) or not args.reason.strip():
+            raise SystemExit("escalation needs a STANDARD contract and reason")
+        data.update(mode="full", review_required=True, review_waiver="", status="in_progress",
+                    escalation={"reason": args.reason.strip(), "at": now()})
+        save(root, sid, data)
+        return 0
+    if standard_local(data) and args.cmd in ("configure-gates", "record-release"):
+        raise SystemExit("escalate to FULL before integration or production")
     if args.cmd == "configure-gates":
         plan = {"integration": args.integration_requirement, "production": args.production_requirement,
                 "approval": args.approval, "cohort": args.cohort}
@@ -366,10 +415,14 @@ def main(argv=None):
         else:
             data["requirements"].append({"id": "r" + str(len(data["requirements"]) + 1), "expected": args.text, "status": "unverified", "evidence_ids": []})
     elif args.cmd == "snapshot":
-        data["candidate"] = candidate(root)
-        data["changed_paths"] = changed_paths(root)
-        for req in data["requirements"]:
-            req.update(status="unverified", evidence_ids=[])
+        current = candidate(root)
+        if current != data["candidate"]:
+            data["candidate"] = current
+            data["changed_paths"] = changed_paths(root)
+            for req in data["requirements"]:
+                req.update(status="unverified", evidence_ids=[])
+        if standard_local(data):
+            data["snapshot"] = standard_binding(data)
     elif args.cmd == "record-check":
         if args.candidate != candidate(root) or args.candidate != data["candidate"]:
             raise SystemExit("candidate mismatch; snapshot before recording new checks")
