@@ -17,17 +17,17 @@
 - Do not add “start without categories” to onboarding.
 - Prefer services and tests for financial logic; do not patch large handlers opportunistically.
 
-## Mandatory task entrypoint
+## Local development — use the global Task Router result
 
-Before implementing a feature or bugfix, run `python delivery.py start --session-id <actual-session-id>` with the complete agreed request, one `--requirement` per observable outcome, explicit `--kind`, `--target` and `--acceptance-command`. Then run `python delivery.py preflight --session-id <actual-session-id>` before edits. On resume, read `status` instead of recreating the task. See `docs/DELIVERY_WORKFLOW.md` for complete commands.
+No second classifier. Before skills, workers or Delivery, honor the current task mode. If no Router result is available use the conservative FULL procedure for implementation. Continue the same task with `status`, not a fresh start. Report a specific newly discovered risk and raise the mode **before** the affected edits. Financial context alone is not a risk. No mode overrides confirmation, privacy/tenant isolation, authorization, precision, secret protection, integration or release gates.
 
-- Preserve the original request; append every agreed clarification and additional requirement through the CLI. Never replace the contract with a smaller implementation plan.
-- Reproduce an explicit bugfix and record the actual RED evidence before changing its cause. After two disproved diagnoses or the same blocker twice, reassess from evidence rather than retrying blindly.
-- After source changes, snapshot the final candidate and repeat its preflight. Execute the named user-scenario acceptance, not only unit tests; PWA tasks need browser acceptance. Record actual sanitized logs, exact commands, exit codes and explicit per-requirement acceptance links.
-- Obtain independent review of the original requirements and exact candidate for substantial changes. Run `python delivery.py readiness --session-id <actual-session-id>`, inspect the actual evidence and per-requirement acceptance, and apply evidence-before-claims verification (`verification-before-completion` when available) before claiming completion. Missing, failed, stale or blocked evidence remains a blocker. A green local gate is neither a merged PR nor production activation.
-- The intentionally removed custom `delivery-verification` skill is not a CLI executable or an additional required receipt gate. Do not restore it or create a parallel verification system. Its removal does not waive any requirement, scenario acceptance, independent review, required CI or production gate described here and in `docs/DELIVERY_WORKFLOW.md`.
-- `.hermes/delivery/` is local task state, never a release input. Do not commit requests, receipts or model transcripts.
-- From the usual outer project folder, the same checked-in `delivery.py` launcher finds the `code/` repository. Keep it and these rules synchronized from reviewed `main`; do not reset unrelated unfinished work to update delivery tools.
+- **FAST:** make only the local edit and check the result directly (UI: inspect the rendered component). No local task, preflight, snapshot, evidence, review or readiness; no broad QA or delegation.
+- **STANDARD:** `python delivery.py start --mode standard` once, then `preflight` before edits. Test the change and direct dependencies, including relevant browser scenarios. One final `snapshot`, unit + named acceptance logs, explicit links and `readiness`. Independent review/regression by risk (`--review-required`).
+- **FULL:** `python delivery.py start --mode full`, initial preflight, plan dependencies, TDD where useful, extended tests/regression and scenario acceptance. Snapshot and preflight the final candidate if changed. Verify all evidence and independent requirements/code review before readiness. To upgrade STANDARD use `escalate --reason "…"`, not a new task.
+
+For both formal modes use the real `--session-id`, full sanitized request, one `--requirement` per observable outcome, `--kind`, `--target` and exact `--acceptance-command`. Append clarifications. Record actual RED before bug fixes. Reassess after two failed attempts; after three methods isolate the blocker and continue independent work. Reuse valid evidence only for identical scope, candidate, route and environment. Verify logs, hashes, exits and links before claims. Keep `.hermes/delivery/` local and out of releases. See `docs/DELIVERY_WORKFLOW.md` only when needed.
+
+Local work stops locally unless further stages were authorized. Integration always requires a separate branch, PR, required CI and review through protected main. Production additionally requires the validated exact SHA, Environment approval, verified DB backup/receipt, rollback readiness, deployment and revision plus behavior readback. Local readiness grants no release authority.
 
 ## Mandatory GitHub delivery contract
 
