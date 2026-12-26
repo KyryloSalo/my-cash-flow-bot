@@ -22,6 +22,15 @@
     const text = String(units).padStart(scale + 1, '0');
     return scale ? text.slice(0, -scale) + '.' + text.slice(-scale) : text;
   }
+  // Match server HALF_UP at 24 decimal places; never debit the rounded product.
+  function amountUnits(amount, price, places = 24) {
+    if (!orderPrincipal(amount, price)) return '';
+    const scale = value => (value.split('.')[1] || '').length;
+    const n = BigInt(amount.replace('.', '')) * 10n ** BigInt(places + scale(price));
+    const d = BigInt(price.replace('.', '')) * 10n ** BigInt(scale(amount));
+    const text = String((n + d / 2n) / d).padStart(places + 1, '0');
+    return (text.slice(0, -places) + '.' + text.slice(-places)).replace(/\.?0+$/, '');
+  }
   // Round only the displayed minimum, never ledger amounts or crypto units.
   function fundingHint(value, currency) {
     if (!positive(value) || !['USD','EUR','UAH','GBP'].includes(currency)) return value;
@@ -113,7 +122,7 @@
       let generation = 0, timer;
       function choose(row) {
         const same = draft && draft.key === selectionKey(row);
-        const values = same ? draft : draft ? {quantity:draft.quantity, trade_date:draft.trade_date,
+        const values = same ? draft : draft ? {quantity:draft.quantity, amount:draft.amount, byAmount:draft.byAmount, trade_date:draft.trade_date,
           note:draft.note, changedFrom:draft.currency, broker_time:draft.broker_time} : {};
         if (side.value === 'dividend') return ports.openDividend ? ports.openDividend(broker.id,row.instrument_id,row.currency) : picker.querySelector('[data-inv-action=event]').click();
         trade(broker, row, side.value, values, input.value);
@@ -235,7 +244,7 @@
           return fail('Вкажіть назву, короткий код латиницею та ціну');
         if (state().instruments.some(i => (i.listings || []).some(l => normalized(l?.ticker || l?.symbol) === normalized(ticker))))
           return fail('Такий актив є у пошуку');
-        const kept = same ? draft : {quantity:draft?.quantity, trade_date:draft?.trade_date, note:draft?.note};
+        const kept = same ? draft : {quantity:draft?.quantity, amount:draft?.amount, byAmount:draft?.byAmount, trade_date:draft?.trade_date, note:draft?.note};
         trade(broker, listing, 'buy', {...kept, name, ticker, asset_type:f.asset_type.value, price, estimate:null}, query);
       };
     }
@@ -243,6 +252,9 @@
       const buy = kind === 'buy', manual = listing.provider === 'manual' && !listing.instrument_id;
       const input = (name, caption, value, attrs = '') => `<label class="field"><span>${esc(caption)}</span><input name="${name}" value="${esc(value)}" autocomplete="off" ${attrs}></label>`;
       const currency = listing.currency || draft.currency || '';
+      let byAmount = buy && Boolean(draft.byAmount);
+      let conversion = buy && draft.conversion;
+      const dateInput = input('trade_date','Дата',draft.trade_date ?? localDay(),`type="date" max="${localDay()}" required`);
       const manualFields = manual ? `${input('name','Назва',draft.name || listing.name,'required maxlength="160"')}
         <label class="field"><span>Тип активу</span><select required name="asset_type"><option value="">Оберіть тип</option>${manualTypes}</select></label>
         ${input('ticker','Тікер · за наявності',draft.ticker || '','maxlength="15"')}` : '';
@@ -253,9 +265,16 @@
         ${manualFields}
         ${listing.currency ? '' : input('currency','Валюта',currency,'required maxlength="12" placeholder="Код валюти" autocomplete="off"')}
         <span class="inv-note" data-changed hidden></span>
-        ${input('quantity','Кількість',draft.quantity,'inputmode="decimal" placeholder="0" required')}
-        ${input('trade_date','Дата',draft.trade_date ?? localDay(),`type="date" max="${localDay()}" required`)}
+        ${buy ? `<div class="field buy-value">
+          <div class="tabs" role="group" aria-label="Спосіб купівлі">
+            <button type="button" data-mode="quantity">Кількість</button>
+            <button type="button" data-mode="amount">Сума</button>
+          </div>
+          <input name="quantity" aria-label="Кількість" inputmode="decimal" autocomplete="off" placeholder="0" value="${esc(draft.quantity)}">
+          <div class="buy-amount"><input name="amount" aria-label="Сума" inputmode="decimal" autocomplete="off" placeholder="0,00" value="${esc(draft.amount)}"><span data-unit></span></div>
+        </div>` : input('quantity','Кількість',draft.quantity,'inputmode="decimal" placeholder="0" required') + dateInput}
         <div class="quick-price">${input('price','Ціна за одиницю',draft.price,'inputmode="decimal" placeholder="0,00" required aria-describedby="quickHint"')}<div id="quickHint" role="status"></div></div>
+        ${buy ? dateInput : ''}
         <details class="quick-extra" ${draft.fee_amount || draft.note || draft.broker_time ? 'open' : ''}><summary>Додатково</summary><div class="stack">
           ${input('fee_amount','Комісія',draft.fee_amount ?? '','inputmode="decimal" placeholder="0,00"')}
           ${input('fee_currency','Валюта комісії',draft.fee_currency || currency,'maxlength="12"')}
@@ -284,7 +303,36 @@
       const decimal = field => field.value.trim().replace(/[\s\u00a0\u202f]/g,'').replace(',', '.');
       const short = date => `${date.slice(8)}.${date.slice(5,7)}`;
       let estimate = draft.estimate, revision = 0, timer, ready, pending = false, confirmed, locked = false;
-      const snapshot = () => ({...Object.fromEntries(new FormData(form)),kind, currency:code(),key:selectionKey(listing),estimate});
+      const snapshot = () => ({...Object.fromEntries(new FormData(form)),kind, currency:code(),key:selectionKey(listing),estimate,byAmount,conversion});
+      function paintMode() {
+        for (const button of form.querySelectorAll('[data-mode]')) {
+          const selected = (button.dataset.mode === 'amount') === byAmount;
+          button.classList.toggle('on', selected);
+          button.setAttribute('aria-pressed', String(selected));
+        }
+        f.quantity.hidden = byAmount;
+        f.quantity.required = !byAmount;
+        f.amount.parentElement.hidden = !byAmount;
+        f.amount.required = byAmount;
+      }
+      if (buy) {
+        paintMode();
+        for (const button of form.querySelectorAll('[data-mode]')) button.onclick = () => {
+          if (locked || byAmount === (button.dataset.mode === 'amount')) return;
+          const price = decimal(f.price);
+          // Preserve the exact originating side across repeated switches.
+          if (!conversion && positive(price)) {
+            const value = byAmount ? amountUnits(decimal(f.amount), price) : orderPrincipal(decimal(f.quantity), price);
+            if (value) {
+              (byAmount ? f.quantity : f.amount).value = value.replace('.', ',');
+              conversion = {price, fromAmount:byAmount};
+            }
+          }
+          byAmount = !byAmount;
+          paintMode();
+          schedule();
+        };
+      }
       back.onclick = () => {
         if (!locked && live()) add(broker.id, snapshot(), query);
       };
@@ -352,13 +400,18 @@
           ...(listing.instrument_id ? {instrument_id:listing.instrument_id} : {})});
       }
       function command() {
-        const quantity = decimal(f.quantity), price = decimal(f.price), fee = decimal(f.fee_amount) || '0';
+        const price = decimal(f.price), fee = decimal(f.fee_amount) || '0';
+        const useAmount = conversion ? conversion.fromAmount : byAmount;
+        const amount = useAmount && decimal(f.amount);
+        const quantity = useAmount ? amountUnits(amount, price) : decimal(f.quantity);
+        if (useAmount && amount && price && !positive(quantity)) throw Error('Перевірте суму та ціну за одиницю.');
         const feeCurrency = f.fee_currency.value.trim().toUpperCase() || code();
         if (!quantity || !price || !f.trade_date.value || !code()) return;
         if (!day(f.trade_date.value) || f.trade_date.value > localDay()) throw Error('Перевірте дату операції.');
         if (!positive(quantity) || !positive(price)) throw Error('Кількість і ціна мають бути більшими за нуль.');
         if (!validCurrency(code()) || !validCurrency(feeCurrency) || !/^\d+(?:\.\d+)?$/.test(fee)) throw Error('Перевірте валюту та комісію.');
         const data = {kind, account_id:broker.id, quantity, price, trade_date:f.trade_date.value, currency:code(), fees:[]};
+        if (useAmount) data.buy_amount = amount;
         if (positive(fee)) data.fees.push({amount:fee,currency:feeCurrency,paid_date:data.trade_date,payer:'broker',category:'broker'});
         if (f.note.value.trim()) data.note = f.note.value.trim();
         if (f.broker_time.value.trim()) data.broker_time = f.broker_time.value.trim();
@@ -384,7 +437,11 @@
         }
         const info = [...fees.map(v => `Комісія ${tradeMoney(v.amount,v.currency)}`),
           esc(cmd.data.broker_time),esc(cmd.data.note)].filter(Boolean);
+        const units = cmd.data.quantity;
+        const rounded = cmd.data.buy_amount ? amountUnits(cmd.data.buy_amount, cmd.data.price, 8) : units;
+        const quantityText = rounded !== units && positive(rounded) ? '≈ ' + rounded : units;
         summary.innerHTML = (info.length ? `<small>${info.join(' · ')}</small>` : '') +
+          (byAmount ? `<div class="split" data-units><span class="muted">Кількість</span><strong>${esc(quantityText.replace('.', ','))}</strong></div>` : '') +
           `<div class="split quick-total"><span class="muted">${buy || total.startsWith('-') ? 'До сплати' : 'До отримання'}</span><h2>${tradeMoney(total.replace(/^-/,'') ,cmd.data.currency)}</h2></div>` +
           (extra.length ? `<small>Окремо до сплати: ${extra.join(', ')}</small>` : '') + warningsHTML(warnings);
         if (document.activeElement === f.fee_amount || document.activeElement === extraFields.querySelector('summary')) {
@@ -397,13 +454,17 @@
         const seq = ++revision;
         clearTimeout(timer); ready = null; submit.disabled = true; error.hidden = true;
         summary.replaceChildren();
+        if (buy) form.querySelector('[data-unit]').textContent = code();
+        if (conversion && decimal(f.price) !== conversion.price && positive(decimal(f.price))) conversion = null;
         let cmd;
         try { cmd = command(); } catch (e) { fail(e.message); return; }
         if (!cmd) {
           summary.innerHTML = `<div class="split quick-total"><span class="muted">${buy ? 'До сплати' : 'До отримання'}</span><h2>—</h2></div>`;
           return;
         }
-        summary.textContent = 'Перевіряємо суму…';
+        const principal = cmd.data.buy_amount || orderPrincipal(cmd.data.quantity,cmd.data.price);
+        if (buy && principal) showTotal(cmd, principal, cmd.data.fees, []);
+        else summary.textContent = 'Перевіряємо суму…';
         timer = setTimeout(async () => {
           if (!live() || seq !== revision) return;
           try {
@@ -419,7 +480,6 @@
             if (!live() || seq !== revision) return;
             summary.replaceChildren(); fail(e.message);
             if (e.code === 'insufficient_cash') {
-              const principal = orderPrincipal(cmd.data.quantity,cmd.data.price);
               if (principal) showTotal(cmd, principal, cmd.data.fees, []);
               const shortfallCurrency = validCurrency(e.currency) ? e.currency : code();
               if (positive(e.shortfall)) {
@@ -439,6 +499,13 @@
       form.oninput = e => {
         if (locked) return;
         form.dataset.userEdited = 'true';
+        if (buy && (e.target === f.amount || e.target === f.quantity)) {
+          conversion = null;
+          const field = e.target;
+          const clean = field.value.match(/^\s*(\d*(?:[.,]\d*)?)\s*(?:\p{Sc}|[A-Za-z]+)?\s*$/u)?.[1] ?? '';
+          if (clean !== field.value) field.value = clean;
+          (byAmount ? f.quantity : f.amount).value = '';
+        }
         if (e.target === f.price) {
           manualPrice = true;
           estimate = null;
@@ -478,7 +545,7 @@
         showEstimate(estimate);
         f.price.closest('label').querySelector('span').textContent += ', '+code();
       } else lookup();
-      if (draft.quantity || draft.price) form.dataset.userEdited = 'true';
+      if (draft.quantity || draft.amount || draft.price) form.dataset.userEdited = 'true';
       schedule();
     }
     // Position cards must pass the exact currency to avoid selecting another listing.
