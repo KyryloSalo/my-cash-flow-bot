@@ -7,7 +7,7 @@ All returned financial numbers are decimal strings; unavailable UAH is None.
 from collections import defaultdict
 from collections.abc import Mapping
 from copy import deepcopy
-from decimal import localcontext
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 import re
 
 from .money import DomainError, ONE, PRECISION, ZERO, decimal_value, iso_date, optional_sum, wire
@@ -68,6 +68,19 @@ def _ordered_events(events):
         identifiers.add(identifier)
         if row.get("kind") not in _KINDS:
             raise DomainError("unsupported_event", "Unsupported event kind.", event_id=identifier)
+        if "buy_amount" in row:
+            if row["kind"] != "buy" or not isinstance(row["buy_amount"], str):
+                raise DomainError("invalid_buy_amount", "Expected a decimal string on a buy.", field="buy_amount", event_id=identifier)
+            amount = decimal_value(row["buy_amount"], "buy_amount", positive=True)
+            price = decimal_value(row.get("price"), "price", positive=True)
+            quantity = decimal_value(row.get("quantity"), "quantity", positive=True)
+            # Extra precision prevents double rounding at the 24-place boundary.
+            with localcontext() as context:
+                context.prec = PRECISION * 3
+                expected = (amount / price).quantize(Decimal("1e-24"), rounding=ROUND_HALF_UP)
+            if quantity != expected:
+                raise DomainError("invalid_buy_amount", "Quantity does not match amount and price.",
+                                  field="buy_amount", event_id=identifier)
         _identifier(row.get("account_id"), "account_id")
         iso_date(row.get("trade_date"), "trade_date")
         row["sequence"] = _sequence(row.get("sequence"))
@@ -266,7 +279,7 @@ class _Replay:
         if kind in {"buy", "opening_position"}:
             if kind == "buy":
                 price = decimal_value(row.get("price"), "price", positive=True)
-                gross = quantity * price
+                gross = Decimal(row["buy_amount"]) if "buy_amount" in row else quantity * price
                 _, capital_fees = self.fees(row)
                 principal = self.convert(gross, row["currency"], row["trade_date"])
                 row.update(price=price, gross=gross, gross_uah=principal)

@@ -34,3 +34,42 @@
 #investmentsApp.capital-ready #invDialog [hidden] {
   display: none !important;
 }
+#investmentsApp.capital-ready #invDialog .quick-trade .buy-value {
+  gap: 10px;
+}
+#investmentsApp.capital-ready #invDialog .buy-amount {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+#investmentsApp.capital-ready #invDialog .quick-trade .buy-amount input {
+  grid-area: 1 / 1 / 2 / 3;
+  padding-inline-end: 7em;
+}
+#investmentsApp.capital-ready #invDialog .buy-amount [data-unit] {
+  grid-area: 1 / 2;
+  padding-inline-end: 13px;
+  pointer-events: none;
+  color: var(--muted);
+}
+#investmentsApp.capital-ready #invDialog .quick-trade:has(.buy-value) input[type=date] {
+  display: flex;
+  align-items: center;
+  position: relative;
+  min-width: 0;
+}
+#investmentsApp.capital-ready #invDialog .quick-trade:has(.buy-value) input[type=date]::-webkit-date-and-time-value {
+  display: flex;
+  align-items: center;
+  height: 100%;
+  margin: 0;
+}
+#investmentsApp.capital-ready #invDialog .quick-trade:has(.buy-value) input[type=date]::-webkit-calendar-picker-indicator {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  opacity: 0;
+}
