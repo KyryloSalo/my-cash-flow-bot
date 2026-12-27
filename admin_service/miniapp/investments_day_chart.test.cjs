@@ -2,6 +2,16 @@ const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const {dashboardHistorySeries,dashboardPosition,positionPerformance,openPositionMetrics} = require('./static/miniapp/vydno-mobile.js');
 const {chartTimestamp,seriesRuns} = require('./static/miniapp/portfolio-area.js');
+const {firstPurchaseDay} = require('./static/miniapp/vydno-mobile.js');
+
+test('purchase range starts at the first buy, not a sale, later top-up or quote', () => {
+  const buy = trade_date => ({kind:'buy',trade_date});
+  const trades = [buy('2026-06-20'), {kind:'sell',trade_date:'2025-01-01'}, buy('2026-04-05')];
+  assert.equal(firstPurchaseDay(trades,'2026-06-20'),'2026-04-05');
+  assert.equal(firstPurchaseDay(trades,'2026-04-05'),'2026-04-05');
+  assert.equal(firstPurchaseDay([buy('2026-02-30'),...trades],'2026-04-01'),null);
+  assert.equal(firstPurchaseDay([],'2026-06-20'),null);
+});
 
 const history = {start:'2026-12-12',end:'2026-12-13',points:[
   {date:'2026-12-12',positions:[{account_id:'a',market_value_usd:'100'}],cash_valuations:[{account_id:'a',market_value_usd:'20'}]},
