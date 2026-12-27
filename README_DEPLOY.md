@@ -72,6 +72,12 @@ Use manual server access only for an explicitly approved incident. Any emergency
 
 ## Current verified release
 
+PATCH **0.50.1** — December 27, 2026 UTC. The main «Актив» chart in private CAPITAL now includes the existing «З моменту купівлі» range alongside the standard periods and calendar. The range starts at the first purchase for the selected account, instrument and currency. Later purchases and sales keep that start date.
+
+Production `1293993972a35fcf600c6f986b9a8d646bb85bbb` (PR #136), 2026-12-27 19:57:42 UTC. Validation `52160674407`, production `52162529988`, Promote and readback passed. See `docs/releases/0.50.1-primary-purchase.md`.
+
+## Historical release 0.50.0
+
 MINOR **0.50.0** — December 27, 2026 UTC. PR #134 adds «З моменту купівлі» to the private CAPITAL position price chart. No migration, financial writes or access changes.
 
 Production `52143888655` deployed `661d7679f177bc35bfa760da3474a9fd8dbeeaf8` from validation `52142012350`. Deploy, Promote, verified off-host backup and readback passed. See `docs/releases/0.50.0-since-buy.md`.
