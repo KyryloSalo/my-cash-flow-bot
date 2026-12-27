@@ -72,6 +72,12 @@ Use manual server access only for an explicitly approved incident. Any emergency
 
 ## Current verified release
 
+MINOR **0.50.0** — December 27, 2026 UTC. PR #134 adds «З моменту купівлі» to the private CAPITAL position price chart. No migration, financial writes or access changes.
+
+Production `52143888655` deployed `661d7679f177bc35bfa760da3474a9fd8dbeeaf8` from validation `52142012350`. Deploy, Promote, verified off-host backup and readback passed. See `docs/releases/0.50.0-since-buy.md`.
+
+## Historical release 0.49.0
+
 MINOR **0.49.0** — December 26, 2026 UTC. PR #131 adds buying by amount to the two existing private CAPITAL demo profiles. No public rollout, reactivation or migration.
 
 Production `51936745524` deployed `2514b99570e1f22009eefa1f26b3c52087d7b1df` from validation `51935100394`. Deploy, Promote, backup verification and readback passed. Public JS/CSS match the revision. Physical iPhone Safari and installed PWA acceptance is pending. See `docs/releases/0.49.0-capital-buy.md`.
