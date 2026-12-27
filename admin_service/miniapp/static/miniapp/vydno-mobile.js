@@ -32,10 +32,12 @@
   }
   const PERIODS = [['1','1Д','1 день'],['7','1Т','1 тиждень'],['30','1М','1 місяць'],['90','3М','3 місяці'],['365','1Р','1 рік'],['all','Увесь час','Увесь час']];
   const LEGACY_PERIODS = [['1','1 д.','1 день'],['7','1 тиж.','1 тиждень'],['30','1 міс.','1 місяць'],['90','3 міс.','3 місяці'],['all','Увесь час','Увесь час']];
-  function firstPurchaseDay(trades, end) {
+  function firstPurchaseDay(trades, end, position) {
     let first=null;
     for (const trade of trades) {
-      if (trade.kind!=='buy') continue;
+      if (trade.kind!=='buy' || typeof trade.trade_date!=='string') continue;
+      if (position && (trade.account_id!==position.account_id ||
+          trade.instrument_id!==position.instrument_id || trade.currency!==position.currency)) continue;
       const day=trade.trade_date.slice(0,10), time=dayStamp(day);
       if (day<=end && (!first || day<first) && Number.isFinite(time) && new Date(time).toISOString().slice(0,10)===day) first=day;
     }
@@ -235,7 +237,7 @@
   const root = document.getElementById('investmentsApp');
   if (!root) return;
   const canary=Boolean(root.closest('[data-investments-demo]'));
-  if (canary) window.CapitalMetrics = Object.freeze({sum, subtract, multiply, percentage, isDecimal, positionPerformance, positionDirection, periodBounds, nativePriceRange, dashboardPosition, customDashboardPositions, dashboardHistorySeries, chartPoints, historyPaths, positionQuantity, openPositionMetrics, portfolioValue, eventMoney, knownUsd, freshness});
+  if (canary) window.CapitalMetrics = Object.freeze({sum, subtract, multiply, percentage, isDecimal, positionPerformance, positionDirection, periodBounds, firstPurchaseDay, nativePriceRange, dashboardPosition, customDashboardPositions, dashboardHistorySeries, chartPoints, historyPaths, positionQuantity, openPositionMetrics, portfolioValue, eventMoney, knownUsd, freshness});
   const periodStates=new Map();
   const today=()=>current?.data.portfolio_history?.end || new Date().toLocaleDateString('en-CA');
   function periodControls(period, attribute, periods=PERIODS) {

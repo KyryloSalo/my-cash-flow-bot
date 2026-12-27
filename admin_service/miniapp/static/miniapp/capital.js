@@ -94,13 +94,16 @@
     const glyph = Object.hasOwn(logos,key) ? logos[key] : esc(String(key).slice(0,2));
     return `<span class="logo ${big?'large':''}" style="background:${color}">${glyph}</span>`;
   }
-  function ranges(key) {
+  function ranges(key, purchase) {
     const source = key==='funding' ? 'ops' : key;
     const name = view[source];
     const row = periods.map((label,index)=> B(`range:${key}:${index}`,label,
       (periodCodes[index]===name?'on ':'')+(index===5?'long':''))).join('');
     const range = view.dates[source];
-    return `<div class="ranges">${row}${I('calendar:'+key,'cal','Свій період','cal '+(name==='custom'?'on':''))}</div>` +
+    const since=purchase ? B('purchase','З моменту купівлі',name==='purchase'?'on':'') : '';
+    const dates=name==='purchase' && purchase
+      ? `<div class="purchase-dates" role="status">${date(purchase.start)} — ${date(purchase.end)}</div>` : '';
+    return `<div class="ranges${purchase?' with-purchase':''}">${row}${since}${I('calendar:'+key,'cal','Свій період','cal '+(name==='custom'?'on':''))}</div>` + dates +
       (name==='custom' && range ? B('calendar:'+key,i('cal',16)+date(range.start)+' — '+date(range.end),'link wide'):'');
   }
   function tabs(mobile=false) {
@@ -157,26 +160,35 @@
     const label = caption || {'1':'за день','7':'за тиждень','30':'за місяць','90':'за 3 місяці','365':'за рік',all:'за увесь час',custom:'за період'}[view[key]];
     return `<span class="gain ${tone(delta)}">${pct(change)}</span><span class="amount ${tone(delta)}">${toMoney(delta,currency,true,key==='asset')}</span><span class="muted">${label}</span>`;
   }
-  function history(key, holding, value) {
+  function history(key, holding, value, purchase) {
     const row=holding?.row;
+    // Use the chart's bounded date window, but keep the preset separate from the calendar.
+    const since=view[key]==='purchase' && purchase;
     const options = {data:state,accountId:row?.account_id || accountId(),instrumentId:row?.instrument_id || '',
-      currency:row?.currency || 'USD', period:view[key], custom:view.dates[key], markers:view.markers,
+      currency:row?.currency || 'USD', period:since?'custom':view[key], custom:since || view.dates[key], markers:view.markers,
       amount:row ? quoteAmount : amount, onEvent:id=>openRecord(id), loadSession:row ? ports.session(instrument(row.instrument_id),row.instrument_id,row.currency) : null};
     chartOptions=options;
     if (row && options.period==='1') {
       return '<div class="number">—</div><div class="row delta" aria-live="polite" hidden></div>'+
-        '<div class="chart" aria-label="Ціна активу"></div>'+ranges(key);
+        '<div class="chart" aria-label="Ціна активу"></div>'+ranges(key,purchase);
     }
-    const points = window.CapitalChart?.points(options) || [];
+    const series = window.CapitalChart?.points(options) || [];
+    const points = since ? series.filter(p=>M.isDecimal(p.value)) : series;
     const first = points[0]?.value, last = points.at(-1)?.value;
     // The curve includes cash flows. Deposits and withdrawals are never profit.
     const open = row ? null : openMetrics();
     const delta = row ? (points.length>1 && M.isDecimal(first) && M.isDecimal(last) ? M.subtract(last,first) : null) : open?.pnl;
     const change = row && delta!=null ? M.percentage(delta,first) : open?.percent;
     const explanation=row?'Зміна ціни':'Відкритий P&L без продажів і дивідендів, за останнім відомим курсом';
-    const detail = delta==null && row ? '' : `<div class="row delta" title="${explanation}" aria-live="polite">${deltaFields(key,delta,change,options.currency)}</div>`;
+    // The headline and freshness refer to the current quote. Daily closes can lag it.
+    let caption;
+    if (since && delta!=null) {
+      const from=points[0].date, to=points.at(-1).date;
+      caption=from===since.start && to===since.end ? 'зміна ціни' : `зміна ціни за ${date(from)} — ${date(to)}`;
+    }
+    const detail = delta==null && row ? '' : `<div class="row delta" title="${explanation}" aria-live="polite">${deltaFields(key,delta,change,options.currency,caption)}</div>`;
     const display = view[key]==='custom' ? (points.at(-1)?.date===options.custom.end ? last : null) : value;
-    return `<div class="number">${toMoney(display,options.currency,false,!!row)}</div>${detail}<div class="chart" aria-label="${row?'Ціна активу':'Зміна вартості, включно з рухом грошей'}"></div>${ranges(key)}`;
+    return `<div class="number">${toMoney(display,options.currency,false,!!row)}</div>${detail}<div class="chart" aria-label="${row?'Ціна активу':'Зміна вартості, включно з рухом грошей'}"></div>${ranges(key,purchase)}`;
   }
   function draw(area) {
     const el=area.querySelector('.chart');
@@ -404,14 +416,18 @@
   const holding=key=>model().holds.find(h=>h.key===key);
   function asset(h) {
     const {row,ticker:key,performance}=h, total=model().total;
-    const scope=bounds('asset');
+    // Recompute on every render: a correction or a refresh can change the first buy.
+    const end=day(), start=M.firstPurchaseDay(state.chart_trades || [],end,row);
+    const purchase=start ? {start,end} : null;
+    if (view.asset==='purchase' && !purchase) view.asset='all';
+    const scope=view.asset==='purchase' ? purchase : bounds('asset');
     const events=new Map(state.events.map(e=>[e.id,e]));
     for (const trade of state.chart_trades || []) if (!events.has(trade.id)) events.set(trade.id,trade);
     const trades=[...events.values()].filter(e=>e.instrument_id===row.instrument_id && e.account_id===row.account_id && e.currency===row.currency && (!scope.start||e.trade_date>=scope.start) && e.trade_date<=scope.end);
     const quantity=M.positionQuantity(row.quantity,instrument(row.instrument_id).asset_type);
     const ratio=total && M.isDecimal(h.usd) && !model().partial?M.percentage(h.usd,total):null;
     const body=`<div class="split"><div class="row">${logo(key,true)}<div class="grow"><h3>${esc(key)}</h3><small>${esc(h.name)} · ${esc(row.currency)}</small></div></div>${tag(types[h.type])}</div>`+gap+
-      history('asset',h,row.price)+'<div class="split">'+B('markers',i(view.markers?'tick':'plus',16)+'Угоди на графіку','link')+
+      history('asset',h,row.price,purchase)+'<div class="split">'+B('markers',i(view.markers?'tick':'plus',16)+'Угоди на графіку','link')+
       `<span class="muted tiny">${esc(M.freshness(row,state.display_rates))}</span></div>`+line+'<h2>Моя позиція</h2>'+gap+
       kv('Поточна вартість',toMoney(row.market_value,row.currency))+kv('Кількість',shown(esc(quantity.exact))+' од.')+
       kv('Собівартість',toMoney(row.cost_currency,row.currency))+kv('Відкритий прибуток',`<span class="${tone(performance.pnl)}">${toMoney(performance.pnl,row.currency,true)} · ${pct(performance.percent)}</span>`)+
@@ -639,6 +655,7 @@
         close(true);view.type='';view.journal='';byId('invYearFilter').value='';
         await dispatch('page:ops');return journal();
       case 'optype':view.type=key;return journal();
+      case 'purchase':return setPeriod('asset','purchase');
       case 'range':return setPeriod(key,periodCodes[Number(index)]);
       case 'clearRange':close();return setPeriod(key,key==='ops'||key==='funding'?'all':'30');
       case 'dates': {
