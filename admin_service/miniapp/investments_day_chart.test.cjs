@@ -1,8 +1,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
-const {dashboardHistorySeries,dashboardPosition,positionPerformance,openPositionMetrics} = require('./static/miniapp/vydno-mobile.js');
+const {dashboardHistorySeries,dashboardPosition,positionPerformance,openPositionMetrics,firstPurchaseDay} = require('./static/miniapp/vydno-mobile.js');
 const {chartTimestamp,seriesRuns} = require('./static/miniapp/portfolio-area.js');
-const {firstPurchaseDay} = require('./static/miniapp/vydno-mobile.js');
 
 test('purchase range starts at the first buy, not a sale, later top-up or quote', () => {
   const buy = trade_date => ({kind:'buy',trade_date});
@@ -11,6 +10,21 @@ test('purchase range starts at the first buy, not a sale, later top-up or quote'
   assert.equal(firstPurchaseDay(trades,'2026-04-05'),'2026-04-05');
   assert.equal(firstPurchaseDay([buy('2026-02-30'),...trades],'2026-04-01'),null);
   assert.equal(firstPurchaseDay([],'2026-06-20'),null);
+});
+
+test('asset purchase range belongs to one account, instrument and currency and includes today', () => {
+  const position = {account_id:'a',instrument_id:'stock',currency:'USD'};
+  const buy = {...position,kind:'buy',trade_date:'2026-05-01'};
+  const unrelated = [
+    {...buy,account_id:'b'}, {...buy,instrument_id:'etf'}, {...buy,currency:'EUR'},
+    {...buy,kind:'opening_position'}, {...buy,kind:'sell'}, {...buy,trade_date:null},
+    {...buy,trade_date:'2026-02-30'}, {...buy,trade_date:'2026-06-21'},
+  ];
+  const end = '2026-06-20';
+  assert.equal(firstPurchaseDay(unrelated,end,position),null);
+  const today = {...buy,trade_date:end+'T09:00:00Z'};
+  assert.equal(firstPurchaseDay([...unrelated,today],end,position),end);
+  assert.equal(firstPurchaseDay([today,...unrelated,buy],end,position),buy.trade_date);
 });
 
 const history = {start:'2026-12-12',end:'2026-12-13',points:[

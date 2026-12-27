@@ -315,5 +315,11 @@ footer button.add{flex:0 0 48px;background:var(--dark);height:48px;color:white;b
 .asset .row .grow,.legend>span{min-width:0}
 .notice{display:block;padding:10px 0;color:var(--red)}
 .asset:focus-visible,.record:focus-visible{outline-offset:-3px}
+.panel .ranges.with-purchase{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:4px 2px}
+.panel .ranges.with-purchase button{grid-column:span 2;height:44px}
+.panel .ranges.with-purchase .long{grid-column:span 3}
+.panel .ranges.with-purchase [data-a="purchase"]{grid-column:span 5;white-space:normal;line-height:1.2}
+.panel .ranges.with-purchase .cal{margin:0;max-width:none}
+.purchase-dates{text-align:center;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums;margin-top:8px}
 @media(max-width:800px){.stack .kv{gap:10px}.container{scroll-padding-bottom:calc(86px + env(safe-area-inset-bottom))}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
