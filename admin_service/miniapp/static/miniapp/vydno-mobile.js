@@ -32,6 +32,15 @@
   }
   const PERIODS = [['1','1Д','1 день'],['7','1Т','1 тиждень'],['30','1М','1 місяць'],['90','3М','3 місяці'],['365','1Р','1 рік'],['all','Увесь час','Увесь час']];
   const LEGACY_PERIODS = [['1','1 д.','1 день'],['7','1 тиж.','1 тиждень'],['30','1 міс.','1 місяць'],['90','3 міс.','3 місяці'],['all','Увесь час','Увесь час']];
+  function firstPurchaseDay(trades, end) {
+    let first=null;
+    for (const trade of trades) {
+      if (trade.kind!=='buy') continue;
+      const day=trade.trade_date.slice(0,10), time=dayStamp(day);
+      if (day<=end && (!first || day<first) && Number.isFinite(time) && new Date(time).toISOString().slice(0,10)===day) first=day;
+    }
+    return first;
+  }
   function periodBounds(period, end, custom) {
     const valid = day => Number.isFinite(dayStamp(day)) && new Date(dayStamp(day)).toISOString().slice(0,10)===day;
     if (!valid(end)) throw new RangeError('Невідома дата');
@@ -221,7 +230,7 @@
     const [w,f]=decimal(negative?-units:units,scale).split('.');
     return {short:label(w,f.replace(/0+$/,'')),exact,rounded:true};
   }
-  if (typeof module !== 'undefined') module.exports = {periodBounds,nativePriceRange,sum, multiply, subtract, eventMoney, freshness, ledgerMetrics, openPositionMetrics, portfolioValue, dashboardHistorySeries, positionPerformance, positionDirection, dashboardPosition, customDashboardPositions, historyPaths, positionQuantity};
+  if (typeof module !== 'undefined') module.exports = {firstPurchaseDay,periodBounds,nativePriceRange,sum, multiply, subtract, eventMoney, freshness, ledgerMetrics, openPositionMetrics, portfolioValue, dashboardHistorySeries, positionPerformance, positionDirection, dashboardPosition, customDashboardPositions, historyPaths, positionQuantity};
   if (typeof document === 'undefined') return;
   const root = document.getElementById('investmentsApp');
   if (!root) return;
@@ -229,8 +238,8 @@
   if (canary) window.CapitalMetrics = Object.freeze({sum, subtract, multiply, percentage, isDecimal, positionPerformance, positionDirection, periodBounds, nativePriceRange, dashboardPosition, customDashboardPositions, dashboardHistorySeries, chartPoints, historyPaths, positionQuantity, openPositionMetrics, portfolioValue, eventMoney, knownUsd, freshness});
   const periodStates=new Map();
   const today=()=>current?.data.portfolio_history?.end || new Date().toLocaleDateString('en-CA');
-  function periodControls(period, attribute) {
-    return `<div class="history-periods" role="group" aria-label="Період">${PERIODS.map(([v,label,name])=>`<button type="button" ${attribute}="${v}" aria-label="${name}" aria-pressed="${period===v}">${label}</button>`).join('')}<button type="button" data-calendar aria-label="Свій період" aria-pressed="${period==='custom'}">Календар</button></div>`;
+  function periodControls(period, attribute, periods=PERIODS) {
+    return `<div class="history-periods" role="group" aria-label="Період">${periods.map(([v,label,name])=>`<button type="button" ${attribute}="${v}" aria-label="${name}" aria-pressed="${period===v}">${label}</button>`).join('')}<button type="button" data-calendar aria-label="Свій період" aria-pressed="${period==='custom'}">Календар</button></div>`;
   }
   function bindCalendar(node, state, apply) {
     node.querySelector('[data-calendar]')?.addEventListener('click',()=>{
@@ -430,7 +439,11 @@
       const original=history?.points || [];
       const days=[...original.map(p=>p.date),...trades.map(tradeDay)].sort();
       const end=days.at(-1);
-      const bounds=canary?periodBounds(period,today(),state.custom):{start:period==='all' || !end?days[0]:new Date(stamp(end)-Number(period)*86400000).toISOString().slice(0,10),end};
+      const asOf=canary && today();
+      const purchase=canary && node.id==='assetPriceHistory' && firstPurchaseDay(trades,asOf);
+      if (period==='purchase' && !purchase) period='all';
+      const periods=purchase?[...PERIODS,['purchase','З моменту купівлі','З моменту купівлі']]:PERIODS;
+      const bounds=period==='purchase'?{start:purchase,end:asOf}:canary?periodBounds(period,asOf,state.custom):{start:period==='all' || !end?days[0]:new Date(stamp(end)-Number(period)*86400000).toISOString().slice(0,10),end};
       const cutoff=bounds.start || days[0];
       const available=original.filter(p=>(!cutoff || p.date>=cutoff) && p.date<=bounds.end);
       const points=intraday?session:canary && period==='1'?original.filter(p=>p.date<=bounds.end).slice(-1):available;
@@ -444,11 +457,12 @@
       }
       const samples = new Map(points.map(point=>[point.date,point]));
       const missing = operations.filter(event=>!samples.has(tradeDay(event)));
-      const first=stamp(canary && period==='custom'?bounds.start:period==='all'?days[0]:[points[0]?.date,...operations.map(tradeDay)].filter(Boolean).sort()[0]);
-      const last=stamp(canary && period==='custom'?bounds.end:canary && period==='1'?points.at(-1)?.date:end);
+      const fixedRange=canary && (period==='custom' || period==='purchase');
+      const first=stamp(fixedRange?bounds.start:period==='all'?days[0]:[points[0]?.date,...operations.map(tradeDay)].filter(Boolean).sort()[0]);
+      const last=stamp(fixedRange?bounds.end:canary && period==='1'?points.at(-1)?.date:end);
       const title='Ціна '+(history?.ticker || instrument?.listings?.[0]?.ticker || instrument?.name || 'актива');
       const controls=`<div class="history-periods" role="group" aria-label="Період ціни активу">${[['30','1 міс.'],['90','3 міс.'],['all','Увесь час']].map(([v,label])=>`<button type="button" data-asset-period="${v}" aria-pressed="${period===v}">${label}</button>`).join('')}</div>`;
-      node.innerHTML=`<div class="asset-chart-head"><h3>Історія ціни <span>${esc(currency)}</span></h3>${canary?periodControls(period,'data-asset-period'):controls}</div>`;
+      node.innerHTML=`<div class="asset-chart-head"><h3>Історія ціни <span>${esc(currency)}</span></h3>${canary?periodControls(period,'data-asset-period',periods):controls}</div>`;
       if(canary) {
         bindCalendar(node,state,(value,custom)=>{period=value;state.custom=custom;draw();});
         if(period==='custom') node.insertAdjacentHTML('beforeend',`<p class="inv-note">${bounds.start} — ${bounds.end}</p>`);

@@ -366,6 +366,12 @@ html:has([data-investments-demo] #investmentsApp.is-active.capital-ready) {scrol
   #investmentsApp.capital-ready #assetPriceHistory .history-periods button {grid-column:span 2}
   #investmentsApp.capital-ready #assetPriceHistory .history-periods :is([data-asset-period="all"],[data-calendar]) {grid-column:span 5}
 }
+#investmentsApp.capital-ready #assetPriceHistory .history-periods:has([data-asset-period="purchase"]) {
+  grid-template-columns:repeat(10,minmax(0,1fr));
+  button {grid-column:span 2;white-space:normal;line-height:1.15;min-width:0;min-height:44px;padding:4px 2px}
+  :is([data-asset-period="all"],[data-calendar]) {grid-column:span 3}
+  [data-asset-period="purchase"] {grid-column:span 4;text-wrap:balance}
+}
 @container (max-width:235px) {
   #investmentsApp.capital-ready #assetPriceHistory .history-periods {display:flex;flex-wrap:wrap}
   #investmentsApp.capital-ready #assetPriceHistory .history-periods button {flex:1 1 auto}
