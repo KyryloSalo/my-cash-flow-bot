@@ -72,6 +72,16 @@ Use manual server access only for an explicitly approved incident. Any emergency
 
 ## Current verified release
 
+MINOR **0.51.0** — December 29, 2026 UTC. Entitled clients start in their own Investments portfolio. Direct links keep their destinations and Finance remains available. Existing accounts, family roles, demo separation and transaction confirmation remain in force. A new client sets up and reviews an account in two screens, then can add an asset or import a statement.
+
+Standard renewals cost 199 UAH every 30 days from the next scheduled charge. New card verification costs 1 UAH. Public and course trials remain 30 and 90 days. Partner trial conditions, already paid days, existing dates and disabled renewals are preserved. Recovery costs 199 UAH without a new trial. A replacement card does not enable automatic charges.
+
+Production `bc5d475686d699ff77d07f5ff6076eca49a16f1f` (PR #138) on 2026-12-29 UTC. Validation `52530329478` and production `52533314619` succeeded. Deployment artifact `18151315144` confirmed the active revision. The encrypted backup receipt matched artifact `18148683574`.
+
+See [release details](docs/releases/0.51.0-investments-home.md) for verification scope and rollback.
+
+## Previous verified release (0.50.1)
+
 PATCH **0.50.1** — December 27, 2026 UTC. The main «Актив» chart in private CAPITAL now includes the existing «З моменту купівлі» range alongside the standard periods and calendar. The range starts at the first purchase for the selected account, instrument and currency. Later purchases and sales keep that start date.
 
 Production `1293993972a35fcf600c6f986b9a8d646bb85bbb` (PR #136), 2026-12-27 19:57:42 UTC. Validation `52160674407`, production `52162529988`, Promote and readback passed. See `docs/releases/0.50.1-primary-purchase.md`.
