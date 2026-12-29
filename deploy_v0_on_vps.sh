@@ -79,6 +79,16 @@ if [[ -n "$BACKUP_RECEIPT" ]]; then
 else
     bash "$SCRIPT_DIR/ops/backup_database.sh" "$BACKUP_DIR"
 fi
+docker load --input "$ARTIFACT/images.tar" >/dev/null
+python3 "$SCRIPT_DIR/ops/release_evidence.py" verify-images "$ARTIFACT"
+# Only the transition from the pre-199 release needs this price-specific check.
+# The worker uses the verified admin image without the web service's fixed address.
+PRICE_CUTOVER=0
+if [[ ! -f "$OLD_PROJECT/admin_service/common/management/commands/check_199_cutover.py" ]]; then
+    [[ -n "$PREVIOUS_RELEASE_ID" ]] || { printf '%s\n' 'Price change requires a verified previous release for rollback.' >&2; exit 2; }
+    PRICE_CUTOVER=1
+    compose_at "$OLD_PROJECT" run --rm --no-deps --pull never -T worker python manage.py check_199_cutover
+fi
 python3 "$SCRIPT_DIR/ops/release_artifact.py" install --archive "$ARTIFACT/release.zip" --target "$RELEASE_DIR" --sha256 "$SOURCE_SHA256"
 python3 - "$RELEASE_DIR" <<'PY'
 from pathlib import Path
@@ -117,8 +127,11 @@ rollback_stop() {
 trap rollback_stop ERR
 ACTIVE_PROJECT=$OLD_PROJECT
 compose_at "$OLD_PROJECT" stop nginx bot api admin worker beat
-docker load --input "$ARTIFACT/images.tar" >/dev/null
-python3 "$SCRIPT_DIR/ops/release_evidence.py" verify-images "$ARTIFACT"
+# Close the interval between the live check and writer shutdown. On failure,
+# the existing rollback trap restores the previous release before any migration.
+if [[ "$PRICE_CUTOVER" == 1 ]]; then
+    compose_at "$RELEASE_DIR" run --rm --no-deps --pull never -T worker python manage.py check_199_cutover
+fi
 ln -s "$RELEASE_DIR" "$ROOT/.current-$RELEASE_ID"
 mv -Tf "$ROOT/.current-$RELEASE_ID" "$CURRENT"
 ACTIVE_PROJECT=$CURRENT
