@@ -2526,3 +2526,35 @@ summary {
     animation-iteration-count: 1 !important;
   }
 }
+/* The demo is public, illustrative data. It never calls the client API. */
+.hero-product .portfolio-demo {
+  background: white; color: #0b2928; border: 1px solid #cddbd6;
+  border-radius: 32px; padding: clamp(16px, 2.2vw, 28px); box-shadow: var(--shadow-screen);
+  font-variant-numeric: tabular-nums; font-size: 14px; text-align: left;
+}
+.portfolio-top, .portfolio-modes, .portfolio-range, .portfolio-demo li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.portfolio-top strong { font-size: 19px; letter-spacing: -.04em; }
+.portfolio-top strong span { color: #00765e; }
+.portfolio-top small, .portfolio-result span, .portfolio-demo li span { color: #526863; }
+.portfolio-modes { background: #f0f4f2; border-radius: 13px; padding: 4px; margin: 18px 0; }
+.portfolio-modes > * { flex: 1; text-align: center; padding: 10px 0; }
+.portfolio-modes b { background: white; border-radius: 10px; box-shadow: 0 1px 5px #10291b15; }
+.portfolio-demo p { margin: 0 0 4px; font-size: 14px; }
+.portfolio-amount { font-size: clamp(30px, 4vw, 40px); letter-spacing: -.055em; line-height: 1.2; }
+.portfolio-result { display: flex; align-items: center; gap: 8px; color: #006b52; margin-top: 7px; }
+.portfolio-result b, .portfolio-range b { padding: 5px 8px; background: #ddf5ea; border-radius: 8px; color: #00664f; }
+.portfolio-graph { display: block; width: 100%; height: auto; margin-top: 12px; }
+.portfolio-range { margin-bottom: 18px; font-size: 13px; }
+.portfolio-assets { display: block; border-top: 1px solid #dde8e3; padding-top: 18px; font-size: 17px; }
+.portfolio-demo ul { margin: 6px 0 0; padding: 0; list-style: none; }
+.portfolio-demo li { padding: 12px 0; }
+.portfolio-demo li + li { border-top: 1px solid #e7efea; }
+.portfolio-demo li b { min-width: 42px; }
+.portfolio-demo li span { flex: 1; font-size: 13px; }
+@media (max-width: 360px) {
+  .portfolio-demo li span { font-size: 11px; }
+  .portfolio-demo li b { min-width: 32px; }
+  .portfolio-range { font-size: 12px; gap: 4px; }
+}

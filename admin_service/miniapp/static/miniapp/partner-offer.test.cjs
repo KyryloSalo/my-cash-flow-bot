@@ -59,7 +59,7 @@ test("partner landing replaces paid-trial prompts without changing organic visit
   assert.equal(nodes.size, 0);
   assert.equal(Offer.renderLanding(doc, { code: "manual_hash_51", trial_days: 51 }), true);
   assert.ok(nodes.get(".offer-note")[0].textContent.includes("51 день"));
-  assert.equal(nodes.get(".price-value strong")[0].textContent, "0");
+  assert.equal(nodes.get(".price-value strong")[0].textContent, "1");
   assert.ok(nodes.get(".price-card > small")[0].textContent.includes("перед підтвердженням"));
 });
 

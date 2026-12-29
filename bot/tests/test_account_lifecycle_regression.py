@@ -1911,7 +1911,7 @@ class AccountLifecycleRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(query.answered)
         bind_mock.assert_awaited_once_with(tg_user_id=123, trial_days=90, mode="bind", promo_code="PROMO90")
         self.assertIn("90 днів пробного доступу", message.replies[-1]["text"])
-        self.assertIn("499 грн/міс — лише після 90 днів.", message.replies[-1]["text"])
+        self.assertIn("199 грн кожні 30 днів — лише після 90 днів.", message.replies[-1]["text"])
         self.assertIn("Активувати пробний період", self._button_labels(message.replies[-1]["reply_markup"]))
 
     async def test_new_marketing_start_notifies_before_payload_handler_returns(self) -> None:
@@ -2312,13 +2312,13 @@ class AccountLifecycleRegressionTests(unittest.IsolatedAsyncioTestCase):
         await bot_main._show_billing_menu(message, conn, 123)
 
         text = message.replies[-1]["text"]
-        self.assertIn("499 грн", text)
+        self.assertIn("199 грн", text)
         self.assertIn("Щоб відновити доступ", text)
         self.assertNotIn("1 грн зараз", text)
         self.assertNotIn("Пробний період повторно не нараховується", text)
         self.assertNotIn("Пробний період: 30 днів", text)
         labels = self._button_labels(message.replies[-1]["reply_markup"])
-        self.assertIn("Оплатити 499 грн", labels)
+        self.assertIn("Оплатити 199 грн", labels)
         self.assertNotIn("Спробувати 30 днів", labels)
 
     async def test_show_billing_menu_expired_subscription_with_card_shows_retry_and_rebind_buttons(self) -> None:
@@ -2393,7 +2393,7 @@ class AccountLifecycleRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(query.answered)
         recovery_mock.assert_awaited_once_with(tg_user_id=123)
         bind_mock.assert_not_awaited()
-        self.assertIn("499 грн", message.replies[-1]["text"])
+        self.assertIn("199 грн", message.replies[-1]["text"])
         self.assertIn("Відкрити Monobank", self._button_labels(message.replies[-1]["reply_markup"]))
 
     async def test_settings_billing_retry_for_recovery_screen_with_pending_action_url_opens_confirmation(self) -> None:
@@ -2477,7 +2477,7 @@ class AccountLifecycleRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(query.answered)
         recovery_mock.assert_awaited_once_with(tg_user_id=123)
         bind_mock.assert_not_awaited()
-        self.assertIn("499 грн", message.replies[-1]["text"])
+        self.assertIn("199 грн", message.replies[-1]["text"])
         self.assertIn("Відкрити Monobank", self._button_labels(message.replies[-1]["reply_markup"]))
 
     async def test_show_billing_menu_personal_full_without_card_keeps_access_active_copy(self) -> None:
@@ -2508,7 +2508,7 @@ class AccountLifecycleRegressionTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("Поточний доступ уже активний", text)
         self.assertIn("Картка: <b>4444</b>", text)
         self.assertNotIn("Потрібна оплата", text)
-        self.assertNotIn("Зараз буде списано 499 грн", text)
+        self.assertNotIn("Зараз буде списано 199 грн", text)
         self.assertNotIn("Якщо доступ уже зупинився", text)
 
     async def test_settings_billing_rebind_uses_non_trial_confirmation_copy(self) -> None:

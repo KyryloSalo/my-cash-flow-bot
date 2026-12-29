@@ -182,7 +182,10 @@ test("production root promotes the approved PWA-first landing", () => {
   assert.match(html, /<link rel="canonical" href="https:\/\/vydno\.capital\/">/);
   assert.match(html, /href="\/pwa-v2\/product\.css"/);
   assert.match(html, /src="\/pwa-v2\/script\.js"/);
-  assert.match(html, /src="\/pwa-v2\/assets\/product-ui\/overview\.webp"/);
+  assert.match(html, /class="portfolio-demo"/);
+  assert.match(html, /data-product-src="\/pwa-v2\/assets\/product-ui\/overview\.webp"/);
+  assert.match(html, /199 грн кожні 30 днів/);
+  assert.doesNotMatch(html, /499 грн/);
   assert.match(html, /href="\/pwa-v2\/quiz\/index\.html"/);
   assert.doesNotMatch(html, /Telegram — точка входу|30 або 90 днів|Have perfect control/);
 

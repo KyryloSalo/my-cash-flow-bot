@@ -633,6 +633,15 @@ def _latest_charge_payment_for_user(user_id: int) -> Payment | None:
     )
 
 
+def previous_price_pending(user_id: int) -> bool:
+    """Never offer an obsolete checkout or race it with a new charge."""
+    return Payment.objects.filter(
+        user_id=user_id, provider=MONO_PROVIDER, kind__in=(Payment.Kind.RENEWAL, Payment.Kind.RETRY),
+        status__in=(Payment.Status.CREATED, Payment.Status.PROCESSING, Payment.Status.PENDING,
+                    Payment.Status.ACTION_REQUIRED),
+    ).exclude(amount=_minor_to_decimal(settings.MONO_RENEWAL_AMOUNT), currency="UAH").exists()
+
+
 def _latest_pending_charge_payment_for_user(user_id: int) -> Payment | None:
     return (
         Payment.objects.select_related("user", "subscription", "plan")
@@ -1213,6 +1222,12 @@ def _user_has_historical_paid_bind(user: TelegramUser) -> bool:
     ).exists()
 
 
+def family_covers_billing(user: TelegramUser) -> bool:
+    from miniapp.services import _family_sponsor_has_access, _resolve_finance_scope
+    scope = _resolve_finance_scope(user, refresh=True)
+    return bool(scope.is_family and scope.role != "owner" and _family_sponsor_has_access(scope.family_id))
+
+
 def _bind_trial_granted(*, user: TelegramUser, mode: str) -> bool:
     if mode != "bind":
         return False
@@ -1306,8 +1321,10 @@ def _apply_bind_subscription_state(
     else:
         subscription.provider = provider
         subscription.canary_owned = provider == "canary"
-        subscription.auto_renew = mandate_enabled
-        subscription.next_charge_at = subscription.expires_at if mandate_enabled and _subscription_grants_full_access(subscription) else None
+        # Card replacement is not a new mandate or a change of the due date.
+        subscription.auto_renew = bool(subscription.auto_renew and mandate_enabled)
+        if not subscription.auto_renew:
+            subscription.next_charge_at = None
         update_fields = ["provider", "auto_renew", "next_charge_at", "updated_at"]
         if promo_offer_id and not subscription.promo_offer_id:
             subscription.promo_offer_id = promo_offer_id
@@ -1460,12 +1477,15 @@ def _handle_bind_success(payment: Payment, payload: dict[str, Any], *, apply_eff
     card_token, resolved_payload = _resolve_paid_save_card_payload(payment, payload)
     masked_pan = _extract_masked_pan(resolved_payload)
     profile_status = BillingProfile.Status.ACTIVE if card_token else BillingProfile.Status.MISSING_TOKEN
+    prior_renewal = bool(existing_subscription and existing_subscription.auto_renew
+                         and BillingProfile.objects.filter(user_id=payment.user_id, auto_renew_enabled=True).exists())
+    enable_renewal = prior_renewal if not trial_granted else partner_claim is None
     failure_reason = "" if card_token else "Monobank did not return cardToken."
     _upsert_billing_profile(
         user=payment.user,
         provider=provider,
         status=profile_status,
-        auto_renew_enabled=bool(card_token),
+        auto_renew_enabled=bool(card_token and enable_renewal),
         card_token=card_token,
         masked_pan=masked_pan,
         last_charge_status=payment.status,
@@ -1679,6 +1699,9 @@ def _handle_renewal_update(payment: Payment, payload: dict[str, Any], *, apply_e
         return
 
     action_url = str(payload.get("tdsUrl") or payment.action_url or "")
+    if payment.amount != _minor_to_decimal(settings.MONO_RENEWAL_AMOUNT) or payment.currency != "UAH":
+        # Settle the original provider outcome, but never re-advertise an old charge.
+        action_url = ""
     modified_at = payment.provider_modified_at or timezone.now()
     current_profile = BillingProfile.objects.filter(user_id=payment.user_id).first()
     current_auto_renew_enabled = bool(getattr(current_profile, "auto_renew_enabled", False))
@@ -1706,7 +1729,13 @@ def _handle_renewal_update(payment: Payment, payload: dict[str, Any], *, apply_e
     else:
         profile_status = BillingProfile.Status.ACTIVE
     if payment.status == Payment.Status.PAID:
-        auto_renew_enabled = not missing_recovery_token
+        if payment.kind == Payment.Kind.RETRY and not _payment_is_recovery(payment):
+            # Legacy partner profiles may retain a token with renewal disabled on the subscription.
+            previous = payment.subscription or latest_subscription_for_user(payment.user)
+            current_auto_renew_enabled = bool(current_auto_renew_enabled and previous and previous.auto_renew)
+        auto_renew_enabled = not missing_recovery_token and (
+            current_auto_renew_enabled or _payment_is_recovery(payment)
+        )
     else:
         auto_renew_enabled = current_auto_renew_enabled
 
@@ -1760,8 +1789,10 @@ def _handle_renewal_update(payment: Payment, payload: dict[str, Any], *, apply_e
 
     if payment.status == Payment.Status.PAID:
         subscription = _extend_paid_subscription(payment, provider=provider, auto_renew=bool(profile and profile.auto_renew_enabled and profile.card_token)) if apply_effect else payment.subscription
+        if apply_effect and _payment_is_recovery(payment):
+            finalize_paid_consent(payment=payment, first_renewal_at=getattr(subscription, "next_charge_at", None))
         if not apply_effect:
-            if mandate_current and subscription is not None and resolved_card_token:
+            if mandate_current and subscription is not None and resolved_card_token and auto_renew_enabled and _payment_is_recovery(payment):
                 subscription.auto_renew = True
                 subscription.next_charge_at = subscription.expires_at
                 subscription.save(update_fields=["auto_renew", "next_charge_at", "updated_at"])
@@ -2125,6 +2156,8 @@ def build_bind_invoice(*, user_id: int, trial_days: int, mode: str = "bind", pro
     user = TelegramUser.objects.select_for_update().filter(tg_user_id=user_id).first()
     if user is None:
         raise ValueError("User not found.")
+    if family_covers_billing(user):
+        raise ValueError("Family access is already covered.")
 
     if get_bind_activation_pending_payment(user.tg_user_id) is not None:
         raise ValueError("bind_activation_pending")
@@ -2145,6 +2178,8 @@ def build_bind_invoice(*, user_id: int, trial_days: int, mode: str = "bind", pro
         profile.last_action_url = str(pending_checkout["page_url"])
         profile.last_failure_reason = ""
         profile.save(update_fields=["status", "last_action_url", "last_failure_reason", "updated_at"])
+        if pending_partner_trial_days(user.tg_user_id):
+            pending_checkout["auto_renew"] = False
         return pending_checkout
 
     partner_claim = PartnerTrialClaim.objects.select_for_update().filter(user_id=user.tg_user_id).first()
@@ -2228,6 +2263,7 @@ def build_bind_invoice(*, user_id: int, trial_days: int, mode: str = "bind", pro
         "mode": effective_mode,
         "promo_code": promo_code,
         "reused": False,
+        **({"auto_renew": False} if partner_claim is not None else {}),
     }
 
 
@@ -2236,6 +2272,8 @@ def build_recovery_invoice(*, user_id: int) -> dict[str, Any]:
     user = TelegramUser.objects.select_for_update().filter(tg_user_id=user_id).first()
     if user is None:
         raise ValueError("User not found.")
+    if family_covers_billing(user):
+        raise ValueError("Family access is already covered.")
 
     subscription = Subscription.objects.filter(user_id=user.tg_user_id).order_by("-created_at").first()
     if _subscription_grants_full_access(subscription):
@@ -2252,6 +2290,8 @@ def build_recovery_invoice(*, user_id: int) -> dict[str, Any]:
         profile.wallet_id = _wallet_id(user.tg_user_id)
         profile.save(update_fields=["wallet_id", "updated_at"])
 
+    if previous_price_pending(user.tg_user_id):
+        raise ValueError("Another Monobank charge is already pending. Check its status first.")
     pending_recovery_payment = _latest_pending_recovery_payment_for_user(user.tg_user_id)
     if pending_recovery_payment is not None:
         recovery_context = _recovery_context(pending_recovery_payment)
@@ -2686,7 +2726,9 @@ def _charge_identity_matches(payment: Payment, payload: dict[str, Any]) -> bool:
 def _charge_result(payment: Payment) -> dict[str, Any]:
     return {
         "payment_id": payment.pk, "invoice_id": payment.provider_payment_id,
-        "status": payment.status, "action_url": payment.action_url,
+        "status": payment.status,
+        "action_url": payment.action_url if payment.amount == _minor_to_decimal(
+            settings.MONO_RENEWAL_AMOUNT) and payment.currency == "UAH" else "",
     }
 
 
@@ -2778,7 +2820,9 @@ def _create_charge_attempt(
     import re
     if intent_key and (not isinstance(intent_key, str) or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", intent_key)):
         raise ValueError("Invalid billing intent key.")
-    TelegramUser.objects.select_for_update().get(pk=user_id)
+    user = TelegramUser.objects.select_for_update().get(pk=user_id)
+    if family_covers_billing(user):
+        raise BillingChargeSkipped("Family access is already covered.")
     if UserAdminState.objects.filter(telegram_user_id=user_id, is_production_canary=True).exists():
         raise BillingChargeSkipped("Production Canary users are isolated from provider billing.")
     if intent_key:
@@ -2791,6 +2835,8 @@ def _create_charge_attempt(
         raise BillingChargeSkipped("No active card token.")
     if payment_kind == Payment.Kind.RENEWAL and not profile.auto_renew_enabled:
         raise BillingChargeSkipped("Auto-renew is disabled.")
+    if previous_price_pending(user_id):
+        raise BillingChargeSkipped("Previous price is pending reconciliation.")
     pending_payment = _latest_pending_charge_payment_for_user(user_id)
     if pending_payment is not None:
         invoice_hint = pending_payment.provider_payment_id or f"payment#{pending_payment.pk}"
@@ -2847,12 +2893,12 @@ def _create_charge_attempt(
 def _dispatch_charge_attempt(payment: Payment) -> dict[str, Any] | Exception | None:
     # Serialize the final consent check and provider dispatch with cancellation.
     # The unknown intent was committed BEFORE entering this transaction.
-    TelegramUser.objects.select_for_update().get(pk=payment.user_id)
+    user = TelegramUser.objects.select_for_update().get(pk=payment.user_id)
     profile = BillingProfile.objects.select_for_update().filter(user_id=payment.user_id).first()
     payment = Payment.objects.select_for_update().get(pk=payment.pk)
     if payment.status != Payment.Status.PENDING or payment.provider_payment_id:
         return None
-    if not profile or not profile.card_token or not _payment_mandate_is_current(payment) or (
+    if family_covers_billing(user) or not profile or not profile.card_token or not _payment_mandate_is_current(payment) or (
         payment.kind == Payment.Kind.RENEWAL and not profile.auto_renew_enabled
     ):
         payment.status = Payment.Status.REJECTED

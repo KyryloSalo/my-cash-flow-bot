@@ -141,6 +141,23 @@ async def get_billing_state(conn: asyncpg.Connection, tg_user_id: int) -> dict[s
                 }
             )
 
+    # A payment at a previous price must be reconciled before any new checkout.
+    if state["last_action_url"] and await _table_exists(conn, "payments"):
+        obsolete = await conn.fetchval(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM payments
+                WHERE telegram_user_id=$1 AND provider='monobank'
+                  AND kind IN ('renewal','retry')
+                  AND status IN ('created','pending','processing','action_required')
+                  AND (amount <> 199.00 OR currency <> 'UAH')
+            )
+            """,
+            tg_user_id,
+        )
+        if obsolete:
+            state["last_action_url"] = ""
+
     if await _table_exists(conn, "subscriptions"):
         subscription = await conn.fetchrow(
             """

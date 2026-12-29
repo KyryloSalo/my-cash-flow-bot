@@ -21,3 +21,6 @@
   padding-inline: var(--vydno-folio-rail);
 }
 #investmentNavigationError { margin: 12px 0; color: var(--vydno-folio-loss); }
+#portfolioReconnect { max-width: min(360px,88vw); border: 0; border-radius: 18px; padding: 24px; color: #142c29; }
+#portfolioReconnect::backdrop { background: #082b27aa; }
+#portfolioReconnect p { margin: 12px 0 20px; line-height: 1.5; }

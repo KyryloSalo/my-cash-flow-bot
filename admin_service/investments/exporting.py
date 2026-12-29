@@ -57,7 +57,24 @@ def _annual_results(data, scope):
     return results
 
 
-def build_export_package(data, *, scope=None):
+def journal_package(data, events):
+    """Limit a journal extract to its rows and their direct references.
+
+    Portfolio-wide balances, valuations, rates and annual results cannot be
+    attributed to a filtered journal. Include both ends of a matched transfer.
+    """
+    from .exchange import SECTIONS, package_references
+
+    references = package_references({"events": events})
+    package = {name: [] for name in SECTIONS}
+    package["events"] = events
+    for section in ("accounts", "instruments"):
+        ids = set(references[section])
+        package[section] = [row for row in data.get(section, []) if row["id"] in ids]
+    return package
+
+
+def build_export_package(data, *, scope=None, include_annual=True):
     """Create CSV/XLSX input sections plus derived, explicitly non-authoritative sections."""
     scope = scope or {"type": "personal", "partial": False}
     replay = data.get("replay") or {}
@@ -68,5 +85,5 @@ def build_export_package(data, *, scope=None):
     package.update({"events": deepcopy(data.get("events", [])), "rates": deepcopy(rates),
                     "lots": deepcopy(replay.get("lots", [])),
                     "allocations": _allocations(replay),
-                    "annual_results": _annual_results(data, scope)})
+                    "annual_results": _annual_results(data, scope) if include_annual else []})
     return package

@@ -781,7 +781,7 @@ class MiniAppViewUnitTests(unittest.TestCase):
             patch.object(views.db_transaction.Atomic, "__exit__", return_value=False),
             patch.object(views.TelegramUser.objects, "select_for_update") as lock_user,
             patch.object(views, "is_canary_user", return_value=False),
-            patch.object(views, "get_billing_consent_for_user", return_value=SimpleNamespace(payment_id=None)),
+            patch.object(views, "get_billing_consent_for_user", return_value=SimpleNamespace(payment_id=None, offer_id="organic_30d_1uah_199uah", trial_days=30, acquisition_snapshot={"checkout": views.checkout_snapshot({"trial_days": 30})})),
             patch.object(views, "attach_consent_to_payment_id") as attach_consent,
             patch.object(views, "build_bind_invoice", return_value={"page_url": "https://pay.example/1001", "payment_id": 91, "trial_days": 30, "trial_granted": True}) as bind_invoice,
             patch.object(views, "_settings_payload", return_value={"user": {"tg_user_id": 1001}}),

@@ -325,7 +325,11 @@ MONO_MERCHANT_TOKEN = env("MONO_MERCHANT_TOKEN", "")
 MONO_WEBHOOK_VERIFY_SIGNATURES = env_bool("MONO_WEBHOOK_VERIFY_SIGNATURES", True)
 MONO_BIND_AMOUNT = int(env("MONO_BIND_AMOUNT", "100") or "100")
 MONO_BIND_INVOICE_VALIDITY_SECONDS = int(env("MONO_BIND_INVOICE_VALIDITY_SECONDS", "3600") or "3600")
-MONO_RENEWAL_AMOUNT = int(env("MONO_RENEWAL_AMOUNT", "49900") or "49900")
+# New invoices use the current catalogue price even if the service still
+# carries the previous amount. Historical payments always use Payment.amount.
+MONO_RENEWAL_AMOUNT = int(env("MONO_RENEWAL_AMOUNT", "19900") or "19900")
+if not DEBUG and os.getenv("DOMAIN", "").strip().lower() == "vydno.capital":
+    MONO_RENEWAL_AMOUNT = 19900
 MONO_RENEWAL_PERIOD_DAYS = int(env("MONO_RENEWAL_PERIOD_DAYS", "30") or "30")
 MONO_GRACE_DAYS = int(env("MONO_GRACE_DAYS", "30") or "30")
 MONO_SOFT_GRACE_DAYS = int(env("MONO_SOFT_GRACE_DAYS", "1") or "1")
@@ -397,6 +401,11 @@ PRODUCTION_CANARY_ALLOWED_SCENARIOS = env_list(
     ["success", "insufficient_funds", "declined", "processing", "delayed_success", "delayed_failure", "action_required"],
 )
 # Investments preview is independent of synthetic billing canaries.
+# Only an explicit production domain opts into the real-portfolio rollout.
+INVESTMENTS_REAL_ENABLED = env_bool(
+    "INVESTMENTS_REAL_ENABLED",
+    not DEBUG and os.getenv("DOMAIN", "").strip().lower() == "vydno.capital",
+)
 INVESTMENTS_CANARY_ENABLED = env_bool("INVESTMENTS_CANARY_ENABLED", False)
 INVESTMENTS_CANARY_ACTIVATION_DISABLED = env_bool("INVESTMENTS_CANARY_ACTIVATION_DISABLED", False)
 # The demo charts cover the same two years as the seeded trade history.

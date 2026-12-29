@@ -11,6 +11,7 @@ from django.views.decorators.http import require_GET, require_POST, require_http
 from miniapp.models import YahooQuoteCache
 from miniapp.yahoo_quotes import YahooQuoteError, cached_yahoo_search, get_cached_quote, quote_retry_after, validate_symbol
 from .demo import demo_selected
+from .portfolio_context import capital_selected, real_selected, selected_portfolio
 
 from .drafts import open_draft, seal_draft
 from .money import DomainError, wire
@@ -31,6 +32,8 @@ def _family_scope(actor):
     """Resolve the active MiniApp family server-side; never trust request data."""
     if demo_selected():
         return None
+    if real_selected():
+        return selected_portfolio().family_id
     from miniapp.services import _resolve_finance_scope
     scope = _resolve_finance_scope(actor, refresh=True)
     return scope.family_id if scope.is_family else None
@@ -54,7 +57,7 @@ def _body(request):
 
 def _error(error):
     result = {"code": error.code, "message": str(error), "field": error.field}
-    if demo_selected() and error.code == 'insufficient_cash':
+    if capital_selected() and error.code == 'insufficient_cash':
         for key in ('shortfall', 'currency', 'date'):
             if hasattr(error, key):
                 result[key] = getattr(error, key)
@@ -188,7 +191,7 @@ def state(request):
             raise DomainError("scope_changed", "Your financial context changed. Refresh again.")
         if "page" in request.GET:
             from .paging import page_state
-            result = page_state(result, request.GET, private_dates=demo_selected())
+            result = page_state(result, request.GET, private_dates=capital_selected())
         result["scope"] = {"type": "family" if family_id is not None else "personal", "family_id": family_id}
         return JsonResponse(result)
     except DomainError as exc:
@@ -214,7 +217,10 @@ def prepare(request):
         if not isinstance(created_at, datetime):
             raise DomainError("identity_unavailable", "Identity metadata is unavailable. No operation was confirmed.")
         draft = wire(_services().prepare(actor.pk, command, family_id=family_id, compact=True))
-        token = seal_draft({**draft, "_scope_family_id": family_id, "_actor_created_at": created_at.isoformat()}, actor_id=actor.pk, key=settings.SECRET_KEY)
+        authority = {**draft, "_scope_family_id": family_id, "_actor_created_at": created_at.isoformat()}
+        if real_selected():
+            authority["_portfolio_stamp"] = selected_portfolio().stamp
+        token = seal_draft(authority, actor_id=actor.pk, key=settings.SECRET_KEY)
         return JsonResponse({"draft": draft, "draft_token": token, "expires_in": 900})
     except DomainError as exc:
         return _error(exc)
@@ -229,6 +235,9 @@ def commit(request):
     try:
         capability = open_draft(_body(request).get("draft_token"), actor_id=actor.pk, key=settings.SECRET_KEY)
         draft = dict(capability["draft"])
+        current_stamp = selected_portfolio().stamp if real_selected() else None
+        if draft.pop("_portfolio_stamp", None) != current_stamp:
+            raise DomainError("scope_changed", "Create a new preview in your current session.")
         if not isinstance(draft.get("scope_id"), str) or not draft["scope_id"]:
             raise DomainError("scope_changed", "Create a new preview for this financial space.")
         actor_created_at = draft.pop("_actor_created_at", None)
@@ -238,6 +247,16 @@ def commit(request):
         if "_scope_family_id" not in draft or draft.pop("_scope_family_id") != family_id:
             raise DomainError("scope_changed", "Your financial context changed. Create a new preview.")
         result = _services().commit(actor.pk, draft, idempotency_key=capability["idempotency_key"], family_id=family_id, expected_actor_created_at=actor_created_at, compact=True)
+        command = draft.get("command") or {}
+        if (current_stamp and result.get("confirmed") and command.get("action") == "event"
+                and not command.get("delete") and (command.get("data") or {}).get("kind") in ("buy", "sell")):
+            from miniapp.funnel import record_request_server_event
+            from django.db import transaction
+            # Optional measurement must never change a successful trade response.
+            transaction.on_commit(lambda: record_request_server_event(
+                request, user=actor, event_name="first_investment_confirmed",
+                idempotency_key="first-investment-confirmed",
+            ), robust=True)
         return JsonResponse(wire(result))
     except DomainError as exc:
         return _error(exc)
@@ -262,14 +281,15 @@ def trade_close(request):
     actor = _access(request)
     if isinstance(actor, HttpResponse):
         return actor
-    if not demo_selected():
+    if not capital_selected():
         return JsonResponse({'error': {'code': 'canary_only'}}, status=404)
     from .trade_close import historical_close, TradeCloseRateLimited
     from .models import Instrument
     from .services import _scope, _assert_access
     try:
-        scope = _scope(actor.pk, None)
-        _assert_access(scope, actor.pk, None)
+        family_id = _family_scope(actor)
+        scope = _scope(actor.pk, family_id)
+        _assert_access(scope, actor.pk, family_id)
         provider, symbol, currency, day = (request.GET.get(k, '') for k in ('provider', 'symbol', 'currency', 'date'))
         iid = request.GET.get('instrument_id')
         if iid:
@@ -375,7 +395,7 @@ def export_data(request):
     if isinstance(actor, HttpResponse):
         return actor
     from .exchange import csv_template, export_package, export_xlsx
-    from .exporting import build_export_package
+    from .exporting import build_export_package, journal_package
     from .models import InvestmentArtifact
     from datetime import timedelta
     from django.urls import reverse
@@ -392,7 +412,7 @@ def export_data(request):
             raise DomainError("invalid_delivery", "Choose download or your own Telegram.")
         data = wire(_services().state(actor.pk, family_id=_family_scope(actor)))
         filters = payload.get("filters", {}) if request.method == "POST" else {}
-        if request.method == "GET" and demo_selected():
+        if request.method == "GET" and capital_selected():
             filters = {name: payload.getlist(name) for name in ("account_ids", "instrument_ids")}
             if "year" in payload:
                 year = payload["year"]
@@ -400,13 +420,17 @@ def export_data(request):
                     raise DomainError("invalid_filter", "Choose a valid export year.")
                 filters["year"] = int(year)
         journal = None
-        if request.method == "GET" and demo_selected():
+        if request.method == "GET" and capital_selected():
             journal = {key: payload.get(key, "") for key in ("from", "to", "kind", "search")}
         events = _export_events(data, filters, journal=journal)
-        export_data = {**data, "events": events}
-        family_id = _family_scope(actor)
-        package = build_export_package(export_data, scope={"type": "family" if family_id is not None else "personal",
-                                                           "family_id": family_id, "partial": family_id is not None})
+        if real_selected() and (any(filters.values()) or any((journal or {}).values())):
+            package = journal_package(data, events)
+        else:
+            family_id = _family_scope(actor)
+            scope = {"type": "family" if family_id is not None else "personal",
+                     "family_id": family_id, "partial": family_id is not None}
+            package = build_export_package({**data, "events": events}, scope=scope,
+                                           include_annual=not real_selected())
         content = export_xlsx(package) if format_name == "xlsx" else export_package(package)
         filename = "vydno-investments.xlsx" if format_name == "xlsx" else "vydno-investments-csv.zip"
         content_type = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" if format_name == "xlsx" else "application/zip"

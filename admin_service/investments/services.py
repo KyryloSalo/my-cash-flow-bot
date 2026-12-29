@@ -8,6 +8,7 @@ from decimal import Decimal, localcontext
 from django.db import IntegrityError, transaction, connection, close_old_connections, connections
 from django.utils import timezone
 from .demo import selected_scope_id
+from .portfolio_context import capital_selected, real_selected
 from .engine import replay
 from .funding import funding_source_id
 from .importing import identical_import, import_identity, import_payload, index_import_event
@@ -145,6 +146,8 @@ def _validate_command(scope, command, user_id, *, resources=None):
         return Instrument.objects.filter(scope=scope, pk=identifier, voided_at__isnull=True).exists()
     if not isinstance(command, dict) or command.get("action") not in _ACTIONS or not isinstance(command.get("data"), dict): raise DomainError("invalid_command", "A command action and data object are required.")
     action, data = command["action"], command["data"]
+    if real_selected() and action == 'profile':
+        raise DomainError('tax_coming_soon', 'Tax profiles are unavailable.')
     from .inline_purchase import validate_private_fields
     validate_private_fields(scope, command)
     if scope.is_demo and (action in {"legacy_link", "profile"} or data.get("linked_account_id") is not None or data.get("source_account_id") is not None):
@@ -157,7 +160,9 @@ def _validate_command(scope, command, user_id, *, resources=None):
         if "opening_cash" in data and not isinstance(data["opening_cash"], list): raise DomainError("invalid_opening_cash", "opening_cash must be a list.")
         linked_id = data.get("linked_account_id")
         if linked_id is not None:
-            _validate_linked_account(user_id, scope.family_id, linked_id)
+            source = _validate_linked_account(user_id, scope.family_id, linked_id)
+            if real_selected():
+                _check_legacy_link(source, required=False)
     elif action == "instrument": _required(data, "name"); _required(data, "asset_type")
     elif action == "profile":
         if data.get("tax_year") is not None and (type(data["tax_year"]) is not int or not 1900 <= data["tax_year"] <= 2200): raise DomainError("invalid_profile", "tax_year is invalid.")
@@ -178,7 +183,9 @@ def _validate_command(scope, command, user_id, *, resources=None):
         if not _can_manage_record(scope, target.owner_user_id, user_id):
             raise DomainError("forbidden", "This investment account cannot be changed by this actor.")
         if action == "legacy_link" and data.get("linked_account_id") is not None:
-            _validate_linked_account(user_id, scope.family_id, data.get("linked_account_id"))
+            source = _validate_linked_account(user_id, scope.family_id, data["linked_account_id"])
+            if real_selected():
+                _check_legacy_link(source, required=True)
     else:
         broker = account(data.get("account_id"))
         if broker is None: raise DomainError("forbidden", "Account is not in this investment scope.")
@@ -203,7 +210,7 @@ def _validate_command(scope, command, user_id, *, resources=None):
             data["destination_owner_id"] = destination.owner_user_id
         iso_date(data.get("trade_date"), "trade_date")
         if data["kind"] in {"buy", "sell", "opening_position", "position_transfer", "split", "reverse_split", "dividend", "dividend_correction"}:
-            if data.get('new_instrument') and scope.is_demo:
+            if data.get('new_instrument') and (scope.is_demo or real_selected()):
                 pass  # Resolved only inside the commit transaction.
             elif not data.get("instrument_id") and data.get("binance_symbol"):
                 try:
@@ -230,6 +237,17 @@ def _validate_command(scope, command, user_id, *, resources=None):
                 data["source_currency"] = source.currency
             data["source_account_id"] = selected
 
+def _check_legacy_link(source, *, required):
+    from .ledger import LEGACY_ACCOUNT_TYPES
+    if source.account_type not in LEGACY_ACCOUNT_TYPES:
+        if required:
+            raise DomainError("invalid_linked_account", "Select a manual investment account.")
+        return  # Ordinary funding accounts can be used for multiple brokers.
+    if InvestmentAccount.objects.filter(scope__is_demo=False, linked_account_id=source.id,
+                                        voided_at__isnull=True).exists():
+        raise DomainError("invalid_linked_account", "This manual investment account is already linked.")
+
+
 def _validate_linked_account(user_id, family_id, linked_account_id):
     from accounts.models import Account
     from django.core.exceptions import ValidationError
@@ -244,7 +262,7 @@ def _validate_linked_account(user_id, family_id, linked_account_id):
         raise DomainError("invalid_linked_account", "Source account identifier is out of range.", field="linked_account_id") from error
     qs = Account.objects.filter(pk=linked_account_id, is_active=True, account_type__isnull=False)
     qs = qs.filter(family_id=family_id) if family_id is not None else qs.filter(tg_user_id=int(user_id), family_id__isnull=True)
-    source = qs.only("id", "currency").first()
+    source = qs.only("id", "currency", "account_type").first()
     if source is None:
         raise DomainError("forbidden", "Linked ledger account is not visible to this actor and scope.")
     return source
@@ -352,8 +370,7 @@ def market_valuations(projection):
     from .portfolio_history import intraday_portfolio
     result['portfolio_intraday'] = intraday_portfolio({**result, 'accounts': history_accounts})
     from .dashboard_periods import dashboard_periods
-    from .demo import demo_selected
-    result['dashboard_periods'] = dashboard_periods(result, today, private_dates=demo_selected())
+    result['dashboard_periods'] = dashboard_periods(result, today, private_dates=capital_selected())
     from .asset_history import asset_price_histories
     result['asset_price_histories'] = asset_price_histories(result)
     from .chart_trades import chart_trades
@@ -735,7 +752,7 @@ def _commit_atomic(user_id, command, *, key, expected_revision, family_id=None, 
         # its paginated authenticated target. Never serialize the whole ledger
         # or replay it a second time just to acknowledge a successful write.
         result = {"confirmed": True, "revision": scope.revision, "scope_id": str(scope.pk)} if compact else state(user_id, family_id=family_id)
-        if compact and scope.is_demo and action == 'event' and not command.get('delete') and data.get('instrument_id'):
+        if compact and (scope.is_demo or real_selected()) and action == 'event' and not command.get('delete') and data.get('instrument_id'):
             result['instrument_id'] = data['instrument_id']
         IdempotencyReceipt.objects.create(scope=scope, actor_user_id=int(user_id), key=key, digest=digest, result=result)
         return result

@@ -3,7 +3,9 @@
 (function () {
   'use strict';
   const root = document.getElementById('investmentsApp');
-  if (!root?.closest('[data-investments-demo]') || !window.CapitalMetrics) return;
+  if (!root?.closest('[data-investments-capital],[data-investments-demo]') || !window.CapitalMetrics) return;
+  const readOnly = root.dataset.portfolioReadOnly === 'true';
+  const writes = new Set(['add','create','manage','import','buy','sell','price','edit','delete','remove','deposit','withdrawal','refresh']);
   const M = window.CapitalMetrics;
   const styleURL = new URL(document.currentScript.src);
   styleURL.pathname = styleURL.pathname.replace(/capital\.js$/, 'capital.css');
@@ -75,7 +77,9 @@
       group.append(button);
     }
   }
-  function B(a,t,c='',l=''){return '<button class="'+c+'" data-a="'+esc(a)+'" '+(l?'aria-label="'+esc(l)+'" title="'+esc(l)+'"':'')+'>'+t+'</button>'};
+  function B(a,t,c='',l=''){
+    if (readOnly && writes.has(a.split(':')[0])) return '';
+    return '<button class="'+c+'" data-a="'+esc(a)+'" '+(l?'aria-label="'+esc(l)+'" title="'+esc(l)+'"':'')+'>'+t+'</button>'};
   const I=(a,k,l,c='icon')=>B(a,i(k),c,l),tag=t=>'<span class="tag">'+t+'</span>',gap='<div class="gap"></div>',line='<div class="line"></div>',kv=(k,v)=>'<div class="kv"><span>'+k+'</span><b>'+v+'</b></div>',info=s=>'<div class="info">'+s+'</div>',empty=s=>'<div class="empty">'+s+'</div>';
   const types=['Акції','ETF','Криптовалюта','Гроші','Інше'],colors=['#086653','#46cc9b','#8b94ef','#f2b665','#58b1d6','#e57f74','#92b868','#b58fc6'];
   const logos={MSFT:'<svg viewBox="0 0 21 21"><path fill="#f35325" d="M0 0h10v10H0z"/><path fill="#81bc06" d="M11 0h10v10H11z"/><path fill="#05a6f0" d="M0 11h10v10H0z"/><path fill="#ffba08" d="M11 11h10v10H11z"/></svg>',AAPL:'<svg viewBox="0 0 24 24"><path fill="#16211f" d="M17.4 0c.3 2-1.7 5-4.6 5.2C12.5 3 14.7.4 17.4 0M21 7c-4.6 3-3.2 8 .6 9.6-.7 2.7-3.4 7-5.6 7-1.5 0-2.1-1-4.1-1s-2.8 1-4.2 1C4 23.6.5 15.5 1.7 10.5 2.8 5.7 6.4 4.8 8.5 5.4c4.6 1.8 4 .5 7.3-.1 2-.4 3.9.2 5.2 1.7"/></svg>',BTC:'<b style="font-size:26px;transform:rotate(13deg);color:white">₿</b>','CSPX.L':'<b style="letter-spacing:-1px;font-size:19px;color:#fff">iS</b>',NVDA:'<svg viewBox="0 0 30 24"><path fill="#76b900" d="M12 0h18v24H12v-4C6 19 2 15 0 11 2 7 7 4 12 4zm0 6Q6 7 2 11q4 6 10 7v-3q-3-1-5-4 2-3 5-3zM12 4v2q6-1 11 5-5 6-11 4v3q9 2 16-7Q21 3 12 4M12 8v6l4-4 3 3q0-5-7-5"/></svg>'};
@@ -249,9 +253,15 @@
       return B('asset:'+h.key,`<div class="row">${logo(h.ticker)}<div class="grow"><b>${esc(h.ticker)}</b><small class="truncate">${esc(h.name)}</small></div></div>${trend(h)}<span class="desk">${toMoney(row.price,row.currency)}</span><span class="desk ${tone(change)}">${pct(change)}</span><div><b>${toMoney(h.usd)}</b><small class="desktop">${shown(esc(qty.short))} од.</small><small class="mobile ${tone(change)}">${pct(change)}</small></div><div class="desk ${tone(profit)}">${toMoney(profit,row.currency,true)}<small class="${tone(profit)}">${pct(performance.percent)}</small></div>`,'asset');
     }).join('');
     return '<div class="tableheader"><span>Актив</span><span>За тиждень</span><span>Ціна</span><span>За день</span><span>Вартість</span><span>Прибуток</span></div><div>'+
-      (items||empty('Активів немає<br>'+B('add','Додати актив','btn light')))+'</div>';
+      (items||empty('Активів немає<br>'+B('add',root.dataset.portfolioContext?'Додати перший актив':'Додати актив','btn light')+
+        (root.dataset.portfolioContext?'<br>'+B('import','Імпортувати операції','link'):'')))+'</div>';
   }
   function home(m) {
+    if (root.dataset.portfolioContext && !readOnly && !m.holds.length && !state.accounts.length) {
+      return '<section class="first-asset card"><span class="first-mark" aria-hidden="true">'+i('wallet',28)+'</span>'+
+        '<h2>Ваш перший портфель</h2><p>Додайте актив вручну або завантажте виписку брокера.</p>'+
+        B('add','Додати перший актив','btn')+B('import','Імпортувати операції','link')+'</section>';
+    }
     const toggle = [0,1].map(n=>B('section:'+n,n?'Структура':'Активи',view.section===n?'':'muted')).join('');
     return `<div class="dashboard"><div class="card hero"><div class="row label">Вартість портфеля${I('hide',view.privacy?'hide':'eye','Видимість балансу')}</div>${history('home',null,m.total)}</div><div class="card desktop">${breakdown(m)}</div></div><div class="holdings card"><div class="split"><h2 class="desktop">Мої активи</h2><div class="mobile row">${toggle}</div>${B('page:wallet','У портфель','link')}</div><div class="${view.section?'desktop':''}">${table(m.holds)}</div>${view.section?'<div class="mobile" style="display:block">'+breakdown(m,true)+'</div>':''}</div>`;
   }
@@ -388,7 +398,9 @@
     const pick = B('pick','<span class="desktop">'+i('wallet',17)+'</span><span class="truncate">'+esc(accountName())+'</span>'+i('down',16),'switch');
     const title=(page==='home'?'<h1 class="desktop">Інвестиції</h1>':'<h1>'+names[page]+'</h1>')+pick+
       (page==='home'?I('hide',view.privacy?'hide':'eye','Видимість балансу','icon mobile'):'');
-    const warnings=[m.partial?'Часткова оцінка: бракує історії або курсу.':null,
+    const warnings=[state.scope?.type==='family'?'Сімейний портфель':null,
+      readOnly?'Доступ лише для перегляду.':null,
+      m.partial?'Часткова оцінка: бракує історії або курсу.':null,
       m.holds.some(h=>h.row.valuation_status==='stale')?'Застарілі котирування':null,
       ...(state.warnings || []).filter(w=>page!=='home' || w.code!=='missing_rate').map(w=>ports.warningCopy(w)[0])].filter(Boolean);
     const warning=warnings.length ? `<div role="status" class="notice">${esc([...new Set(warnings)].join(' · '))}</div>`:'';
@@ -587,6 +599,9 @@
   }
   async function dispatch(action) {
     const [name,key='',index]=action.split(':');
+    if (readOnly && writes.has(name)) return;
+    if (view.page==='ops' && (name==='export' || name==='exportForm') &&
+        byId('invSearch').value!==view.journal) await journal();
     switch(name) {
       case 'close':return close(true);
       case 'back':return close();
@@ -614,6 +629,7 @@
       }
       case 'finance':case 'profile':close(true);byId('appModeSwitch').querySelector('[data-app-mode="finance"]').click();if(name==='profile') byId('settingsBtn').click();return;
       case 'add':return ports.add();
+      case 'import':close(true);return ports.action('import');
       case 'buy':case 'sell': {
         const h=holding(key);if (!h)return;
         close(true);return ports.positionTrade(h.row,name);
@@ -626,7 +642,7 @@
         if (!h) return;
         close(true);return ports.positionPrice(h.row);
       }
-      case 'manage':case 'import':case 'create':case 'exportForm':close(true);return ports.action(({create:'account',exportForm:'export'})[name]||name);
+      case 'manage':case 'create':case 'exportForm':close(true);return ports.action(({create:'account',exportForm:'export'})[name]||name);
       case 'deposit':case 'withdrawal': {
         const options=accounts();
         if(options.length!==1)return push('pick');
@@ -703,7 +719,7 @@
   link.onload=()=>{styled=true;render();};
   link.onerror=()=>{root.classList.remove('capital-ready');host.remove();};
   root.addEventListener('vydno:investment-state',e=>{
-    if(!e.detail.ports || !root.closest('[data-investments-demo]'))return;
+    if(!e.detail.ports || !root.closest('[data-investments-capital],[data-investments-demo]'))return;
     if (!state) view.page=returnPage;
     ({data:state,ports,esc,amount,loadPeriod}=e.detail);
     refreshPeriod();

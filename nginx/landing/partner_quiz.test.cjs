@@ -81,10 +81,10 @@ for (const [type, score, family] of [["simple", 0, 0], ["guided", 8, 0], ["compl
     assert.equal(quiz.node("[data-result]").hidden, false);
     assert.equal(quiz.node("[data-result-next]").textContent, Offer.copy({ code: "custom_hash_7889", trial_days: 7889 }, "uk"));
     assert.match(quiz.node("[data-result-cta]").textContent, /7889.*безкоштовно/);
-    assert.match(quiz.node("[data-result-terms]").textContent, /Без оплати/);
+    assert.match(quiz.node("[data-result-terms]").textContent, /1 грн за перевірку картки.*Автопродовження вимкнене/);
     const visible = ["[data-result-next]", "[data-result-cta]", "[data-result-terms]"]
       .map((selector) => quiz.node(selector).textContent).join(" ");
-    assert.doesNotMatch(visible, /1 грн|499 грн|30 днів|автопродовження/);
+    assert.doesNotMatch(visible, /199 грн|499 грн|30 днів|Без оплати|без прив’язки/);
     quiz.restart();
     quiz.finish();
     assert.match(quiz.node("[data-result-cta]").textContent, /7889/);

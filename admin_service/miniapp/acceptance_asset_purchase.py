@@ -14,6 +14,7 @@ from miniapp import acceptance_mode_navigation as nav
 
 
 class AssetPurchaseAcceptance(nav.CanaryModeBrowserAcceptance):
+    demo_portfolio = True
     host = '127.0.0.1'
     test_mode_navigation = None
     test_year_response_during_navigation_press = None
@@ -26,7 +27,7 @@ class AssetPurchaseAcceptance(nav.CanaryModeBrowserAcceptance):
         self.assertTrue(connection.settings_dict['NAME'].startswith('test_'))
         self.assertEqual(connection.settings_dict['HOST'], self.host)
         owner = self.users[0]
-        scope = InvestmentScope.objects.get(owner_user_id=owner.pk, is_demo=True)
+        scope = InvestmentScope.objects.get(owner_user_id=owner.pk, is_demo=self.demo_portfolio)
         self.end = timezone.localdate()
         self.main = InvestmentAccount.objects.get(scope=scope)
         self.other, self.opening = [
@@ -95,9 +96,10 @@ class AssetPurchaseAcceptance(nav.CanaryModeBrowserAcceptance):
                 and req.method not in ('GET', 'HEAD', 'OPTIONS') else None)
         page.route('**/*', lambda route: route.continue_() if route.request.url.startswith(
             self.live_server_url + '/') else route.abort())
-        page.goto(self.live_server_url + '/app/?source=pwa', wait_until='networkidle', timeout=30000)
         with page.expect_response(lambda r: '/app/api/investments/state/' in r.url) as response:
-            page.locator('#modeInvestmentsLink').click()
+            page.goto(self.live_server_url + '/app/?source=pwa', wait_until='networkidle', timeout=30000)
+            if self.demo_portfolio:
+                page.locator('#modeInvestmentsLink').click()
         self.assertEqual(response.value.status, 200)
         state = response.value.json()
         self.assertEqual(len(state['positions']), 3)

@@ -513,7 +513,7 @@ class SubscriptionFlowTests(TestCase):
         )
         self.assertEqual(payment.kind, Payment.Kind.RETRY)
         self.assertEqual(payment.status, Payment.Status.PENDING)
-        self.assertEqual(payment.amount, Decimal("499.00"))
+        self.assertEqual(payment.amount, Decimal("199.00"))
         self.assertEqual(parsed.path, "/billing/mono/return")
         self.assertEqual(token_payload["telegram_user_id"], self.telegram_user.tg_user_id)
         self.assertEqual(token_payload["flow"], "recovery")
@@ -533,6 +533,12 @@ class SubscriptionFlowTests(TestCase):
             page_url="https://mono.test/recovery-pending",
         )
 
+        with self.assertRaisesRegex(ValueError, "already pending"):
+            build_recovery_invoice(user_id=self.telegram_user.tg_user_id)
+        mock_create_invoice.assert_not_called()
+        # A current-price pending invoice remains reusable.
+        payment.amount = Decimal("199.00")
+        payment.save(update_fields=["amount"])
         result = build_recovery_invoice(user_id=self.telegram_user.tg_user_id)
 
         self.assertEqual(
@@ -880,6 +886,8 @@ class SubscriptionFlowTests(TestCase):
         self.assertEqual(profile.status, BillingProfile.Status.FAILED)
 
         pending_payment = self._recovery_payment(invoice_id="recovery-pending-1", subscription=subscription)
+        pending_payment.amount = Decimal("199.00")
+        pending_payment.save(update_fields=["amount"])
         processed_pending, pending_updated = process_monobank_event(
             {
                 "invoiceId": "recovery-pending-1",
@@ -1316,7 +1324,9 @@ class SubscriptionFlowTests(TestCase):
         subscription.refresh_from_db()
         self.assertEqual(subscription.status, Subscription.Status.ACTIVE)
         self.assertGreater(subscription.expires_at, now + timedelta(days=29))
+        self.assertEqual(mock_charge_wallet_payment.call_args.args[0]["amount"], 19900)
         renewal_payment = Payment.objects.get(provider_payment_id="renew-1")
+        self.assertEqual(renewal_payment.amount, Decimal("199.00"))
         self.assertEqual(renewal_payment.kind, Payment.Kind.RENEWAL)
         self.assertEqual(renewal_payment.status, Payment.Status.PAID)
 
@@ -1351,6 +1361,13 @@ class SubscriptionFlowTests(TestCase):
 
     @patch("subscriptions.billing.charge_wallet_payment")
     def test_retry_monobank_charge_allows_manual_retry_when_auto_renew_is_disabled(self, mock_charge_wallet_payment):
+        self._assert_one_off_retry(mock_charge_wallet_payment, profile_enabled=False)
+
+    @patch("subscriptions.billing.charge_wallet_payment")
+    def test_retry_preserves_disabled_legacy_partner_subscription(self, mock_charge_wallet_payment):
+        self._assert_one_off_retry(mock_charge_wallet_payment, profile_enabled=True)
+
+    def _assert_one_off_retry(self, mock_charge_wallet_payment, *, profile_enabled):
         now = timezone.now()
         Subscription.objects.create(
             user=self.telegram_user,
@@ -1373,7 +1390,7 @@ class SubscriptionFlowTests(TestCase):
             card_token="renew-token",
             masked_pan="444455******1111",
             status=BillingProfile.Status.FAILED,
-            auto_renew_enabled=False,
+            auto_renew_enabled=profile_enabled,
         )
         mock_charge_wallet_payment.return_value = {
             "invoiceId": "retry-manual-disabled-1",
@@ -1393,7 +1410,9 @@ class SubscriptionFlowTests(TestCase):
         self.assertEqual(payment.kind, Payment.Kind.RETRY)
         self.assertEqual(payment.status, Payment.Status.PAID)
         self.assertEqual(subscription.status, Subscription.Status.ACTIVE)
-        self.assertTrue(profile.auto_renew_enabled)
+        self.assertFalse(profile.auto_renew_enabled)
+        self.assertFalse(subscription.auto_renew)
+        self.assertIsNone(subscription.next_charge_at)
         mock_charge_wallet_payment.assert_called_once()
 
     @override_settings(TELEGRAM_BOT_TOKEN="test-token")

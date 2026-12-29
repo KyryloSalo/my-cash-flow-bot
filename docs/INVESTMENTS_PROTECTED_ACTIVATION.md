@@ -1,5 +1,37 @@
 # Protected Vydno Investments activation
 
+## Ordinary client portfolios
+
+The application enables real portfolios when the service explicitly receives
+`DOMAIN=vydno.capital` with Django debug off. The fallback domain alone does
+not enable the feature. To disable it, set `INVESTMENTS_REAL_ENABLED=false`
+in the admin service environment and restart the service, or use the standard
+release rollback. Both preserve existing portfolios. The two-tester workflow
+below only manages demo access. An ordinary launch opens the portfolio when
+the new access check succeeds. Finance links, settings, billing and family
+invitations keep their own destinations.
+
+When enabled, the existing Investments entry and API serve the current PWA
+profile, including for the two testers. Active accounts can confirm writes.
+Grace accounts can only read. The server selects the personal or family scope.
+Changing sessions, family, role or access invalidates the old view and its
+forms. Tax profiles, background reports and stored report files stay closed.
+No data copy, conversion of demo trades or balance backfill is needed.
+
+Before promotion, check a new and a returning account, compare personal and
+family balances, and verify the disabled state. To withdraw real access, turn
+the real flag off through the same protected process. Check demo grants
+separately, since the previous demo gate then applies again. Preserve both
+ledgers and reconcile any confirmed writes.
+
+Local acceptance uses isolated PostgreSQL fixtures, Chromium and WebKit.
+
+```sh
+python -I -B -X utf8 -u ops/monitor_ui_acceptance.py miniapp.test_real_portfolios miniapp.real_portfolio_browser
+```
+
+## Two personal demo grants
+
 This operation manages two personal demo grants on the ordinary Vydno PWA. The workflow runs only from current `main`, requires protected `production` approval, and verifies the deployed SHA and running admin container. It does not replace the deploy flow, change legacy access or touch real accounts.
 
 1. Release this change through the normal approved production deployment. Leave `INVESTMENTS_CANARY_ENABLED` off: that flag is reserved for the existing environment-configured cohort.

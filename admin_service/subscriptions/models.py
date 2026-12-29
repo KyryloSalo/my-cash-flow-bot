@@ -320,7 +320,8 @@ class BillingConsent(models.Model):
             models.CheckConstraint(
                 condition=(
                     models.Q(bind_amount_minor__gt=0)
-                    & models.Q(trial_days__gt=0)
+                    & (models.Q(trial_days__gt=0)
+                       | models.Q(trial_days=0, offer_id__in=("recovery_30d_199uah", "card_rebind")))
                     & models.Q(renewal_amount_minor__gt=0)
                     & models.Q(renewal_period_days__gt=0)
                 ),

@@ -1,4 +1,4 @@
-"""Private demo-only references. Creation is performed under the scope lock."""
+"""Inline CAPITAL references. Creation is performed under the scope lock."""
 import re
 from uuid import UUID
 from .money import DomainError, iso_date, decimal_value
@@ -58,9 +58,11 @@ def validate_private_fields(scope, command):
     data = command.get('data', {})
     if command.get('action') != 'event':
         return
-    if ('new_instrument' in data or 'price_estimate' in data) and not scope.is_demo:
+    from .portfolio_context import real_selected
+    enabled = scope.is_demo or real_selected()
+    if ('new_instrument' in data or 'price_estimate' in data) and not enabled:
         raise DomainError('canary_only', 'Ця дія доступна лише в тестовому портфелі.')
-    if not scope.is_demo:
+    if not enabled:
         return
     if command.get('event_id'):
         try:

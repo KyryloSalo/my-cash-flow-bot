@@ -1,4 +1,6 @@
 <section class="screen inv-screen" data-screen="investments" id="investmentsApp"
+  {% if portfolio_context %}data-portfolio-context="{{ portfolio_context }}"{% else %}data-investments-demo{% endif %}
+  {% if portfolio_read_only %}data-portfolio-read-only="true"{% endif %}
   data-tax-enabled="{{ investments_tax_internal_enabled|yesno:'true,false' }}"
   data-state-url="{% url 'miniapp:investment-state' %}"
   data-binance-search-url="/app/api/investments/binance/search/"

@@ -29,6 +29,8 @@ from users.models import TelegramUser, UserAdminState
     INVESTMENTS_CANARY_ACTIVATION_DISABLED=False,
 )
 class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
+    fixture_user_ids = (90101, 90102, 90103)
+
     @classmethod
     def setUpClass(cls):
         from investments.tests.finance_fixtures import ensure_finance_schema
@@ -38,7 +40,7 @@ class CanaryModeBrowserAcceptance(StaticLiveServerTestCase):
     def setUp(self):
         now = timezone.now()
         self.users = []
-        for uid in (90101, 90102, 90103):
+        for uid in self.fixture_user_ids:
             user = TelegramUser.objects.create(tg_user_id=uid, lang='uk', base_currency='UAH',
                 onboarding_completed=True, onboarding_version=3, start_date=timezone.localdate()-timedelta(days=30))
             Subscription.objects.create(user=user, status='active', source='system', started_at=now, expires_at=now+timedelta(days=7))
