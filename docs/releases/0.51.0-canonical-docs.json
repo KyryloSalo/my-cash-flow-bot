@@ -3346,16 +3346,16 @@
     {
       "path": "docs/MINI_APP_API_SPEC.md",
       "base_sha256": "4a1958386b42db91096b44fbfc2346a43940b71ed4e93e7c5cebd53c60bd1f98",
-      "expected_sha256": "8988838745279e227f1cbe02729e6765cb40272b64c9b91940408218bbe9ca80",
+      "expected_sha256": "680608dc7e45f16967ae0e43d12da6ac4f31fddbc1bdd4f41d82cdc2f7e1835b",
       "replacements": [
         {
           "old": "### Release 0.50.1 — private CAPITAL asset chart",
-          "new": "### Release 0.51.0 — PWA entry and consent\n\nEntitled clients start in their own Investments portfolio. Direct links keep their destinations and Finance remains available. Existing accounts, family roles, demo separation and transaction confirmation remain in force. A new client sets up and reviews an account in two screens, then can add an asset or import a statement.\n\nBefore checkout the PWA sends the displayed terms, including the current charge, trial length, renewal amount, date and renewal status. Both consent creation and billing validate the snapshot. Changed terms return HTTP 409 and require a fresh review. A paid retry requires a confirmed amount of 19900 minor units and a stable intent key. The server records first_investment_confirmed and the client records portfolio_opened. Neither event carries a transaction amount.\n\n### Release 0.50.1 — private CAPITAL asset chart"
+          "new": "### Release 0.51.0 — PWA entry and consent\n\nEntitled clients start in their own Investments portfolio. Direct links keep their destinations and Finance remains available. Existing accounts, family roles, demo separation and transaction confirmation remain in force. A new client sets up and reviews an account in two screens, then can add an asset or import a statement.\n\nBefore checkout the PWA sends the displayed terms, including the current charge, trial length, renewal amount and renewal status. Card replacement includes the scheduled date when available. During trial activation and recovery the client displays an estimated date based on payment today. Both consent creation and billing validate the snapshot. Changed terms return HTTP 409 and require a fresh review. A paid retry requires a confirmed amount of 19900 minor units and a stable intent key. The server records first_investment_confirmed and the client records portfolio_opened. Neither event carries a transaction amount.\n\n### Release 0.50.1 — private CAPITAL asset chart"
         }
       ],
       "guards": {
         "base_bytes": 45006,
-        "expected_bytes": 45850,
+        "expected_bytes": 46004,
         "max_growth_bytes": 8192,
         "utf8_bom": false,
         "newline": "LF",
