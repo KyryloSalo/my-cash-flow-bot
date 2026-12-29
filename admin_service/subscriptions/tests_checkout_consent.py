@@ -41,6 +41,7 @@ class PaidConsentHookTests(SimpleTestCase):
     ) -> None:
         partner_claim_filter.return_value.first.return_value = None
         subscription_filter.return_value.exists.return_value = False
+        subscription_filter.return_value.order_by.return_value.first.return_value = None
         first_renewal_at = datetime(2026, 10, 16, tzinfo=timezone.utc)
         subscription = SimpleNamespace(next_charge_at=first_renewal_at)
         apply_subscription_state.return_value = subscription

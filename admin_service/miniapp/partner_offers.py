@@ -36,8 +36,11 @@ def public_partner_offer(*, link=None, claim=None, acquisition=None):
     return None
 
 
-def partner_offer_for_user(*, user):
-    claim = PartnerTrialClaim.objects.filter(user_id=user.tg_user_id).first()
+def partner_offer_for_user(*, user, pending_only=False):
+    claims = PartnerTrialClaim.objects.filter(user_id=user.tg_user_id)
+    if pending_only:
+        claims = claims.filter(activated_at__isnull=True)
+    claim = claims.first()
     return public_partner_offer(claim=claim) if claim is not None else None
 
 

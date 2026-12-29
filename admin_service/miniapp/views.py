@@ -168,7 +168,7 @@ from miniapp.operator_hub import (
     update_operator_user_status,
 )
 from subscriptions.billing import BILLING_BOT_URL, build_bind_invoice, build_recovery_invoice, cancel_auto_renew, retry_monobank_charge
-from subscriptions.consent import attach_consent_to_payment_id, get_billing_consent_for_user
+from subscriptions.consent import attach_consent_to_payment_id, checkout_kind, checkout_snapshot, get_billing_consent_for_user
 from subscriptions.models import Plan
 from subscriptions.monobank import MonobankAPIError
 from subscriptions.trial_recovery import record_trial_offer_event
@@ -1989,7 +1989,20 @@ def onboarding(request: HttpRequest) -> JsonResponse:
     result = _onboarding_user_or_response(request)
     if isinstance(result, JsonResponse):
         return result
-    return _json_ok({"onboarding": onboarding_status(result)})
+    status = onboarding_status(result)
+    if not status["completed"]:
+        # Never resume another login's setup or an expired confirmation.
+        drafts = _session_drafts(request, ONBOARDING_DRAFTS_SESSION_KEY)
+        if drafts:
+            draft_id, entry = next(reversed(drafts.items()))
+            if (entry.get("identity_scope") == _identity_scope_binding(result)
+                    and entry.get("status") == "draft" and DraftAction.objects.filter(
+                        tg_user_id=result.tg_user_id, operation="onboarding_complete", draft_id=draft_id,
+                        status="draft", expires_at__gt=timezone.now(),
+                        payload_hash=_draft_entry_fingerprint(entry),
+                    ).exists()):
+                status["pending_draft"] = entry["draft"]
+    return _json_ok({"onboarding": status})
 
 
 @csrf_exempt
@@ -2065,13 +2078,7 @@ def _settings_payload(user: TelegramUser) -> dict[str, object]:
 
 
 def _billing_recovery_checkout_needed(access: dict[str, object]) -> bool:
-    if str(access.get("access_scope") or "") != "paywall":
-        return False
-    has_history = any(
-        access.get(key)
-        for key in ("subscription_status", "expires_at", "next_charge_at", "grace_expires_at")
-    )
-    return has_history and str(access.get("billing_access_mode") or "") in {"read_only", "blocked"}
+    return checkout_kind(access) == "recovery"
 
 
 @require_GET
@@ -2261,9 +2268,7 @@ def settings_savings(request: HttpRequest) -> JsonResponse:
     return _json_ok(_settings_payload(result))
 
 
-@csrf_exempt
 @require_POST
-@db_transaction.atomic
 def billing_action(request: HttpRequest) -> JsonResponse:
     result = _get_session_user_or_response(request)
     if isinstance(result, JsonResponse):
@@ -2273,57 +2278,83 @@ def billing_action(request: HttpRequest) -> JsonResponse:
     consent_id = str(payload.get("consent_id") or "").strip()
     access = resolve_access(result)
     try:
+        if action in {"bind", "retry"} and access.get("access_scope") == "family_full":
+            raise MiniAppTransactionError("family_covered", "Family access is already covered.", status=409)
         if action == "bind":
-            if not consent_id:
-                raise FunnelValidationError(
-                    "billing_consent_required",
-                    "Accept the current billing terms before opening checkout.",
+            with db_transaction.atomic():
+                if not consent_id:
+                    raise FunnelValidationError(
+                        "billing_consent_required",
+                        "Accept the current billing terms before opening checkout.",
+                    )
+                TelegramUser.objects.select_for_update().get(pk=result.pk)
+                consent = get_billing_consent_for_user(consent_id=consent_id, user=result)
+                if consent.payment_id is not None:
+                    raise FunnelValidationError("billing_consent_consumed",
+                        "This consent already has a checkout; refresh billing status.", status=409)
+                # The owner, mode and duration can change while the form is open.
+                access = resolve_access(result)
+                kind = checkout_kind(access)
+                shown = consent.acquisition_snapshot.get("checkout")
+                if shown != checkout_snapshot(access):
+                    raise FunnelValidationError("billing_terms_changed", "Refresh billing terms before payment.", status=409)
+                expected = {"recovery": "recovery_30d_199uah", "rebind": "card_rebind"}.get(kind)
+                days = shown["trial_days"]
+                if (access.get("access_scope") == "family_full"
+                        or (expected and consent.offer_id != expected)
+                        or (not expected and (consent.trial_days != days
+                            or bool(access.get("partner_trial")) != consent.offer_id.startswith("partner_link:")))):
+                    raise FunnelValidationError("billing_terms_changed", "Refresh billing terms before payment.", status=409)
+                if is_canary_user(result):
+                    from subscriptions.canary import init_canary_bind
+                    plan = Plan.objects.filter(slug="solo").first()
+                    if plan is None:
+                        raise ValueError("Canary plan unavailable.")
+                    canary = init_canary_bind(user=result, consent_id=consent_id, plan=plan)
+                    response = {"action": "bind", "action_url": canary.page_url, "trial_days": 0, "trial_granted": False}
+                    response["settings"] = _settings_payload(result)
+                    return _json_ok(response)
+                if _billing_recovery_checkout_needed(access):
+                    invoice = build_recovery_invoice(user_id=result.tg_user_id)
+                    action_name = "recovery"
+                else:
+                    mode = "rebind" if bool(access.get("has_card")) else "bind"
+                    invoice = build_bind_invoice(
+                        user_id=result.tg_user_id,
+                        trial_days=max(int(access.get("promo_trial_days") or access.get("trial_days") or 30), 1),
+                        mode=mode,
+                        promo_code=str(access.get("promo_code") or ""),
+                    )
+                    action_name = mode
+                attach_consent_to_payment_id(
+                    consent_id=consent_id,
+                    user=result,
+                    payment_id=int(invoice["payment_id"]),
                 )
-            TelegramUser.objects.select_for_update().get(pk=result.pk)
-            consent = get_billing_consent_for_user(consent_id=consent_id, user=result)
-            if consent.payment_id is not None:
-                raise FunnelValidationError("billing_consent_consumed",
-                    "This consent already has a checkout; refresh billing status.", status=409)
-            if is_canary_user(result):
-                from subscriptions.canary import init_canary_bind
-                plan = Plan.objects.filter(slug="solo").first()
-                if plan is None:
-                    raise ValueError("Canary plan unavailable.")
-                canary = init_canary_bind(user=result, consent_id=consent_id, plan=plan)
-                response = {"action": "bind", "action_url": canary.page_url, "trial_days": 0, "trial_granted": False}
-                response["settings"] = _settings_payload(result)
-                return _json_ok(response)
-            if _billing_recovery_checkout_needed(access):
-                invoice = build_recovery_invoice(user_id=result.tg_user_id)
-                action_name = "recovery"
-            else:
-                mode = "rebind" if bool(access.get("has_card")) else "bind"
-                invoice = build_bind_invoice(
-                    user_id=result.tg_user_id,
-                    trial_days=max(int(access.get("promo_trial_days") or access.get("trial_days") or 30), 1),
-                    mode=mode,
-                    promo_code=str(access.get("promo_code") or ""),
-                )
-                action_name = mode
-            attach_consent_to_payment_id(
-                consent_id=consent_id,
-                user=result,
-                payment_id=int(invoice["payment_id"]),
-            )
-            response: dict[str, object] = {
-                "action": action_name,
-                "action_url": str(invoice.get("page_url") or ""),
-                "trial_days": int(invoice.get("trial_days") or 0),
-                "trial_granted": bool(invoice.get("trial_granted")),
-            }
+                response: dict[str, object] = {
+                    "action": action_name,
+                    "action_url": str(invoice.get("page_url") or ""),
+                    "trial_days": int(invoice.get("trial_days") or 0),
+                    "trial_granted": bool(invoice.get("trial_granted")),
+                }
         elif action == "retry":
-            if not bool(access.get("has_card")):
+            if not bool(access.get("can_retry", access.get("has_card"))):
                 raise MiniAppTransactionError("card_not_bound", "Link a card before retrying the payment.")
             pending_url = str(access.get("last_action_url") or "").strip()
             if _billing_recovery_checkout_needed(access) and pending_url:
                 response = {"action": "confirm_payment", "action_url": pending_url}
             else:
-                charge = retry_monobank_charge(user_id=result.tg_user_id)
+                # A paid retry writes its own durable intent before contacting the provider.
+                key = str(payload.get("intent_key") or "")
+                try:
+                    intent = uuid.UUID(key)
+                except ValueError:
+                    raise MiniAppTransactionError("billing_confirmation_required", "Confirm the current amount.", status=409)
+                if (payload.get("confirmed") is not True
+                        or payload.get("amount_minor") != settings.MONO_RENEWAL_AMOUNT
+                        or payload.get("terms_version") != "2026-12-29"):
+                    raise MiniAppTransactionError("billing_terms_changed", "Refresh billing terms before payment.", status=409)
+                charge = retry_monobank_charge(user_id=result.tg_user_id, intent_key="pwa_" + intent.hex)
                 response = {
                     "action": "retry",
                     "action_url": str(charge.get("action_url") or ""),
@@ -3164,14 +3195,13 @@ def debt_cancel(request: HttpRequest) -> JsonResponse:
 @require_GET
 def dashboard_entry(request: HttpRequest) -> JsonResponse:
     """Recheck navigation on resume without rebuilding or resetting the dashboard."""
-    from miniapp.investments_canary_boundary import dashboard_entry_url
+    from miniapp.investments_canary_boundary import dashboard_entry as portfolio_entry
 
     authorized = _authorized_user_or_blocked(request)
     if isinstance(authorized, JsonResponse):
         return authorized
     user, _access = authorized
-    url = dashboard_entry_url(request, user)
-    response = _json_ok({"investments_entry_url": url} if url else {})
+    response = _json_ok(portfolio_entry(request, user, _access))
     patch_vary_headers(response, ["Cookie"])
     return response
 
@@ -3195,12 +3225,12 @@ def bootstrap(request: HttpRequest) -> JsonResponse:
             status=400,
         )
     payload = build_bootstrap(user, period, access=access)
-    from miniapp.investments_canary_boundary import dashboard_entry_url
+    from miniapp.investments_canary_boundary import dashboard_entry as portfolio_entry
 
-    entry_url = dashboard_entry_url(request, user)
-    if entry_url is None:
+    entry = portfolio_entry(request, user, access)
+    if not entry:
         return _json_ok(payload)
-    response = _json_ok({**payload, "investments_entry_url": entry_url})
+    response = _json_ok({**payload, **entry})
     response["Cache-Control"] = "private, no-store"
     patch_vary_headers(response, ["Cookie"])
     return response

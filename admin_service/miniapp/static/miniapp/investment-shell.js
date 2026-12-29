@@ -23,7 +23,9 @@
   });
   let showScreen, mounting, root, dialog;
   let generation = 0, financeScreen = 'overview', lastTab = 'dashboard';
-  let investing = false, allowed = false, resume = false;
+  let investing = false, allowed = false, resume = false, portfolioStamp = '';
+  const dashboard = byId('dashboardApp');
+  const reconnect = byId('portfolioReconnect');
   const edited = new WeakSet();
 
   function markTab() {
@@ -95,6 +97,11 @@
       fragment.innerHTML = await response.text();
       const screen = fragment.content.firstElementChild;
       if (!screen?.matches('section#investmentsApp') || !allowed) throw new Error('Invalid investment view');
+      if ((screen.dataset.portfolioContext || '') !== portfolioStamp) {
+        dashboard.hidden = true;
+        window.location.reload();
+        throw new Error('Portfolio changed');
+      }
       slot.replaceChildren(screen);
     }
     // Preserve the renderer dependency order; never evaluate fetched HTML as script.
@@ -143,7 +150,10 @@
     try {
       if (!mounting) mounting = mount();
       await mounting;
-      if (current === generation && allowed) showScreen('investments');
+      if (current === generation && allowed) {
+        showScreen('investments');
+        if (portfolioStamp) window.dispatchEvent(new Event('vydno:portfolio-opened'));
+      }
     } catch (_) {
       mounting = null;
       if (current !== generation || !allowed) return;
@@ -154,7 +164,32 @@
     }
   }
 
-  function setAccess(granted, suspended) {
+  function hasPortfolio() {
+    return Boolean(portfolioStamp || byId('investmentsApp')?.dataset.portfolioContext);
+  }
+
+  function suspend() {
+    if (!hasPortfolio()) return false;
+    // Keep the draft in memory behind an inert, invisible view until the server
+    // confirms that the same person still has the same portfolio and role.
+    dashboard.inert = true;
+    dashboard.style.visibility = 'hidden';
+    if (dialog) dialog.style.visibility = 'hidden';
+    return true;
+  }
+
+  function setAccess(granted, suspended, context = '') {
+    const mounted = byId('investmentsApp');
+    if (suspended && suspend()) return;
+    if (granted && ((portfolioStamp && portfolioStamp !== context) ||
+        (mounted && (mounted.dataset.portfolioContext || '') !== context))) {
+      return resetProfile();
+    }
+    portfolioStamp = granted ? context : '';
+    if (reconnect.open) reconnect.close();
+    dashboard.inert = false;
+    dashboard.style.removeProperty('visibility');
+    dialog?.style.removeProperty('visibility');
     allowed = granted;
     switcher.classList.toggle('mode-switch', allowed);
     if (allowed) {
@@ -173,6 +208,19 @@
     styles.forEach(style => style.remove());
   }
 
+  function resetProfile() {
+    // Do not reveal stale finance data, even if only a deep link was mounted.
+    dashboard.hidden = true;
+    setAccess(false, false);
+    window.location.reload();
+  }
+
+  function retryLater() {
+    if (!suspend()) return false;
+    if (!reconnect.open) reconnect.showModal();
+    return true;
+  }
+
   function setup(navigate) {
     showScreen = navigate;
     link.addEventListener('click', event => {
@@ -187,9 +235,16 @@
       ++generation;
       if (investing) showScreen(financeScreen);
     });
-    window.addEventListener('vydno:ready', () => {
-      if (slot.hasAttribute('data-start-investments')) openInvestments();
-    }, {once: true});
   }
-  window.vydnoModes = {setup, beforeScreen, setAccess};
+
+  async function start(context) {
+    if (!allowed) return;
+    const direct = slot.hasAttribute('data-start-investments');
+    if (!direct && !context) return;
+    const params = new URLSearchParams(location.search);
+    if (['screen', 'tab', 'section', 'notification_id', 'account-deletion'].some(key => params.has(key))) return;
+    await openInvestments();
+  }
+  window.vydnoModes = {setup, beforeScreen, setAccess, start, suspend, retryLater, resetProfile,
+    changed: value => Boolean(portfolioStamp && portfolioStamp !== value)};
 }());

@@ -109,6 +109,9 @@ def available_ledger_accounts(user_id, family_id=None):
     return [{"id": a.id, "name": a.label, "currency": a.currency} for a in qs.order_by("id")]
 
 
+LEGACY_ACCOUNT_TYPES = ("investment", "crypto")
+
+
 def legacy_investment_accounts(user_id, family_id=None):
     if demo_selected():
         return []
@@ -118,4 +121,11 @@ def legacy_investment_accounts(user_id, family_id=None):
         qs = qs.filter(tg_user_id=int(user_id), family_id__isnull=True)
     else:
         qs = qs.filter(family_id=int(family_id))
+    from .portfolio_context import real_selected
+    if real_selected():
+        from .models import InvestmentAccount
+        linked = InvestmentAccount.objects.filter(
+            scope__is_demo=False, voided_at__isnull=True, linked_account_id__isnull=False,
+        ).values("linked_account_id")
+        qs = qs.filter(account_type__in=LEGACY_ACCOUNT_TYPES).exclude(pk__in=linked)
     return [{"id": a.id, "name": a.label, "value": a.balance, "currency": a.currency} for a in qs.order_by("id")]

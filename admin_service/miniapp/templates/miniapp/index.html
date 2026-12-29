@@ -450,6 +450,11 @@
       </div>
     </header>
 
+    <dialog id="portfolioReconnect" aria-labelledby="portfolioReconnectTitle">
+      <h2 id="portfolioReconnectTitle">Перевіряємо доступ</h2>
+      <p>Не вдалося підключитися. Введені дані залишаються у цій вкладці.</p>
+      <button type="button" class="primary-action" id="retryPortfolioAccess">Спробувати ще раз</button>
+    </dialog>
     <section id="loadingState" class="loading-state">
       <div class="loading-card">
         <p class="eyebrow">Vydno.Capital</p>
@@ -473,7 +478,7 @@
     </section>
 
     <div id="dashboardApp" hidden>
-      <div id="investmentScreen" data-investments-demo{% if investment_start %} data-start-investments{% endif %}>
+      <div id="investmentScreen" data-investments-capital{% if investment_start %} data-start-investments{% endif %}>
         {% block investment_screen %}{% endblock %}
       </div>
       <p id="investmentNavigationError" role="alert" hidden></p>
@@ -3254,6 +3259,7 @@
           return response.json().catch(function () { return {}; }).then(function (data) {
             if (!response.ok) {
               if (response.status === 401) data = { error: { code: "session_required", message: tr("openFromTelegram") } };
+              if (url === dashboardEntryUrl && response.status === 403) data = { error: { code: "access_blocked" } };
               throw data;
             }
             return data;
@@ -6365,11 +6371,11 @@
       function onboardingCopy() {
         if (activeLocale === "en") {
           return {
-            eyebrow: "Initial setup", stepOneTitle: "Set up your finance space", stepOneText: "Choose the language, base currency, and the date from which you want to track finances.", language: "Interface language", currency: "Base currency", startDate: "Start date", continue: "Continue", privacy: "How we use your data", stepTwoTitle: "Add your first account", stepTwoText: "This can be a bank card, cash, savings, or a credit card. You can add more later.", accountName: "Account name", source: "Source", accountType: "Account type", accountCurrency: "Account currency", openingBalance: "Current balance", creditLimit: "Credit limit", addAccount: "Add another account", review: "Review setup", back: "Back", stepThreeTitle: "Confirm setup", categories: "Default income and expense categories will be created automatically.", confirm: "Confirm and continue", processing: "Saving…", done: "Setup complete. Opening your account…", noAccounts: "Add at least one account.", custom: "Other currency", accountFallback: "Account", sourceMono: "Monobank", sourcePrivat: "PrivatBank", sourceCash: "Cash", sourceOther: "Other"
+            eyebrow: "Initial setup", stepOneTitle: "Your first account", stepOneText: "Start at zero or enter your current balance. You can add more accounts later.", language: "Interface language", currency: "Base currency", startDate: "Start date", privacy: "How we use your data", more: "Account options", accountName: "Account name", source: "Source", accountType: "Account type", accountCurrency: "Account currency", openingBalance: "Current balance", creditLimit: "Credit limit", addAccount: "Add another account", review: "Review", back: "Back", reviewTitle: "Confirm setup", categories: "Default income and expense categories will be created automatically.", confirm: "Confirm", processing: "Saving…", done: "Setup complete. Opening your account…", noAccounts: "Add at least one account.", custom: "Other currency", accountFallback: "Account", sourceMono: "Monobank", sourcePrivat: "PrivatBank", sourceCash: "Cash", sourceOther: "Other"
           };
         }
         return {
-          eyebrow: "Початкове налаштування", stepOneTitle: "Налаштуйте свій фінансовий простір", stepOneText: "Оберіть мову, базову валюту та дату, з якої хочете вести фінанси.", language: "Мова інтерфейсу", currency: "Базова валюта", startDate: "Дата початку обліку", continue: "Продовжити", privacy: "Як ми працюємо з даними", stepTwoTitle: "Додайте перший рахунок", stepTwoText: "Це може бути банківська картка, готівка, накопичення або кредитна картка. Інші рахунки можна додати пізніше.", accountName: "Назва рахунку", source: "Джерело", accountType: "Тип рахунку", accountCurrency: "Валюта рахунку", openingBalance: "Поточний баланс", creditLimit: "Кредитний ліміт", addAccount: "Додати ще рахунок", review: "Перевірити налаштування", back: "Назад", stepThreeTitle: "Підтвердьте налаштування", categories: "Стандартні категорії доходів і витрат будуть створені автоматично.", confirm: "Підтвердити й продовжити", processing: "Зберігаємо…", done: "Налаштування завершено. Відкриваємо кабінет…", noAccounts: "Додайте хоча б один рахунок.", custom: "Інша валюта", accountFallback: "Рахунок", sourceMono: "Monobank", sourcePrivat: "ПриватБанк", sourceCash: "Готівка", sourceOther: "Інший"
+          eyebrow: "Початкове налаштування", stepOneTitle: "Ваш перший рахунок", stepOneText: "Почніть з нуля або вкажіть залишок. Інші рахунки можна додати пізніше.", language: "Мова інтерфейсу", currency: "Базова валюта", startDate: "Дата початку обліку", privacy: "Як ми працюємо з даними", more: "Деталі рахунку", accountName: "Назва рахунку", source: "Джерело", accountType: "Тип рахунку", accountCurrency: "Валюта рахунку", openingBalance: "Поточний баланс", creditLimit: "Кредитний ліміт", addAccount: "Додати ще рахунок", review: "Перевірити", back: "Назад", reviewTitle: "Підтвердьте налаштування", categories: "Стандартні категорії доходів і витрат будуть створені автоматично.", confirm: "Підтвердити", processing: "Зберігаємо…", done: "Налаштування завершено. Відкриваємо кабінет…", noAccounts: "Додайте хоча б один рахунок.", custom: "Інша валюта", accountFallback: "Рахунок", sourceMono: "Monobank", sourcePrivat: "ПриватБанк", sourceCash: "Готівка", sourceOther: "Інший"
         };
       }
 
@@ -6386,8 +6392,8 @@
         const copy = onboardingCopy();
         const baseCurrency = onboardingState.baseCurrency || "UAH";
         return {
-          label: index === 0 ? "Monobank" : copy.accountFallback + " " + String(index + 1),
-          source: index === 0 ? "mono" : "other",
+          label: index === 0 ? copy.accountFallback : copy.accountFallback + " " + String(index + 1),
+          source: "other",
           account_type: "main",
           currency: baseCurrency,
           custom_currency: "",
@@ -6402,7 +6408,7 @@
         const options = onboardingState.status && onboardingState.status.account_options ? onboardingState.status.account_options.currencies : [];
         const values = Array.isArray(options) ? options.slice() : [];
         const base = onboardingState.baseCurrency || "UAH";
-        if (values.indexOf(base) < 0) values.unshift(base);
+        if (base !== "custom" && values.indexOf(base) < 0) values.unshift(base);
         return values;
       }
 
@@ -6414,11 +6420,27 @@
       }
 
       function syncOnboardingAccounts() {
+        const currency = document.getElementById("onboardingBaseCurrency");
+        if (currency) {
+          const previous = onboardingState.baseCurrency;
+          onboardingState.baseCurrency = currency.value;
+          onboardingState.startDate = document.getElementById("onboardingStartDate").value;
+          const custom = document.getElementById("onboardingCustomCurrency");
+          if (custom) onboardingState.customCurrency = custom.value.trim().toUpperCase();
+          for (const account of onboardingState.accounts) {
+            if (account.currency === previous && !account.currencyEdited) {
+              account.currency = currency.value;
+              account.custom_currency = onboardingState.customCurrency;
+            }
+          }
+        }
         document.querySelectorAll(".onboarding-account-card").forEach(function (card) {
           const index = Number(card.dataset.index);
           const account = onboardingState.accounts[index];
           if (!account) return;
+          account.expanded = card.querySelector("details").open;
           card.querySelectorAll("[data-onboarding-field]").forEach(function (field) {
+            if (["currency", "custom_currency"].includes(field.dataset.onboardingField) && !account.currencyEdited) return;
             account[field.dataset.onboardingField] = field.value;
           });
         });
@@ -6442,18 +6464,18 @@
         const interest = account.account_type === "credit" ? '<label class="onboarding-field"><span>' + onboardingEscape(tr("moneyInterest")) + '</span><input data-onboarding-field="monthly_interest_rate" inputmode="decimal" value="' + onboardingEscape(account.monthly_interest_rate || "") + '" placeholder="3,5"><small>' + onboardingEscape(tr("moneyInterestHelp")) + '</small></label>' : "";
         return [
           '<article class="onboarding-account-card" data-index="' + index + '">',
-          '<div class="onboarding-account-heading"><strong>' + onboardingEscape(copy.accountFallback) + " " + String(index + 1) + '</strong>',
-          onboardingState.accounts.length > 1 ? '<button class="onboarding-icon-button" type="button" data-onboarding-remove="' + index + '" aria-label="Remove account">×</button>' : "",
-          "</div>",
+          onboardingState.accounts.length > 1 ? '<div class="onboarding-account-heading"><strong>' + onboardingEscape(copy.accountFallback) + ' ' + (index + 1) + '</strong><button class="onboarding-icon-button" type="button" data-onboarding-remove="' + index + '" aria-label="×">×</button></div>' : "",
           '<div class="onboarding-grid two"><label class="onboarding-field"><span>' + onboardingEscape(copy.accountName) + '</span><input data-onboarding-field="label" value="' + onboardingEscape(account.label) + '" maxlength="80" autocomplete="off"></label>',
-          '<label class="onboarding-field"><span>' + onboardingEscape(copy.source) + '</span><select data-onboarding-field="source">' + sources + "</select></label></div>",
+          '<label class="onboarding-field"><span>' + onboardingEscape(account.account_type === "credit" ? tr(account.balance_input_mode === "net" ? "moneyNetBalance" : "moneyAvailableCredit") : copy.openingBalance) + ' · ' + onboardingEscape(account.currency === "custom" ? account.custom_currency : account.currency) + '</span><input data-onboarding-field="starting_balance" inputmode="decimal" value="' + onboardingEscape(account.starting_balance) + '" placeholder="0"></label></div>',
+          '<details class="onboarding-options"' + (account.expanded || index > 0 || account.account_type === "credit" ? " open" : "") + '><summary>' + onboardingEscape(copy.more) + '</summary>',
+          '<label class="onboarding-field"><span>' + onboardingEscape(copy.source) + '</span><select data-onboarding-field="source">' + sources + "</select></label>",
           '<div class="onboarding-grid two"><label class="onboarding-field"><span>' + onboardingEscape(copy.accountType) + '</span><select data-onboarding-field="account_type">' + types + "</select></label>",
           '<label class="onboarding-field"><span>' + onboardingEscape(copy.accountCurrency) + '</span><select data-onboarding-field="currency">' + currencies + '<option value="custom"' + (account.currency === "custom" ? " selected" : "") + ">" + onboardingEscape(copy.custom) + "</option></select></label></div>",
           customCurrency,
           creditMode,
-          '<label class="onboarding-field"><span>' + onboardingEscape(account.account_type === "credit" ? tr(account.balance_input_mode === "net" ? "moneyNetBalance" : "moneyAvailableCredit") : copy.openingBalance) + '</span><input data-onboarding-field="starting_balance" inputmode="decimal" value="' + onboardingEscape(account.starting_balance) + '" placeholder="0"></label>',
           creditLimit,
           interest,
+          "</details>",
           "</article>"
         ].join("");
       }
@@ -6465,8 +6487,8 @@
           return '<li><strong>' + onboardingEscape(account.label) + '</strong><span>' + onboardingEscape(account.starting_balance) + " " + onboardingEscape(account.currency) + "</span></li>";
         }).join("");
         return [
-          '<div class="onboarding-progress"><span></span><span></span><span class="is-active"></span></div>',
-          '<p class="eyebrow">' + onboardingEscape(copy.eyebrow) + '</p><h1>' + onboardingEscape(copy.stepThreeTitle) + '</h1>',
+          '<div class="onboarding-progress"><span class="is-active"></span><span class="is-active"></span></div>',
+          '<p class="eyebrow">' + onboardingEscape(copy.eyebrow) + '</p><h1>' + onboardingEscape(copy.reviewTitle) + '</h1>',
           '<div class="onboarding-review"><dl><div><dt>' + onboardingEscape(copy.currency) + '</dt><dd>' + onboardingEscape(summary.base_currency) + '</dd></div><div><dt>' + onboardingEscape(copy.startDate) + '</dt><dd>' + onboardingEscape(summary.start_date) + '</dd></div></dl>',
           '<ul>' + accountLines + '</ul><p class="onboarding-note">' + onboardingEscape(copy.categories) + '</p></div>',
           '<div class="onboarding-actions"><button class="secondary-action" type="button" data-onboarding-back>' + onboardingEscape(copy.back) + '</button><button class="primary-action" type="button" data-onboarding-confirm' + (onboardingState.busy ? " disabled" : "") + '>' + onboardingEscape(onboardingState.busy ? copy.processing : copy.confirm) + "</button></div>"
@@ -6502,36 +6524,37 @@
         const content = document.getElementById("onboardingContent");
         if (!content) return;
         const copy = onboardingCopy();
-        let markup = '<header class="onboarding-header"><div class="onboarding-brand">Vydno.<span>Capital</span></div><span>1/3</span></header>';
+        let markup = '<header class="onboarding-header"><div class="onboarding-brand">Vydno.<span>Capital</span></div><span>' + onboardingState.step + '/2</span></header>';
         if (onboardingState.step === 1) {
           const currency = onboardingState.baseCurrency;
           const currencyOptions = onboardingCurrencies().map(function (value) {
             return '<option value="' + onboardingEscape(value) + '"' + (currency === value ? " selected" : "") + ">" + onboardingEscape(value) + "</option>";
           }).join("");
           markup += [
-            '<div class="onboarding-progress"><span class="is-active"></span><span></span><span></span></div>',
+            '<div class="onboarding-progress"><span class="is-active"></span><span></span></div>',
             '<p class="eyebrow">' + onboardingEscape(copy.eyebrow) + '</p><h1>' + onboardingEscape(copy.stepOneTitle) + '</h1><p class="onboarding-lead">' + onboardingEscape(copy.stepOneText) + '</p>',
             '<p class="onboarding-note" id="onboardingPartnerOffer" aria-live="polite" hidden></p>',
             '<div class="onboarding-section"><span class="onboarding-label">' + onboardingEscape(copy.language) + '</span><div class="onboarding-language"><button type="button" data-onboarding-lang="uk" class="' + (activeLocale === "uk" ? "is-active" : "") + '">Українська</button><button type="button" data-onboarding-lang="en" class="' + (activeLocale === "en" ? "is-active" : "") + '">English</button></div></div>',
             '<div class="onboarding-grid two"><label class="onboarding-field"><span>' + onboardingEscape(copy.currency) + '</span><select id="onboardingBaseCurrency">' + currencyOptions + '<option value="custom"' + (currency === "custom" ? " selected" : "") + ">" + onboardingEscape(copy.custom) + "</option></select></label>",
             '<label class="onboarding-field"><span>' + onboardingEscape(copy.startDate) + '</span><input id="onboardingStartDate" type="date" value="' + onboardingEscape(onboardingState.startDate) + '"></label></div>',
             currency === "custom" ? '<label class="onboarding-field"><span>' + onboardingEscape(copy.custom) + '</span><input id="onboardingCustomCurrency" value="' + onboardingEscape(onboardingState.customCurrency) + '" maxlength="10" autocomplete="off"></label>' : "",
-            '<a class="onboarding-privacy" href="' + onboardingEscape(privacyPolicyUrl) + '" target="_blank" rel="noopener noreferrer">' + onboardingEscape(copy.privacy) + "</a>",
-            '<div class="onboarding-actions single"><button class="primary-action" type="button" data-onboarding-next>' + onboardingEscape(copy.continue) + "</button></div>"
-          ].join("");
-        } else if (onboardingState.step === 2) {
-          markup += [
-            '<div class="onboarding-progress"><span class="is-active"></span><span class="is-active"></span><span></span></div>',
-            '<p class="eyebrow">' + onboardingEscape(copy.eyebrow) + '</p><h1>' + onboardingEscape(copy.stepTwoTitle) + '</h1><p class="onboarding-lead">' + onboardingEscape(copy.stepTwoText) + '</p>',
             '<div class="onboarding-accounts">' + onboardingState.accounts.map(function (account, index) { return onboardingAccountMarkup(account, index, copy); }).join("") + "</div>",
             '<button class="secondary-action onboarding-add" type="button" data-onboarding-add>+ ' + onboardingEscape(copy.addAccount) + '</button>',
-            '<div class="onboarding-actions"><button class="secondary-action" type="button" data-onboarding-back>' + onboardingEscape(copy.back) + '</button><button class="primary-action" type="button" data-onboarding-review' + (onboardingState.busy ? " disabled" : "") + '>' + onboardingEscape(onboardingState.busy ? copy.processing : copy.review) + "</button></div>"
+            '<div class="onboarding-actions single"><button class="primary-action" type="button" data-onboarding-review' + (onboardingState.busy ? " disabled" : "") + '>' + onboardingEscape(onboardingState.busy ? copy.processing : copy.review) + "</button></div>",
+            '<a class="onboarding-privacy" href="' + onboardingEscape(privacyPolicyUrl) + '" target="_blank" rel="noopener noreferrer">' + onboardingEscape(copy.privacy) + "</a>"
           ].join("");
         } else {
           markup += onboardingReviewMarkup(copy);
         }
         markup += '<p class="form-status ' + onboardingEscape(onboardingState.tone) + '"' + (onboardingState.message ? "" : " hidden") + ' aria-live="polite">' + onboardingEscape(onboardingState.message) + "</p>";
+        const changedStep = content.dataset.step !== String(onboardingState.step);
+        content.dataset.step = String(onboardingState.step);
         content.innerHTML = markup;
+        if (changedStep) {
+          document.getElementById("onboardingShell").scrollTop = 0;
+          window.scrollTo(0, 0);
+        }
+        if (onboardingState.busy) content.querySelectorAll("button,input,select").forEach(field => field.disabled = true);
         renderRegistrationPartnerOffer();
         bindOnboardingEvents();
       }
@@ -6544,29 +6567,25 @@
       function bindOnboardingEvents() {
         const copy = onboardingCopy();
         document.querySelectorAll("[data-onboarding-lang]").forEach(function (button) {
-          button.addEventListener("click", function () { setLocale(button.dataset.onboardingLang); renderOnboarding(); });
+          button.addEventListener("click", function () { syncOnboardingAccounts();
+            const first = onboardingState.accounts[0];
+            const generic = first && first.label === copy.accountFallback;
+            setLocale(button.dataset.onboardingLang);
+            if (generic) first.label = onboardingCopy().accountFallback;
+            renderOnboarding(); });
         });
-        const next = document.querySelector("[data-onboarding-next]");
-        if (next) next.addEventListener("click", function () {
-          const currency = document.getElementById("onboardingBaseCurrency");
-          const custom = document.getElementById("onboardingCustomCurrency");
-          const startDate = document.getElementById("onboardingStartDate");
-          onboardingState.baseCurrency = currency ? currency.value : onboardingState.baseCurrency;
-          onboardingState.customCurrency = custom ? custom.value.trim().toUpperCase() : onboardingState.customCurrency;
-          onboardingState.startDate = startDate ? startDate.value : onboardingState.startDate;
-          if (onboardingState.baseCurrency === "custom") onboardingState.baseCurrency = onboardingState.customCurrency;
-          if (!onboardingState.baseCurrency || !onboardingState.startDate) {
-            setOnboardingMessage(copy.currency + " / " + copy.startDate, "error");
-            renderOnboarding();
-            return;
-          }
-          if (!onboardingState.accounts.length) onboardingState.accounts.push(onboardingDefaultAccount(0));
-          onboardingState.step = 2;
-          setOnboardingMessage("", "");
+        document.getElementById("onboardingBaseCurrency")?.addEventListener("change", () => {
+          syncOnboardingAccounts();
           renderOnboarding();
+        });
+        document.getElementById("onboardingStartDate")?.addEventListener("click", event => {
+          try { event.currentTarget.showPicker?.(); } catch { /* Native date control takes over. */ }
         });
         document.querySelectorAll(".onboarding-account-card [data-onboarding-field]").forEach(function (field) {
           field.addEventListener("change", function () {
+            if (["currency", "custom_currency"].includes(field.dataset.onboardingField)) {
+              onboardingState.accounts[Number(field.closest(".onboarding-account-card").dataset.index)].currencyEdited = true;
+            }
             syncOnboardingAccounts();
             if (field.dataset.onboardingField === "credit_limit") {
               const card = field.closest(".onboarding-account-card");
@@ -6584,7 +6603,7 @@
               const card = field.closest(".onboarding-account-card");
               const account = onboardingState.accounts[Number(card.dataset.index)];
               const defaults = { mono: "Monobank", privat: "PrivatBank", cash: copy.sourceCash, other: "" };
-              if (account && defaults[account.source] && (!account.label || /^(Monobank|PrivatBank|Готівка|Cash|Рахунок \d+|Account \d+)$/i.test(account.label))) account.label = defaults[account.source];
+              if (account && defaults[account.source] && (!account.label || /^(Monobank|PrivatBank|Готівка|Cash|Рахунок|Account|Рахунок \d+|Account \d+)$/i.test(account.label))) account.label = defaults[account.source];
               renderOnboarding();
             }
           });
@@ -6605,14 +6624,14 @@
         const confirm = document.querySelector("[data-onboarding-confirm]");
         if (confirm) confirm.addEventListener("click", confirmOnboardingDraft);
         document.querySelectorAll("[data-onboarding-back]").forEach(function (button) {
-          button.addEventListener("click", function () { onboardingState.step = onboardingState.step === 3 ? 2 : 1; onboardingState.draft = null; setOnboardingMessage("", ""); renderOnboarding(); });
+          button.addEventListener("click", function () { onboardingState.step = 1; onboardingState.draft = null; setOnboardingMessage("", ""); renderOnboarding(); });
         });
       }
 
       function onboardingPayload() {
         return {
           lang: activeLocale,
-          base_currency: onboardingState.baseCurrency,
+          base_currency: onboardingState.baseCurrency === "custom" ? onboardingState.customCurrency : onboardingState.baseCurrency,
           start_date: onboardingState.startDate,
           accounts: onboardingState.accounts.map(function (account) {
             return {
@@ -6633,18 +6652,24 @@
       }
 
       function submitOnboardingDraft() {
+        if (onboardingState.busy) return;
         syncOnboardingAccounts();
+        if (!onboardingPayload().base_currency || !onboardingState.startDate) {
+          setOnboardingMessage(onboardingCopy().currency + " / " + onboardingCopy().startDate, "error");
+          renderOnboarding();
+          return;
+        }
         if (!onboardingState.accounts.length) { setOnboardingMessage(onboardingCopy().noAccounts, "error"); renderOnboarding(); return; }
         onboardingState.busy = true;
         setOnboardingMessage("", "");
         renderOnboarding();
         postJson(onboardingDraftUrl, onboardingPayload())
-          .then(function (payload) { onboardingState.draft = payload.draft; onboardingState.step = 3; onboardingState.busy = false; renderOnboarding(); })
+          .then(function (payload) { onboardingState.draft = payload.draft; onboardingState.step = 2; onboardingState.busy = false; renderOnboarding(); })
           .catch(function (errorPayload) { onboardingState.busy = false; setOnboardingMessage(errorMessage(errorPayload), "error"); renderOnboarding(); });
       }
 
       function confirmOnboardingDraft() {
-        if (!onboardingState.draft || !onboardingState.draft.draft_id) return;
+        if (onboardingState.busy || !onboardingState.draft?.draft_id) return;
         onboardingState.busy = true;
         renderOnboarding();
         postJson(onboardingConfirmUrl, { draft_id: onboardingState.draft.draft_id, idempotency_key: makeIdempotencyKey() })
@@ -6654,14 +6679,8 @@
             if (shell) shell.hidden = true;
             const appRoot = document.querySelector("main.app");
             if (appRoot) appRoot.style.visibility = "";
-            return loadLiveDashboard().then(function () {
-              if (activationModalOpen) return null;
-              return loadSettingsOptions().then(function (settingsPayload) {
-                if (showCourseBonusNudge(settingsPayload)) return null;
-                if (!showCardBindingNudge(settingsPayload)) return maybeShowInstallNudge(false);
-                return null;
-              });
-            });
+            // The dashboard already resolves the paywall, course bonus and install prompt.
+            return loadLiveDashboard();
           })
           .catch(function (errorPayload) { onboardingState.busy = false; setOnboardingMessage(errorMessage(errorPayload), "error"); renderOnboarding(); });
       }
@@ -6676,8 +6695,19 @@
           onboardingState.startDate = status.defaults && status.defaults.start_date ? status.defaults.start_date : todayIso();
           if (status.completed) return false;
           onboardingState.step = 1;
-          onboardingState.accounts = [];
-          onboardingState.draft = null;
+          onboardingState.draft = status.pending_draft || null;
+          onboardingState.accounts = [onboardingDefaultAccount(0)];
+          if (onboardingState.draft) {
+            const pending = onboardingState.draft;
+            setLocale(pending.lang);
+            onboardingState.baseCurrency = pending.base_currency;
+            onboardingState.startDate = pending.start_date;
+            onboardingState.accounts = pending.accounts.map(({account}, index) => ({
+              ...onboardingDefaultAccount(index), ...account, account_type: account.requested_account_type || account.account_type,
+              balance_input_mode: "net", currencyEdited: account.currency !== pending.base_currency
+            }));
+            onboardingState.step = 2;
+          }
           onboardingState.busy = false;
           setOnboardingMessage("", "");
           const shell = document.getElementById("onboardingShell");
@@ -8169,22 +8199,43 @@
         return copy.blocked;
       }
 
+      let displayedBillingTerms = null;
+      let displayedBindingTerms = null;
+
       function billingConsentText(access) {
-        const trialDays = Number(access.promo_trial_days || access.trial_days || 30);
+        const terms = access.checkout_terms || {};
+        const trialDays = Number(terms.trial_days || access.promo_trial_days || access.trial_days || 30);
         const bindAmount = access.bind_amount_label || "1 грн";
-        const monthlyPrice = access.monthly_price_label || "499 грн";
+        const monthlyPrice = access.monthly_price_label || "199 грн";
         const renewalDays = Number(access.renewal_period_days || 30);
-        if (access.partner_trial) {
+        if (terms.kind ? terms.partner : access.partner_trial) {
           return activeLocale === "en"
             ? "I agree to the " + bindAmount + " card verification charge. My " + String(trialDays) + " days start only after successful card binding. Automatic renewal is off."
             : "Погоджуюсь на списання " + bindAmount + " для перевірки картки. Мої " + String(trialDays) + " днів почнуться лише після успішної прив’язки картки. Автопродовження вимкнене.";
         }
-        if (activeLocale === "en") {
-          return "I agree to a " + bindAmount + " card verification charge now, " + String(trialDays) +
-            " days of access, and automatic renewal at " + monthlyPrice + " every " + String(renewalDays) + " days.";
+        const expired = terms.kind ? terms.kind === "recovery" : access.access_scope === "paywall" &&
+          ["read_only", "blocked"].includes(access.billing_access_mode) &&
+          Boolean(access.subscription_status || access.expires_at || access.next_charge_at || access.grace_expires_at);
+        const rebind = terms.kind ? terms.kind === "rebind" : !expired && Boolean(access.has_card || access.subscription_status || access.expires_at);
+        const english = activeLocale === "en";
+        const due = new Date();
+        due.setDate(due.getDate() + (expired ? renewalDays : trialDays));
+        const date = formatSettingsDate(rebind ? access.next_charge_at || access.expires_at : due.toISOString());
+        const today = expired ? monthlyPrice : bindAmount;
+        const initial = expired
+          ? (english ? "Restore access for " + renewalDays + " days" : "Відновити доступ на " + renewalDays + " днів")
+          : (english ? "Verify my card" : "Перевірити картку");
+        const period = !expired && !rebind ? (english ? " Access for " + trialDays + " days." : " Доступ на " + trialDays + " днів.") : "";
+        const consent = english ? "I agree to pay " + today + " now. " : "Погоджуюсь сплатити " + today + " зараз. ";
+        if (rebind && !(terms.kind ? terms.autorenew : access.auto_renew_enabled && access.next_charge_at)) {
+          return consent + initial + "." + (english ? " No new trial. Automatic renewal stays off."
+            : " Без повторного пробного періоду. Автопродовження залишиться вимкненим.");
         }
-        return "Погоджуюсь на списання " + bindAmount + " зараз для перевірки картки, " + String(trialDays) +
-          " днів доступу та автоматичне поновлення за " + monthlyPrice + " кожні " + String(renewalDays) + " днів.";
+        const next = rebind ? (english ? " Next payment " : " Наступний платіж ") :
+          (english ? " If paid today, the next payment is on " : " Якщо сплатити сьогодні, наступний платіж ");
+        return consent + initial + "." + period + next + date + " — " + monthlyPrice +
+          (english ? " every " + renewalDays + " days. Cancel auto-renewal in Settings before the charge."
+            : " кожні " + renewalDays + " днів. Автопродовження можна вимкнути в налаштуваннях до списання.");
       }
 
       function renderSettings(payload) {
@@ -8278,8 +8329,16 @@
           activationCheck.hidden = !activationPending;
           activationCheck.textContent = activeLocale === "en" ? "Check activation" : "Перевірити активацію";
         }
-        if (el.billingConsentAccepted && el.billingConsentAccepted.closest("label")) el.billingConsentAccepted.closest("label").hidden = activationPending;
-        if (el.billingConsentTerms) el.billingConsentTerms.textContent = billingConsentText(access);
+        const familyCovered = access.access_scope === "family_full";
+        if (el.billingConsentAccepted && el.billingConsentAccepted.closest("label")) el.billingConsentAccepted.closest("label").hidden = activationPending || familyCovered;
+        if (el.billingConsentTerms) {
+          const shown = access.checkout_terms || null;
+          if (el.billingConsentAccepted && JSON.stringify(displayedBillingTerms) !== JSON.stringify(shown)) {
+            el.billingConsentAccepted.checked = false;
+          }
+          displayedBillingTerms = shown;
+          el.billingConsentTerms.textContent = billingConsentText(access);
+        }
         setText("settingsBillingStatus", billingStatusLabel(access, copy));
         setText("settingsBillingCard", access.has_card ? (access.masked_pan || access.card_status_label || copy.active) : copy.noCard);
         const renewalDate = access.next_charge_at || access.expires_at;
@@ -8287,17 +8346,17 @@
         setText("settingsBillingMessage", access.billing_banner || access.entry_message || "");
         if (el.billingBind) {
           el.billingBind.textContent = access.recommended_action === "resume_subscription" ? copy.restore : (access.has_card ? copy.rebind : copy.bind);
-          el.billingBind.hidden = activationPending;
+          el.billingBind.hidden = activationPending || familyCovered;
           el.billingBind.disabled = settingsState.busy || !el.billingConsentAccepted || !el.billingConsentAccepted.checked;
         }
         if (el.billingContinue) {
-          el.billingContinue.hidden = (activationPending && access.recommended_action !== "continue_payment") || !access.last_action_url;
+          el.billingContinue.hidden = familyCovered || (activationPending && access.recommended_action !== "continue_payment") || !access.last_action_url;
           el.billingContinue.textContent = copy.continuePayment;
           el.billingContinue.disabled = settingsState.busy;
         }
         if (el.billingRetry) {
-          el.billingRetry.hidden = activationPending || !(access.has_card && (access.mode !== "active" || access.last_failure_reason));
-          el.billingRetry.textContent = copy.retry;
+          el.billingRetry.hidden = familyCovered || activationPending || !(access.can_retry && (access.mode !== "active" || access.last_failure_reason));
+          el.billingRetry.textContent = copy.retry + " · " + (access.monthly_price_label || "199 грн");
           el.billingRetry.disabled = settingsState.busy;
         }
         if (el.billingCancelStart) {
@@ -8478,15 +8537,24 @@
         return false;
       }
 
-      function createBillingConsent() {
+      function createBillingConsent(shown) {
         return postJson(billingConsentUrl, {
           accepted: true,
+          checkout_terms: shown,
+          terms_version: "2026-12-29",
           idempotency_key: makeIdempotencyKey(),
           copy_locale: activeLocale
         });
       }
 
+      let pendingRetryKey = null;
       function runBillingAction(action) {
+        if (settingsState.busy) return Promise.resolve(null);
+        if (action === "retry") {
+          const message = activeLocale === "en" ? "Charge 199 UAH for 30 days of access?" : "Списати 199 грн за 30 днів доступу?";
+          if (!window.confirm(message)) return Promise.resolve(null);
+          pendingRetryKey ||= makeIdempotencyKey();
+        }
         const el = settingsElements();
         if ((settingsState.data || {}).access && ["check_activation", "continue_payment"].includes(settingsState.data.access.recommended_action) && action !== "cancel_autorenew") return refreshBillingActivation();
         if (action === "bind" && (!el.billingConsentAccepted || !el.billingConsentAccepted.checked)) {
@@ -8497,21 +8565,29 @@
           );
           return Promise.resolve(null);
         }
+        const shown = displayedBillingTerms;
         settingsState.busy = true;
         renderSettings(settingsState.data || {});
         setSettingsStatus(el.billingStatus, "", "");
-        const consentRequest = action === "bind" ? createBillingConsent() : Promise.resolve(null);
+        const consentRequest = action === "bind" ? createBillingConsent(shown) : Promise.resolve(null);
         return consentRequest.then(function (consentPayload) {
           const requestPayload = action === "bind"
             ? { action: action, consent_id: consentPayload.consent_id }
             : { action: action };
+          if (action === "retry") Object.assign(requestPayload, {
+            intent_key: pendingRetryKey, amount_minor: 19900, terms_version: "2026-12-29", confirmed: true
+          });
           return postJson(billingActionUrl, requestPayload);
         }).then(function (payload) {
           settingsState.busy = false;
           if (action === "bind" && el.billingConsentAccepted) el.billingConsentAccepted.checked = false;
           renderSettings(payload.settings || settingsState.data);
           const copy = settingsCopy();
-          if (payload.action_url) {
+          if (action === "retry") pendingRetryKey = null;
+          if (action === "retry" && ["failed", "rejected", "declined", "expired", "failure", "canceled", "cancelled"].includes(payload.charge_status)) {
+            setSettingsStatus(el.billingStatus, activeLocale === "en" ? "Payment failed. Check your card and try again."
+              : "Платіж не пройшов. Перевірте картку й спробуйте ще раз.", "error");
+          } else if (payload.action_url) {
             setSettingsStatus(el.billingStatus, copy.billingReady, "success");
             openBillingUrl(payload.action_url);
           } else if (action === "cancel_autorenew") {
@@ -8522,8 +8598,9 @@
           return payload;
         }).catch(function (payload) {
           settingsState.busy = false;
-          renderSettings(settingsState.data || {});
           const error = payload && payload.error ? payload.error : {};
+          if (error.code === "billing_terms_changed" && el.billingConsentAccepted) el.billingConsentAccepted.checked = false;
+          renderSettings(settingsState.data || {});
           setSettingsStatus(el.billingStatus, error.message || tr("errorText"), "error");
         });
       }
@@ -8895,8 +8972,10 @@
         });
         if (el.billingBind) el.billingBind.addEventListener("click", function () { runBillingAction("bind"); });
         if (el.billingContinue) el.billingContinue.addEventListener("click", function () {
-          const access = settingsState.data && settingsState.data.access ? settingsState.data.access : {};
-          openBillingUrl(access.last_action_url);
+          loadSettingsOptions().then(payload => {
+            const access = payload?.access;
+            if (access?.last_action_url && access.access_scope !== "family_full") openBillingUrl(access.last_action_url);
+          }).catch(() => setSettingsStatus(el.billingStatus, tr("errorText"), "error"));
         });
         if (el.billingRetry) el.billingRetry.addEventListener("click", function () { runBillingAction("retry"); });
         if (el.billingCancelStart) el.billingCancelStart.addEventListener("click", function () { el.billingCancelDraft.hidden = false; });
@@ -8959,6 +9038,11 @@
         window.dispatchEvent(new Event("vydno:ready"));
       }
 
+      window.addEventListener('vydno:portfolio-committed', function () {
+        financeNeedsRefresh = true;
+        invalidateAccountOptions();
+      });
+
       function showScreen(target, options) {
         if (window.vydnoModes && !window.vydnoModes.beforeScreen(target)) return Promise.resolve(false);
         const navButtons = document.querySelectorAll(".nav-btn[data-target]");
@@ -8976,18 +9060,26 @@
         if (options?.restoring) return Promise.resolve(true);
         const requests = [];
         if (target === "overview") requests.push(loadGoalOptions(false));
-        if (target === "status" || target === "overview") requests.push(refreshInvestmentsEntry());
+        if (target !== 'investments' && financeNeedsRefresh) {
+          financeNeedsRefresh = false;
+          requests.push(loadLiveDashboard());
+        } else if (target === "status" || target === "overview") requests.push(refreshInvestmentsEntry());
         if (target === "add") requests.push(loadTransactionOptions(true));
         if (target === "money") {
           requests.push(loadMoneyOptions(false), loadFamily(false), loadSavingTasks(false));
         }
         if (target === "analytics") requests.push(loadAnalyticsDetails(false));
-        if (target === "settings") requests.push(loadSettingsOptions());
+        if (target === "settings" && !options?.loadingSettings) requests.push(loadSettingsOptions());
         window.scrollTo({ top: 0, behavior: "smooth" });
         return Promise.all(requests).then(function () { return true; }).catch(function () { return false; });
       }
 
+      let financeNeedsRefresh = false;
       function setupNavigation() {
+        const reconnectDialog = document.getElementById("portfolioReconnect");
+        reconnectDialog.addEventListener('cancel', event => event.preventDefault());
+        document.getElementById('retryPortfolioAccess').addEventListener('click', refreshInvestmentsEntry);
+        window.addEventListener('online', () => { if (reconnectDialog.open) refreshInvestmentsEntry(); });
         window.vydnoModes?.setup(showScreen);
         document.querySelectorAll(".nav-btn[data-target], [data-screen-target]").forEach(function (button) {
           button.addEventListener("click", function () {
@@ -9123,6 +9215,10 @@
         return "browser";
       }
 
+      window.addEventListener("vydno:portfolio-opened", () => {
+        recordInstallFunnelEvent("portfolio_opened", "shown");
+      }, {once: true});
+
       function recordInstallFunnelEvent(eventName, outcome) {
         if (!funnelSessionUrl || !funnelEventUrl) return Promise.resolve(null);
         if (!installFunnelSessionPromise) {
@@ -9143,7 +9239,7 @@
             platform: installPlatform(),
             container: installContainer(),
             outcome: String(outcome || ""),
-            placement: "post-access-coach"
+            placement: eventName === "portfolio_opened" ? "portfolio" : "post-access-coach"
           }).catch(function () { return null; });
         });
       }
@@ -9212,12 +9308,16 @@
         const access = settingsPayload && settingsPayload.access ? settingsPayload.access : {};
         if (["check_activation", "continue_payment"].includes(access.recommended_action)) return false;
         if (String(access.access_scope || "") !== "paywall" || access.has_card) return false;
+        if (access.checkout_terms && access.checkout_terms.kind !== "bind") return false;
+        if (["read_only", "blocked"].includes(access.billing_access_mode) &&
+            (access.subscription_status || access.expires_at || access.next_charge_at || access.grace_expires_at)) return false;
         const modal = document.getElementById("cardBindingModal");
         if (!modal) return false;
-        const trialDays = Number(access.promo_trial_days || access.trial_days || 30);
+        displayedBindingTerms = access.checkout_terms || null;
+        const trialDays = Number(displayedBindingTerms?.trial_days || access.promo_trial_days || access.trial_days || 30);
         currentCardBindingTrialDays = trialDays;
         const bindAmount = access.bind_amount_label || "1 грн";
-        const monthlyPrice = access.monthly_price_label || "499 грн";
+        const monthlyPrice = access.monthly_price_label || "199 грн";
         const renewalDays = Number(access.renewal_period_days || 30);
         const consentAccepted = document.getElementById("cardBindingConsentAccepted");
         const primary = document.getElementById("cardBindingPrimary");
@@ -9225,19 +9325,19 @@
         if (primary) primary.disabled = true;
         cardBindingRequestBusy = false;
         setText("cardBindingConsentTerms", billingConsentText(access));
-        const partnerRenewal = access.partner_trial;
+        const partnerRenewal = displayedBindingTerms ? displayedBindingTerms.partner : access.partner_trial;
         if (activeLocale === "en") {
           setText("cardBindingEyebrow", "One last step");
           setText("cardBindingTitle", "Link a card and activate access");
-          setText("cardBindingMessage", "Your finance space is ready. Activate the trial now so you can start using it immediately.");
+          setText("cardBindingMessage", "Your account is ready. Review the terms to open your portfolio.");
           document.getElementById("cardBindingBenefits").innerHTML = "<li><strong>" + onboardingEscape(String(trialDays)) + " days</strong> after successful card binding</li><li><strong>" + onboardingEscape(String(bindAmount)) + " now</strong> to verify the card</li>" + (partnerRenewal ? "<li>Automatic renewal is off</li>" : "<li><strong>" + onboardingEscape(String(monthlyPrice)) + "</strong> every " + onboardingEscape(String(renewalDays)) + " days after the trial</li>");
           setText("cardBindingPrimary", "Link card in Monobank");
           setText("cardBindingLater", "Back — access stays locked");
         } else {
           setText("cardBindingEyebrow", "Останній крок");
           setText("cardBindingTitle", "Прив’яжіть картку й активуйте доступ");
-          setText("cardBindingMessage", "Ваш фінансовий простір уже готовий. Активуйте пробний період зараз, щоб одразу почати користуватися.");
-          document.getElementById("cardBindingBenefits").innerHTML = "<li><strong>" + onboardingEscape(String(trialDays)) + " днів</strong> після успішної прив’язки картки</li><li><strong>" + onboardingEscape(String(bindAmount)) + " зараз</strong> — перевірка картки</li>" + (partnerRenewal ? "<li>Автопродовження вимкнене</li>" : "<li><strong>" + onboardingEscape(String(monthlyPrice)) + "</strong> кожні " + onboardingEscape(String(renewalDays)) + " днів після trial</li>");
+          setText("cardBindingMessage", "Рахунок створено. Перевірте умови й відкрийте свій портфель.");
+          document.getElementById("cardBindingBenefits").innerHTML = "<li><strong>" + onboardingEscape(String(trialDays)) + " днів</strong> після успішної прив’язки картки</li><li><strong>" + onboardingEscape(String(bindAmount)) + " зараз</strong> — перевірка картки</li>" + (partnerRenewal ? "<li>Автопродовження вимкнене</li>" : "<li><strong>" + onboardingEscape(String(monthlyPrice)) + "</strong> кожні " + onboardingEscape(String(renewalDays)) + " днів після пробного періоду</li>");
           setText("cardBindingPrimary", "Прив’язати в Monobank");
           setText("cardBindingLater", "Назад — доступ залишиться закритим");
         }
@@ -9266,7 +9366,7 @@
         if (primary) primary.disabled = true;
         setCardBindingStatus("", "");
         recordTrialRecoveryEvent("bind_started");
-        createBillingConsent().then(function (consentPayload) {
+        createBillingConsent(displayedBindingTerms).then(function (consentPayload) {
           return postJson(billingActionUrl, { action: "bind", consent_id: consentPayload.consent_id });
         }).then(function (payload) {
           cardBindingRequestBusy = false;
@@ -9276,8 +9376,9 @@
           if (payload.action_url) openBillingUrl(payload.action_url);
         }).catch(function (payload) {
           cardBindingRequestBusy = false;
-          if (primary) primary.disabled = false;
           const error = payload && payload.error ? payload.error : {};
+          if (error.code === "billing_terms_changed") consentAccepted.checked = false;
+          if (primary) primary.disabled = !consentAccepted.checked;
           setCardBindingStatus(error.message || tr("errorText"), "error");
         });
       }
@@ -9856,15 +9957,14 @@
 
       function showBillingGate(access) {
         showDashboard();
-        showScreen("settings");
+        showScreen("settings", {loadingSettings: true});
         return loadSettingsOptions().then(function (payload) {
           signalAppReady();
           const settings = payload || {};
           const resolvedAccess = settings.access || access || {};
           const message = resolvedAccess.billing_banner || resolvedAccess.entry_message || "";
           setSettingsStatus(settingsElements().billingStatus, message, "error");
-          if (installRequested) return maybeShowInstallNudge(true);
-          if (!showCardBindingNudge(settings)) return maybeShowInstallNudge(false);
+          if (!showCardBindingNudge(settings)) return maybeShowInstallNudge(installRequested);
           return null;
         });
       }
@@ -9899,14 +9999,14 @@
         window.dispatchEvent(new Event("vydno:session-reset"));
       }
 
-      function setInvestmentsEntry(url, suspended = false) {
+      function setInvestmentsEntry(url, suspended = false, context = '') {
         ++entryGeneration;
         const allowed = url === "/app/investments/";
         const link = document.getElementById("modeInvestmentsLink");
         if (allowed) link.setAttribute("href", url);
         else link.removeAttribute("href");
         document.getElementById("appModeSwitch").hidden = !allowed;
-        window.vydnoModes?.setAccess(allowed, suspended);
+        window.vydnoModes?.setAccess(allowed, suspended, context);
       }
 
       // A grant can change while the installed dashboard stays open. Never let
@@ -9916,9 +10016,14 @@
         if (!sessionEstablished || document.hidden || document.getElementById("dashboardApp").hidden) return;
         const generation = ++entryGeneration;
         return getJson(dashboardEntryUrl, false).then(function (payload) {
-          if (generation === entryGeneration) setInvestmentsEntry(payload.investments_entry_url);
-        }).catch(function () {
-          if (generation === entryGeneration) setInvestmentsEntry(null);
+          if (generation !== entryGeneration) return;
+          if (window.vydnoModes?.changed(payload.investments_context)) return window.vydnoModes.resetProfile();
+          setInvestmentsEntry(payload.investments_entry_url, false, payload.investments_context);
+        }).catch(function (failure) {
+          if (generation !== entryGeneration) return;
+          const denied = ['access_blocked','session_required'].includes(failure?.error?.code);
+          if (denied && window.vydnoModes) return window.vydnoModes.resetProfile();
+          if (!window.vydnoModes?.retryLater()) setInvestmentsEntry(null);
         });
       }
 
@@ -9927,24 +10032,35 @@
         else refreshInvestmentsEntry();
       });
       window.addEventListener("pageshow", function (event) {
-        if (event.persisted) refreshInvestmentsEntry();
+        if (event.persisted) {
+          window.vydnoModes?.suspend();
+          refreshInvestmentsEntry();
+        }
       });
 
       function loadLiveDashboard() {
         invalidateAccountOptions();
         analyticsDetailsState.generation = (analyticsDetailsState.generation || 0) + 1;
         const loadId = ++dashboardLoadId;
-        setInvestmentsEntry(null);
+        if (!window.vydnoModes?.suspend()) setInvestmentsEntry(null);
         showLoading();
         return ensureSession()
           .then(function () {
             return getJson(bootstrapUrl + "?" + buildQuery(getApiPeriodParams()));
           })
-          .then(function (bootstrap) {
+          .then(async function (bootstrap) {
             if (loadId !== dashboardLoadId) return null;
 
+            if (window.vydnoModes?.changed(bootstrap.investments_context)) {
+              window.vydnoModes.resetProfile();
+              return null;
+            }
             renderData(mapBootstrapToDashboardData(bootstrap, []));
-            setInvestmentsEntry(bootstrap.investments_entry_url);
+            setInvestmentsEntry(bootstrap.investments_entry_url, false, bootstrap.investments_context);
+            if (!window.vydnoAppReady && !familyInviteFromRoute()) {
+              await window.vydnoModes?.start(bootstrap.investments_context);
+              if (loadId !== dashboardLoadId) return null;
+            }
             showDashboard();
             signalAppReady();
             loadGoalOptions(false).catch(function () { renderOverviewGoals(); });
@@ -9980,6 +10096,7 @@
           })
           .catch(function (errorPayload) {
             if (loadId !== dashboardLoadId) return null;
+            setInvestmentsEntry(null);
             const error = errorPayload && errorPayload.error ? errorPayload.error : {};
             if (error.code === "access_blocked") {
               return showBillingGate(errorPayload.access || {}).catch(function () {

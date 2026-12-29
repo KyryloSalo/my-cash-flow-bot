@@ -1,7 +1,7 @@
 """Explicit same-origin routes; never install a global middleware or worker.
 
-Normal auth/login, legacy HTML, APIs, manifest and worker remain untouched.
-Every RC handler runs inside the server-owned demo namespace or not at all.
+The default is the private, server-owned demo namespace. Real portfolios
+replace the demo on these routes only after explicit server-side activation.
 """
 from contextlib import contextmanager
 from urllib.parse import urlencode
@@ -13,6 +13,7 @@ from django.urls import path, reverse
 from django.utils.cache import patch_vary_headers
 from django.views.decorators.csrf import ensure_csrf_cookie
 
+from miniapp import real_portfolios
 from miniapp.auth import MiniAppSessionError, get_session_user
 from miniapp.investments_canary_access import authorized_canary_actor
 
@@ -60,6 +61,17 @@ def _demo_context(actor_id):
         yield ready is True
 
 
+def dashboard_entry(request, user, access):
+    if real_portfolios.enabled():
+        portfolio = real_portfolios.resolve_portfolio(request, authorized=(user, access))
+        if portfolio is None:
+            return {}
+        return {"investments_entry_url": reverse("miniapp:investments-canary"),
+                "investments_context": portfolio.stamp}
+    url = dashboard_entry_url(request, user)
+    return {"investments_entry_url": url} if url else {}
+
+
 def dashboard_entry_url(request, user):
     """Advertise navigation only; the destination still authorizes each request."""
     actor = authorized_canary_actor(request)
@@ -71,15 +83,18 @@ def dashboard_entry_url(request, user):
 
 
 @ensure_csrf_cookie
-def _shell(request):
+def _shell(request, portfolio=None):
     from miniapp.views import _render_app_shell
 
     # The inline view and the standalone entry pass exactly the same guards.
+    context = {"investments_tax_internal_enabled": False,
+               "portfolio_context": portfolio.stamp if portfolio else "",
+               "portfolio_read_only": bool(portfolio and not portfolio.writable)}
     if request.headers.get('X-Vydno-View') == 'investment-screen':
-        response = render(request, 'miniapp/_investments.html', {'investments_tax_internal_enabled': False})
+        response = render(request, 'miniapp/_investments.html', context)
     else:
         response = _render_app_shell(request, 'miniapp/investments_canary.html',
-                                     investments_tax_internal_enabled=False, investment_start=True)
+                                     **context, investment_start=True)
     patch_vary_headers(response, ['X-Vydno-View'])
     return response
 
@@ -91,12 +106,17 @@ def _unavailable():
 def shell(request):
     if request.method != 'GET':
         return _private_response(HttpResponseNotAllowed(['GET']))
-    actor = authorized_canary_actor(request)
-    if actor is not None:
-        with _demo_context(actor.pk) as ready:
-            if ready:
-                return _private_response(_shell(request))
-    elif getattr(settings, 'INVESTMENTS_CANARY_ENABLED', False) is True:
+    if real_portfolios.enabled():
+        portfolio = real_portfolios.resolve_portfolio(request)
+        if portfolio is not None:
+            return _private_response(_shell(request, portfolio))
+    else:
+        actor = authorized_canary_actor(request)
+        if actor is not None:
+            with _demo_context(actor.pk) as ready:
+                if ready:
+                    return _private_response(_shell(request))
+    if real_portfolios.enabled() or getattr(settings, 'INVESTMENTS_CANARY_ENABLED', False) is True:
         try:
             get_session_user(request)
         except MiniAppSessionError:
@@ -114,6 +134,15 @@ def shell(request):
 
 def _api_view(handler_name, methods):
     def endpoint(request, **route_kwargs):
+        if real_portfolios.enabled():
+            if request.method not in methods:
+                return _private_response(HttpResponseNotAllowed(methods))
+            if handler_name is None:
+                return _private_response(_unavailable())
+            return _private_response(real_portfolios.dispatch(request, handler_name, route_kwargs))
+        # An open real tab must never submit into the demo after rollback.
+        if real_portfolios.CONTEXT_HEADER in request.headers:
+            return _private_response(real_portfolios.stale())
         if authorized_canary_actor(request) is None:
             return _private_response(JsonResponse({'error': {'code': 'investments_canary_denied'}}, status=403))
         if request.method not in methods:

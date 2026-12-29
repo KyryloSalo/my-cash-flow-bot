@@ -48,7 +48,8 @@ def cached_capital_replay(scope, as_of, accounts, build):
 
 
 def cached_projection(scope, user_id, family_id, build):
-    key = f"v1:{scope.pk}:{scope.revision}:{int(user_id)}:{date.today().isoformat()}"
+    from .portfolio_context import real_selected
+    key = f"v2:{real_selected()}:{scope.pk}:{scope.revision}:{int(user_id)}:{date.today().isoformat()}"
     result = projection_cache.get(key)
     if result is not None:
         # These records also change outside the investment revision boundary.

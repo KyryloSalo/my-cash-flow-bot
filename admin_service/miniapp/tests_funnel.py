@@ -473,7 +473,7 @@ class BillingConsentCheckoutTests(SimpleTestCase):
     ) -> None:
         user = SimpleNamespace(pk=812345, tg_user_id=812345)
         get_user.return_value = user
-        get_billing_consent.return_value = SimpleNamespace(payment_id=None)
+        get_billing_consent.return_value = SimpleNamespace(payment_id=None, offer_id="organic_30d_1uah_199uah", trial_days=30, acquisition_snapshot={"checkout": views.checkout_snapshot({"trial_days": 30})})
         resolve_access.return_value = {"trial_days": 30, "has_card": False}
         build_bind_invoice.return_value = {
             "payment_id": 41,

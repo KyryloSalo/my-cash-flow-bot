@@ -609,7 +609,7 @@ def resolve_access_decision(user: TelegramUser) -> AccessDecision:
 
     has_card = bool(profile and profile.card_token and profile.status == BillingProfile.Status.ACTIVE)
     card_required = not has_card and not _subscription_waives_card(subscription)
-    partner_offer = partner_offer_for_user(user=user)
+    partner_offer = partner_offer_for_user(user=user, pending_only=True)
 
     subscription_status = str(subscription.status if subscription else "")
     expires_at = subscription.expires_at if subscription else None
@@ -677,7 +677,7 @@ def resolve_access_decision(user: TelegramUser) -> AccessDecision:
         trial_days = int(getattr(settings, "MONO_RENEWAL_PERIOD_DAYS", 30) or 30)
 
     bind_amount_label = _money_minor_units_to_label(getattr(settings, "MONO_BIND_AMOUNT", 100), "UAH")
-    monthly_price_label = _money_minor_units_to_label(getattr(settings, "MONO_RENEWAL_AMOUNT", 49900), "UAH")
+    monthly_price_label = _money_minor_units_to_label(getattr(settings, "MONO_RENEWAL_AMOUNT", 19900), "UAH")
     renewal_period_days = int(getattr(settings, "MONO_RENEWAL_PERIOD_DAYS", 30) or 30)
     pending_start_payload = str(admin_state.pending_start_payload if admin_state else "").strip()
     promo_code = pending_start_payload.removeprefix("promo_").strip().upper() if pending_start_payload.startswith("promo_") else ""
@@ -740,6 +740,10 @@ def resolve_access_decision(user: TelegramUser) -> AccessDecision:
             locale,
         )
 
+    from subscriptions.billing import previous_price_pending
+    action_url = str(profile.last_action_url or "") if profile else ""
+    if action_url and previous_price_pending(user.tg_user_id):
+        action_url = ""
     activation_state = "active" if mode == "active" else "not_started"
     if mode != "active":
         # Payment is not entitlement; later rebinds must not hide unapplied payment.
@@ -753,7 +757,7 @@ def resolve_access_decision(user: TelegramUser) -> AccessDecision:
         ).exists()
         if paid_unapplied or pending:
             activation_state = "paid_activation_pending" if paid_unapplied else "payment_pending"
-            recommended_action = "continue_payment" if pending and not paid_unapplied and profile and profile.last_action_url else "check_activation"
+            recommended_action = "continue_payment" if pending and not paid_unapplied and action_url else "check_activation"
             entry_title = mt("Оплату отримано — доступ ще не активний", "Payment received — access not active yet", locale) if paid_unapplied else mt("Оплата обробляється", "Payment is processing", locale)
             entry_message = mt(
                 "Не сплачуйте повторно. Перевірте статус активації; якщо доступ не з’являється, зверніться до підтримки.",
@@ -786,7 +790,7 @@ def resolve_access_decision(user: TelegramUser) -> AccessDecision:
         "auto_renew_enabled": bool(profile.auto_renew_enabled) if profile else False,
         "last_charge_status": str(profile.last_charge_status or "") if profile else "",
         "last_failure_reason": last_failure_reason,
-        "last_action_url": str(profile.last_action_url or "") if profile else "",
+        "last_action_url": action_url,
         "billing_banner": billing_banner,
         "trial_days": trial_days,
         "partner_trial": bool(partner_offer),
@@ -800,6 +804,10 @@ def resolve_access_decision(user: TelegramUser) -> AccessDecision:
         "entry_title": entry_title,
         "entry_message": entry_message,
     }
+    from subscriptions.consent import checkout_snapshot
+    payload["can_retry"] = bool(profile and profile.card_token and not sponsored and not is_blocked
+                                and profile.status in (BillingProfile.Status.ACTIVE, BillingProfile.Status.FAILED))
+    payload["checkout_terms"] = checkout_snapshot(payload)
     return AccessDecision(payload, deadline, usage_plan)
 
 

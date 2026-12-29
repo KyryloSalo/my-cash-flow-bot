@@ -21,7 +21,7 @@ from miniapp.funnel import (
 from miniapp.models import PartnerLink
 from miniapp.partner_offers import public_partner_offer
 from miniapp.services import resolve_access
-from subscriptions.consent import accept_billing_consent, build_server_consent_terms
+from subscriptions.consent import accept_billing_consent, build_server_consent_terms, checkout_kind, checkout_snapshot
 
 MAX_FUNNEL_EVENT_BODY_BYTES = 4096
 logger = logging.getLogger(__name__)
@@ -130,10 +130,18 @@ def billing_consent(request: HttpRequest) -> JsonResponse:
         payload = json.loads(request.body.decode("utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError):
         return _error_response(FunnelValidationError("invalid_json", "A valid JSON object is required."))
-    if not isinstance(payload, dict) or set(payload) - {"accepted", "idempotency_key", "copy_locale"}:
+    if not isinstance(payload, dict) or set(payload) - {"accepted", "idempotency_key", "copy_locale", "terms_version", "checkout_terms"}:
         return _error_response(
             FunnelValidationError("invalid_payload", "Unsupported billing consent fields.")
         )
+    if payload.get("accepted") is True and payload.get("terms_version") != build_server_consent_terms(
+        trial_days=30, copy_locale="uk"
+    )["terms_version"]:
+        return _error_response(FunnelValidationError(
+            "billing_terms_changed",
+            "Terms changed. Refresh the page and check the amount." if payload.get("copy_locale") == "en"
+            else "Умови змінилися. Оновіть сторінку й перевірте суму.", status=409,
+        ))
     if payload.get("accepted") is not True:
         return _error_response(
             FunnelValidationError("consent_required", "Explicit billing consent is required.")
@@ -146,6 +154,14 @@ def billing_consent(request: HttpRequest) -> JsonResponse:
             status=401,
         )
     access = resolve_access(user)
+    shown = payload.get("checkout_terms")
+    if shown != checkout_snapshot(access):
+        return _error_response(FunnelValidationError(
+            "billing_terms_changed", "Refresh the page to review the current amount." if payload.get("copy_locale") == "en"
+            else "Умови змінилися. Оновіть сторінку й перевірте суму.", status=409,
+        ))
+    if access.get("access_scope") == "family_full":
+        return _error_response(FunnelValidationError("family_covered", "Family access is already covered.", status=409))
     trial_days = max(int(access.get("promo_trial_days") or access.get("trial_days") or 30), 1)
     try:
         acquisition = get_or_create_acquisition_session(request)
@@ -154,7 +170,7 @@ def billing_consent(request: HttpRequest) -> JsonResponse:
             user=user,
             acquisition=acquisition,
             idempotency_key=str(payload.get("idempotency_key") or ""),
-            trial_days=trial_days,
+            trial_days=trial_days, checkout=checkout_kind(access), displayed_checkout=shown,
             copy_locale=str(payload.get("copy_locale") or getattr(user, "lang", "uk") or "uk"),
         )
     except FunnelValidationError as exc:
@@ -164,11 +180,11 @@ def billing_consent(request: HttpRequest) -> JsonResponse:
             "ok": True,
             "created": created,
             "consent_id": str(consent.pk),
-            "terms": build_server_consent_terms(
-                trial_days=consent.trial_days,
-                copy_locale=consent.copy_locale,
-                partner_offer_id=consent.offer_id if consent.offer_id.startswith("partner_link:") else "",
-            ),
+            "terms": {key: getattr(consent, key) for key in (
+                "offer_id", "offer_version", "trial_days", "bind_amount_minor", "currency",
+                "renewal_period_days", "renewal_amount_minor", "terms_version", "copy_locale",
+                "privacy_version", "renewal_anchor", "first_renewal_at",
+            )},
         }
     )
     response["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0, private"

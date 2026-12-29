@@ -103,8 +103,9 @@ class CourseWebOfferTests(TestCase):
         from subscriptions.models import Payment
 
         user = self.complete_login(start_payload)
+        from miniapp.services import resolve_access
         consent = self.post_authenticated(billing_consent, "/app/api/funnel/billing-consent", {
-            "accepted": True, "idempotency_key": str(uuid.uuid4()), "copy_locale": "uk",
+            "accepted": True, "terms_version": "2026-12-29", "checkout_terms": resolve_access(user)["checkout_terms"], "idempotency_key": str(uuid.uuid4()), "copy_locale": "uk",
         })
         with patch("subscriptions.billing.create_invoice", return_value={
             "invoiceId": "synthetic-course-invoice", "pageUrl": "https://example.test/checkout",

@@ -1,13 +1,13 @@
 /* Visibility follows the same active screen and the authenticated state payload. */
-body:has([data-investments-demo] #investmentsApp.is-active.capital-ready) :is(.topbar,.bottom-nav),
-[data-investments-demo] #investmentsApp.capital-ready > :not(vydno-capital,#invDialog,#invStatus) { display:none!important; }
-body:has([data-investments-demo] #investmentsApp.is-active.capital-ready) { overflow:hidden; }
-[data-investments-demo] #investmentsApp.capital-ready:not(.is-active) vydno-capital {display:none}
-[data-investments-demo] #investmentsApp.is-active.capital-ready vydno-capital {
+body:has(:is([data-investments-capital],[data-investments-demo]) #investmentsApp.is-active.capital-ready) :is(.topbar,.bottom-nav),
+:is([data-investments-capital],[data-investments-demo]) #investmentsApp.capital-ready > :not(vydno-capital,#invDialog,#invStatus) { display:none!important; }
+body:has(:is([data-investments-capital],[data-investments-demo]) #investmentsApp.is-active.capital-ready) { overflow:hidden; }
+:is([data-investments-capital],[data-investments-demo]) #investmentsApp.capital-ready:not(.is-active) vydno-capital {display:none}
+:is([data-investments-capital],[data-investments-demo]) #investmentsApp.is-active.capital-ready vydno-capital {
  position:fixed; inset:0; z-index:12; overflow:auto; overscroll-behavior:contain;scroll-padding:20px 0 calc(92px + env(safe-area-inset-bottom));
 }
-[data-investments-demo] #investmentsApp.is-active.capital-ready vydno-capital[data-modal] {overflow:hidden}
-[data-investments-demo] #investmentsApp.is-active.capital-ready #invStatus:not([hidden]) {position:fixed;inset:auto 16px calc(84px + env(safe-area-inset-bottom));max-width:600px;margin:auto;z-index:14}
+:is([data-investments-capital],[data-investments-demo]) #investmentsApp.is-active.capital-ready vydno-capital[data-modal] {overflow:hidden}
+:is([data-investments-capital],[data-investments-demo]) #investmentsApp.is-active.capital-ready #invStatus:not([hidden]) {position:fixed;inset:auto 16px calc(84px + env(safe-area-inset-bottom));max-width:600px;margin:auto;z-index:14}
 #investmentsApp.capital-ready #invDialog[open] {
  position:fixed;inset:0;margin:auto;max-width:96%;width:min(500px,96%);max-height:92dvh;box-sizing:border-box;
  border:0;border-radius:24px;padding:0;display:flex;flex-direction:column;overflow:hidden;
@@ -355,7 +355,7 @@ footer button.add{flex:0 0 48px;background:var(--dark);height:48px;color:white;b
 
 /* Shared finance pages reserve two scrollbar gutters and pad the native dialog.
    The full-screen investment surface owns its own scrolling and safe areas. */
-html:has([data-investments-demo] #investmentsApp.is-active.capital-ready) {scrollbar-gutter:auto}
+html:has(:is([data-investments-capital],[data-investments-demo]) #investmentsApp.is-active.capital-ready) {scrollbar-gutter:auto}
 /* The expanded position has six presets and a calendar, not the legacy three. */
 #investmentsApp.capital-ready #assetPriceHistory .asset-chart-head {container-type:inline-size}
 #investmentsApp.capital-ready #assetPriceHistory .history-periods {

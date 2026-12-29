@@ -47,6 +47,7 @@ CLIENT_EVENT_NAMES = frozenset(
         "first_action_started",
         "first_draft_ready",
         "first_dashboard_value_seen",
+        "portfolio_opened",
         "push_education_view",
         "push_permission_granted",
         "push_permission_denied",
@@ -67,6 +68,7 @@ SERVER_EVENT_NAMES = frozenset(
         "payment_success",
         "payment_failure",
         "first_transaction_confirmed",
+        "first_investment_confirmed",
     }
 )
 
@@ -482,7 +484,7 @@ def record_server_event(
         "outcome": _bounded_slug(outcome, field="outcome"),
         "placement": _bounded_slug(placement, field="placement"),
     }
-    if event_name == 'first_transaction_confirmed' and acquisition.user_id:
+    if event_name in {'first_transaction_confirmed', 'first_investment_confirmed'} and acquisition.user_id:
         return _record_first_transaction(acquisition, key, payload)
     return _create_event_once(
         acquisition=acquisition,

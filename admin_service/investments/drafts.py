@@ -7,7 +7,7 @@ from .money import DomainError
 
 SALT = "vydno.investments.confirmation.v1"
 MAX_TOKEN_BYTES = 512 * 1024
-AUTHORITY_FIELDS = ("command", "scope_id", "revision", "_scope_family_id", "_actor_created_at")
+AUTHORITY_FIELDS = ("command", "scope_id", "revision", "_scope_family_id", "_actor_created_at", "_portfolio_stamp")
 
 
 def seal_draft(draft, *, actor_id, key):

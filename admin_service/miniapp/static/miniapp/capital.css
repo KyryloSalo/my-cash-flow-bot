@@ -121,6 +121,12 @@ header{background:white;border-bottom:1px solid var(--line)}
 .record small{font-size:13px}
 .recicon{background:#eaf6f1;border-radius:50%;width:43px;height:43px;flex-shrink:0;display:flex;justify-content:center;align-items:center;color:var(--green)}
 .empty{text-align:center;padding:38px 10px;color:var(--muted)}
+.first-asset{display:flex;align-items:center;flex-direction:column;text-align:center;margin:clamp(24px,8vh,90px) auto;max-width:460px;padding:28px 16px}
+.first-mark{display:grid;place-items:center;width:60px;height:60px;border-radius:20px;color:var(--green);background:#e3f5ec;margin-bottom:21px}
+.first-asset h2{font-size:24px}
+.first-asset p{max-width:290px;margin:10px 0 25px;color:var(--muted);line-height:1.5}
+.first-asset .btn{min-height:50px;width:min(100%,310px)}
+.first-asset .link{margin-top:6px;min-height:44px}
 .empty .btn{margin-top:16px}
 .subhead{margin:22px 0 8px;color:var(--muted);font-size:14px;font-weight:500}
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}

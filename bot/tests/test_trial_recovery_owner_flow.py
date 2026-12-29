@@ -42,7 +42,7 @@ def recovery_snapshot(**overrides):
         "recovery_status": "responded",
         "recovery_source": "backfill",
         "reason": "price",
-        "free_text": "499 грн дорого",
+        "free_text": "199 грн дорого",
         "first_sent_at": now,
         "last_sent_at": now,
         "sent_count": 1,
@@ -84,7 +84,7 @@ class TrialRecoveryOwnerFlowTests(unittest.IsolatedAsyncioTestCase):
         notify_mock.assert_awaited_once()
         self.assertEqual(notify_mock.await_args.kwargs["event"], "reason")
         self.assertEqual(notify_mock.await_args.kwargs["recipient_id"], 17)
-        self.assertIn("499 грн", message.replies[-1]["text"])
+        self.assertIn("199 грн", message.replies[-1]["text"])
 
     async def test_owner_reply_callback_rejects_non_operator_before_database_access(self) -> None:
         message = harness.DummyMessage()
@@ -177,7 +177,7 @@ class TrialRecoveryOwnerFlowTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertIn("Нове уточнення", text)
-        self.assertIn("499 грн потім дорого", text)
+        self.assertIn("199 грн потім дорого", text)
         self.assertIn("&lt;Олена&gt;", text)
         self.assertIn("Дорого &amp; незрозуміло &lt;script&gt;", text)
         self.assertIn("Telegram ID:</b> <code>123456</code>", text)

@@ -24,8 +24,8 @@ def provider_listings(instrument):
 def preview_two_year_history():
     # Opt-in only: preserve the isolated one-year portfolio fixture/cache contract.
     from django.conf import settings
-    from .demo import demo_selected
-    return demo_selected() or (settings.configured and getattr(settings, 'INVESTMENTS_MARKET_PREVIEW', False))
+    from .portfolio_context import capital_selected
+    return capital_selected() or (settings.configured and getattr(settings, 'INVESTMENTS_MARKET_PREVIEW', False))
 
 
 def provider_history(provider, symbol):

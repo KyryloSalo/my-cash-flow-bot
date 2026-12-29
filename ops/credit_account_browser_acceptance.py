@@ -58,7 +58,7 @@ def scenarios(base, evidence):
             page.goto(base + "/app/", wait_until="networkidle")
             endpoints = page.locator("body").evaluate("node => ({...node.dataset})")
             expect(page.locator("#onboardingShell")).to_be_visible()
-            page.locator("[data-onboarding-next]").click()
+            page.locator(".onboarding-options summary").click()
             page.locator('[data-onboarding-field="account_type"]').select_option("credit")
             expect(page.locator('[data-onboarding-field="balance_input_mode"]')).to_have_value("net")
             page.locator('[data-onboarding-field="label"]').fill("Onboarding credit")

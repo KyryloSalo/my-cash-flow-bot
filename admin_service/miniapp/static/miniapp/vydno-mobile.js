@@ -236,7 +236,7 @@
   if (typeof document === 'undefined') return;
   const root = document.getElementById('investmentsApp');
   if (!root) return;
-  const canary=Boolean(root.closest('[data-investments-demo]'));
+  const canary=Boolean(root.closest('[data-investments-capital],[data-investments-demo]'));
   if (canary) window.CapitalMetrics = Object.freeze({sum, subtract, multiply, percentage, isDecimal, positionPerformance, positionDirection, periodBounds, firstPurchaseDay, nativePriceRange, dashboardPosition, customDashboardPositions, dashboardHistorySeries, chartPoints, historyPaths, positionQuantity, openPositionMetrics, portfolioValue, eventMoney, knownUsd, freshness});
   const periodStates=new Map();
   const today=()=>current?.data.portfolio_history?.end || new Date().toLocaleDateString('en-CA');

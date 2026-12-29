@@ -722,7 +722,7 @@ EN_FAQ_CONTENT = {
                 },
                 {
                     "id": "when_499_charged",
-                    "title": "When is the 499 UAH charge applied?",
+                    "title": "When is the 199 UAH charge applied?",
                     "answer": _text(
                         """
                         It is charged only after the trial period ends, according to the active billing rules for your account.

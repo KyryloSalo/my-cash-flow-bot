@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Vydno — особисті та сімейні фінанси без зайвої рутини</title>
-  <meta name="description" content="Vydno допомагає швидко додавати витрати голосом, текстом або зі скріншота, бачити всі рахунки, борги, цілі й сімейні фінанси в одній PWA.">
+  <title>Vydno.CAPITAL — інвестиції та особисті фінанси</title>
+  <meta name="description" content="Відстежуйте вартість портфеля, прибуток за активами та дивіденди. Ведіть особистий і сімейний бюджет в одному застосунку.">
   <meta name="theme-color" content="#f2f6ef">
   <link rel="canonical" href="https://vydno.capital/">
   <link rel="icon" type="image/png" href="/pwa-v2/assets/favicon-32.png">
@@ -45,11 +45,11 @@
     <section class="hero" id="top">
       <div class="shell hero-grid">
         <div class="hero-copy">
-          <p class="eyebrow"><span></span> Особисті та сімейні фінанси</p>
-          <h1>Фінанси під контролем. Без щоденної бухгалтерії.</h1>
+          <p class="eyebrow"><span></span> Інвестиції та фінанси</p>
+          <h1>Скільки заробив ваш портфель?</h1>
           <p class="hero-lead">
-            Додавайте витрати голосом, текстом або зі скріншота. Vydno збере рахунки,
-            борги, цілі й сімейний бюджет в одну зрозумілу картину.
+            Додайте покупки, продажі й дивіденди. Стежте за вартістю портфеля та результатом кожного активу з дня купівлі.
+            Особистий і сімейний бюджет завжди поруч.
           </p>
 
           <p class="telegram-entry-note">
@@ -68,7 +68,7 @@
           </div>
 
           <p class="offer-note">
-            1 грн зараз · потім 499 грн кожні 30 днів · автопродовження можна вимкнути
+            1 грн за прив’язку картки · 30 днів безкоштовно · далі 199 грн кожні 30 днів. Автопродовження можна вимкнути.
           </p>
 
           <div class="hero-proof" aria-label="Ключові переваги">
@@ -78,9 +78,28 @@
           </div>
         </div>
 
-        <figure class="hero-product" aria-label="Огляд фінансів у Vydno">
-          <div class="hero-screen-shell">
-            <img src="/pwa-v2/assets/product-ui/overview.webp" width="780" height="1688" fetchpriority="high" decoding="async" alt="Екран огляду Vydno з балансом, рахунками, витратами та нижньою навігацією">
+        <figure class="hero-product" aria-label="Демонстраційний портфель Vydno">
+          <div class="portfolio-demo">
+            <div class="portfolio-top"><strong>vydno<span>.capital</span></strong><small>Приклад</small></div>
+            <div class="portfolio-modes"><b>Інвестиції</b><span>Фінанси</span></div>
+            <p>Мій портфель</p>
+            <strong class="portfolio-amount">$8 109,00</strong>
+            <div class="portfolio-result"><b>+4,94%</b> +$381,51 <span>за місяць</span></div>
+            <svg class="portfolio-graph" viewBox="0 0 330 152" role="img" aria-label="Приклад зміни вартості портфеля за місяць">
+              <defs><linearGradient id="demoFill" x2="0" y2="1"><stop stop-color="#09a582" stop-opacity=".25"/><stop offset="1" stop-color="#09a582" stop-opacity="0"/></linearGradient></defs>
+              <path d="M2 24H327M2 73H327M2 122H327" fill="none" stroke="#d5e2df" stroke-dasharray="3 4"/>
+              <path id="demoChart" d="M3 111L14 118L25 98L36 94L47 106L58 99L69 85L80 93L91 96L102 84L113 66L124 69L135 73L146 59L157 64L168 85L179 90L190 74L201 78L212 59L223 49L234 58L245 44L256 39L267 48L278 42L289 23L300 26L311 35L324 16" fill="none" stroke="#00896e" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <path d="M3 111L14 118L25 98L36 94L47 106L58 99L69 85L80 93L91 96L102 84L113 66L124 69L135 73L146 59L157 64L168 85L179 90L190 74L201 78L212 59L223 49L234 58L245 44L256 39L267 48L278 42L289 23L300 26L311 35L324 16V145H3Z" fill="url(#demoFill)"/>
+              <circle cx="324" cy="16" r="5" fill="#00896e" stroke="white" stroke-width="2"/>
+            </svg>
+            <div class="portfolio-range"><span>1Д</span><span>1Т</span><b>1М</b><span>3М</span><span>1Р</span><span>Увесь час</span></div>
+            <strong class="portfolio-assets">Активи</strong>
+            <ul>
+              <li><b>VTI</b><span>Ринок США</span><strong>$5 152,00</strong></li>
+              <li><b>BND</b><span>Облігації</span><strong>$1 275,00</strong></li>
+              <li><b>VXUS</b><span>Світ без США</span><strong>$1 242,00</strong></li>
+              <li><b>VOO</b><span>S&amp;P 500</span><strong>$440,00</strong></li>
+            </ul>
           </div>
         </figure>
       </div>
@@ -124,7 +143,7 @@
       <div class="shell">
         <div class="section-heading center-heading">
           <p class="eyebrow"><span></span> Подивіться продукт</p>
-          <h2>Три екрани Vydno: додати, побачити, зрозуміти.</h2>
+          <h2>Як вести щоденні фінанси</h2>
           <p>Перемикайте кроки, щоб побачити інтерфейс у роботі.</p>
         </div>
 
@@ -158,7 +177,7 @@
 
         <div class="section-cta">
           <a class="button button-primary" data-funnel-cta="after-demo" href="https://vydno.capital/app/auth/telegram/start?next=/app/">Спробувати на своїх фінансах</a>
-          <span>Перші 30 днів — 1 грн</span>
+          <span>Прив’язка картки — 1 грн. Перші 30 днів безкоштовно.</span>
         </div>
       </div>
     </section>
@@ -283,7 +302,7 @@
               <ul>
                 <li>Особисті й сімейні борги</li>
                 <li>Накопичення та фінансові цілі</li>
-                <li>Поточна вартість інвестицій</li>
+                <li>Вартість портфеля та результат за кожним активом</li>
                 <li>Спільний сімейний простір</li>
                 <li>Запрошення та керування учасниками</li>
               </ul>
@@ -337,23 +356,24 @@
       <div class="shell pricing-grid">
         <div class="pricing-copy">
           <p class="eyebrow"><span></span> Простий тариф</p>
-          <h2>Місяць, щоб перевірити Vydno у реальному житті.</h2>
-          <p>Без урізаної демоверсії. Налаштуйте рахунки, додайте кілька реальних операцій і перевірте, чи зручно вам користуватися Vydno щодня.</p>
+          <h2 data-price-heading>30 днів повного доступу</h2>
+          <p>Додайте перший актив або імпортуйте операції. У фінансах можна окремо вести рахунки, витрати й спільний бюджет.</p>
           <ol class="price-timeline">
             <li><span>Сьогодні</span><strong>1 грн</strong><small>прив’язка картки та активація</small></li>
             <li><span>Наступні 30 днів</span><strong>Повний доступ</strong><small>усі основні функції Vydno</small></li>
-            <li><span>Після пробного періоду</span><strong>499 грн</strong><small>кожні 30 днів, якщо не вимкнути автопродовження</small></li>
+            <li><span>Після пробного періоду</span><strong>199 грн</strong><small>кожні 30 днів, якщо не вимкнути автопродовження</small></li>
           </ol>
         </div>
 
         <article class="price-card">
-          <span class="price-badge">Перші 30 днів</span>
+          <span class="price-badge">Прив’язка картки</span>
           <div class="price-value"><strong>1</strong><span>грн</span></div>
-          <p>Потім 499 грн кожні 30 днів</p>
+          <p>30 днів безкоштовно, потім 199 грн кожні 30 днів</p>
           <ul>
             <li>Особистий і сімейний простір</li>
             <li>Голос, текст і скріншоти</li>
-            <li>Рахунки, борги, цілі, інвестиції</li>
+            <li>Портфель, історія угод і дивіденди</li>
+            <li>Рахунки, борги й фінансові цілі</li>
             <li>Аналітика, XLSX і CSV</li>
             <li>Web Push за вашим дозволом</li>
           </ul>
@@ -399,16 +419,24 @@
 
         <div class="faq-list">
           <details>
+            <summary>Як додати перший актив?<span>＋</span></summary>
+            <p>У розділі «Інвестиції» натисніть «Додати перший актив». Створіть рахунок, виберіть актив і вкажіть дату, кількість та ціну купівлі. Перевірте дані перед підтвердженням. Якщо у вас є історія операцій, її можна імпортувати з CSV.</p>
+          </details>
+          <details>
+            <summary>Що зміниться для чинних підписок?<span>＋</span></summary>
+            <p>Наступне планове списання становитиме 199 грн. Дата продовження й уже оплачені дні зберігаються. Якщо ви вимкнули автопродовження, воно залишиться вимкненим.</p>
+          </details>
+          <details>
             <summary>Чи під’єднується Vydno до мого банку автоматично?<span>＋</span></summary>
-            <p>Ні. Vydno не обіцяє автоматичний bank sync. Ви додаєте операції вручну, текстом, голосом або зі скріншота й перевіряєте кожну чернетку перед записом.</p>
+            <p>Ні. Ви додаєте операції вручну, текстом, голосом або зі скріншота й перевіряєте кожну чернетку перед записом.</p>
           </details>
           <details>
             <summary>Чи потрібно відкривати чат із Telegram-ботом?<span>＋</span></summary>
-            <p>Для основного web/PWA-входу використовується Telegram OIDC: Telegram підтверджує вашу особу, але обов’язково відкривати чат із ботом не потрібно. Бот залишається fallback-каналом.</p>
+            <p>Ні. Натисніть «Зареєструватися через Telegram» і підтвердьте вхід. Також можна відкрити застосунок із бота.</p>
           </details>
-          <details>
+          <details data-renewal-faq>
             <summary>Що відбудеться після перших 30 днів?<span>＋</span></summary>
-            <p>Якщо автопродовження активне, підписка продовжиться за 499 грн кожні 30 днів. Точну дату наступного списання застосунок показує до підтвердження оплати.</p>
+            <p>Якщо автопродовження активне, підписка продовжиться за 199 грн кожні 30 днів. Після прив’язки картки точну дату продовження можна побачити в налаштуваннях підписки.</p>
           </details>
           <details>
             <summary>Як вимкнути автопродовження?<span>＋</span></summary>
@@ -438,7 +466,7 @@
         </div>
         <div class="final-action">
           <a class="button button-on-dark" data-funnel-cta="final" href="https://vydno.capital/app/auth/telegram/start?next=/app/">Швидко зареєструватися через Telegram</a>
-          <span>1 грн зараз · далі 499 грн кожні 30 днів · скасування в Налаштуваннях</span>
+          <span>1 грн за прив’язку · 30 днів безкоштовно · далі 199 грн кожні 30 днів · скасування в Налаштуваннях</span>
         </div>
       </div>
     </section>

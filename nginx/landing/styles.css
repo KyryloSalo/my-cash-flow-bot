@@ -1344,3 +1344,14 @@ p {
     align-items: stretch;
   }
 }
+
+.offer-page :is(.legal-hero, .legal-grid, .legal-card, .legal-sidebar, .site-footer) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 480px) {
+  .offer-page .legal-grid { grid-template-columns: minmax(0, 1fr); }
+  .offer-page .legal-hero h1 { font-size: clamp(1.7rem, 8vw, 2.3rem); }
+  .offer-page .site-footer { display: flex; flex-wrap: wrap; }
+  .offer-page .footer-links { flex-wrap: wrap; }
+}

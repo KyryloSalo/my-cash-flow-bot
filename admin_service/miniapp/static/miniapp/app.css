@@ -2666,9 +2666,30 @@ button.transaction,
 
 .onboarding-progress {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 6px;
-  margin: 30px 0 24px;
+  margin: 14px 0 18px;
+}
+
+#onboardingContent .onboarding-lead { margin: 6px 0 14px; font-size: 14px; }
+#onboardingContent .onboarding-section { margin: 12px 0; }
+#onboardingContent .onboarding-language { margin-top: 4px; }
+#onboardingContent .onboarding-language button { min-height: 42px; }
+#onboardingContent .onboarding-accounts { margin-top: 12px; }
+#onboardingContent .onboarding-account-card { padding: 12px; gap: 6px; }
+#onboardingContent .onboarding-field { min-width: 0; }
+#onboardingContent .onboarding-field :is(input,select) { min-width: 0; width: 100%; font-size: 16px; min-height: 44px; }
+#onboardingContent .onboarding-grid.two { gap: 10px; align-items: end; }
+#onboardingContent .onboarding-actions { margin-top: 8px; }
+#onboardingContent .onboarding-add { min-height: 40px; margin: 4px 0 0; }
+#onboardingContent .onboarding-privacy { display: block; margin-top: 14px; text-align: center; }
+.onboarding-options > summary { cursor: pointer; font-size: 14px; padding: 12px 0 6px; }
+.onboarding-options[open] > :not(summary) { margin-top: 10px; }
+#onboardingStartDate { position: relative; text-align: center; appearance: none; padding-inline: 4px; }
+#onboardingStartDate::-webkit-date-and-time-value { width: 100%; text-align: center; }
+#onboardingStartDate::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+@media (max-width: 360px) {
+  #onboardingContent .onboarding-account-card .onboarding-grid.two { grid-template-columns: minmax(0, 1fr); }
 }
 
 .onboarding-progress span {
@@ -4128,7 +4149,28 @@ body.calm-fintech-v2 {
   background: var(--surface);
 }
 
-.calm-fintech-v2 .onboarding-progress span {
+.calm-fintech-v2 #onboardingContent .onboarding-lead { margin: 6px 0 14px; font-size: 14px; }
+#onboardingContent .onboarding-section { margin: 12px 0; }
+#onboardingContent .onboarding-language { margin-top: 4px; }
+#onboardingContent .onboarding-language button { min-height: 42px; }
+#onboardingContent .onboarding-accounts { margin-top: 12px; }
+#onboardingContent .onboarding-account-card { padding: 12px; gap: 6px; }
+#onboardingContent .onboarding-field { min-width: 0; }
+#onboardingContent .onboarding-field :is(input,select) { min-width: 0; width: 100%; font-size: 16px; min-height: 44px; }
+#onboardingContent .onboarding-grid.two { gap: 10px; align-items: end; }
+#onboardingContent .onboarding-actions { margin-top: 8px; }
+#onboardingContent .onboarding-add { min-height: 40px; margin: 4px 0 0; }
+#onboardingContent .onboarding-privacy { display: block; margin-top: 14px; text-align: center; }
+.onboarding-options > summary { cursor: pointer; font-size: 14px; padding: 12px 0 6px; }
+.onboarding-options[open] > :not(summary) { margin-top: 10px; }
+#onboardingStartDate { position: relative; text-align: center; appearance: none; padding-inline: 4px; }
+#onboardingStartDate::-webkit-date-and-time-value { width: 100%; text-align: center; }
+#onboardingStartDate::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+@media (max-width: 360px) {
+  #onboardingContent .onboarding-account-card .onboarding-grid.two { grid-template-columns: minmax(0, 1fr); }
+}
+
+.onboarding-progress span {
   background: var(--surface-strong);
 }
 

@@ -10,7 +10,7 @@ test('visible shell and download errors use normal-user copy while secure demo r
   assert.doesNotMatch(template, /Демонстраційний портфель/);
   assert.doesNotMatch(source, /Не вдалося завантажити демонстраційний експорт/);
   assert.match(source, /root.closest\("\[data-investments-demo\]"\)/);
-  assert.match(source, /if \(demo\) \{/);
+  assert.match(source, /if \(capital\) \{/);
 });
 
 test('authenticated refresh shares aliases with UI renderers, retaining IDs and source evidence', async () => {
@@ -79,7 +79,7 @@ test('import preview shows dividend, withholding and exact purchase debit before
     return source.slice(start, end);
   };
   const context = vm.createContext({
-    demo: true, kinds: { dividend: 'Дивіденди', buy: 'Купівля' }, warningsHTML: () => '',
+    demo: true, capital: true, kinds: { dividend: 'Дивіденди', buy: 'Купівля' }, warningsHTML: () => '',
   });
   vm.runInContext([
     section('  const esc =', '  function ticker('),

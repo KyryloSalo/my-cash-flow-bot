@@ -3928,7 +3928,7 @@ def _billing_trial_offer_lines(trial_days: int) -> list[str]:
         f"Прив'яжіть картку, щоб увімкнути {trial_days} днів повного доступу.",
         "",
         "Сьогодні спишемо 1 грн для перевірки картки.",
-        f"499 грн/міс — лише після {trial_days} днів.",
+        f"199 грн кожні 30 днів — лише після {trial_days} днів.",
     ]
 
 
@@ -3936,7 +3936,16 @@ def _billing_bind_button_label(*, trial_granted: bool) -> str:
     return "Активувати пробний період" if trial_granted else "Відкрити Monobank"
 
 
-def _billing_bind_confirmation_text(*, trial_granted: bool, trial_days: int) -> str:
+def _billing_renewal_copy(days: int, auto_renew: bool) -> str:
+    if not auto_renew:
+        return "Автопродовження вимкнене. Наступну оплату потрібно підтвердити окремо."
+    due = (date.today() + timedelta(days=days)).strftime("%d.%m.%Y")
+    return (f"199 грн кожні 30 днів — лише після {days} днів. "
+            f"Якщо сплатити сьогодні, наступне списання {due}. "
+            "Автопродовження можна вимкнути в налаштуваннях до списання.")
+
+
+def _billing_bind_confirmation_text(*, trial_granted: bool, trial_days: int, auto_renew: bool = True) -> str:
     lines = [
         "<b>Підтвердьте в Monobank</b>",
         "",
@@ -3947,7 +3956,7 @@ def _billing_bind_confirmation_text(*, trial_granted: bool, trial_days: int) -> 
                 f"Щоб увімкнути {trial_days} днів пробного доступу, підтвердьте прив'язку картки.",
                 "",
                 "Сьогодні спишемо 1 грн для перевірки картки.",
-                f"499 грн/міс — лише після {trial_days} днів.",
+                _billing_renewal_copy(trial_days, auto_renew),
             ]
         )
     else:
@@ -3969,14 +3978,15 @@ def _billing_recovery_confirmation_text() -> str:
         [
             "<b>Підтвердьте оплату в Monobank</b>",
             "",
-            "Зараз спишемо 499 грн за місячний доступ.",
+            "Зараз спишемо 199 грн за 30 днів доступу.",
             "Після успішної оплати доступ відновиться одразу.",
-            "Картку, яку підтвердите в Monobank, збережемо для наступних щомісячних списань.",
+            "Картку, яку підтвердите в Monobank, збережемо для наступних списань.",
+            _billing_renewal_copy(30, True),
         ]
     )
 
 
-def _billing_onboarding_autobind_text(*, trial_days: int) -> str:
+def _billing_onboarding_autobind_text(*, trial_days: int, auto_renew: bool = True) -> str:
     return "\n".join(
         [
             "🎉 <b>Вітаємо! Все налаштовано</b>",
@@ -3988,9 +3998,7 @@ def _billing_onboarding_autobind_text(*, trial_days: int) -> str:
             "Щоб активувати пробний період, прив'яжіть картку:",
             "• 1 грн зараз: перевірка картки",
             f"• {trial_days} днів: без оплати",
-            "• після цього: 499 грн/міс",
-            "",
-            "Оплата почнеться тільки після пробного періоду.",
+            _billing_renewal_copy(trial_days, auto_renew),
         ]
     )
 
@@ -4527,8 +4535,8 @@ async def _show_paywall_surface(message, conn: asyncpg.Connection, tg_user_id: i
         "",
         _ui_text("Сьогодні спишемо 1 грн для перевірки картки.", "Today we charge 1 UAH to verify the card.", locale),
         _ui_text(
-            f"499 грн/міс — лише після {trial_days} днів.",
-            f"499 UAH/month only after {trial_days} days.",
+            f"199 грн кожні 30 днів — лише після {trial_days} днів.",
+            f"199 UAH every 30 days only after {trial_days} days.",
             locale,
         ),
     ]
@@ -4662,8 +4670,9 @@ async def _show_billing_menu(
                 "",
                 "Щоб відновити доступ, відкрийте оплату в Monobank.",
                 "",
-                "Зараз буде списано 499 грн за місячний доступ.",
-                "Картку, яку підтвердите в Monobank, збережемо для наступних щомісячних списань.",
+                "Зараз буде списано 199 грн за 30 днів доступу.",
+                "Картку, яку підтвердите в Monobank, збережемо для наступних списань.",
+            _billing_renewal_copy(30, True),
             ]
         )
     else:
@@ -4729,7 +4738,7 @@ async def _show_billing_menu(
                 [
                     "",
                     "У Monobank вже відкрита сесія оплати.",
-                    "Зараз буде списано 499 грн за місячний доступ.",
+                    "Зараз буде списано 199 грн за 30 днів доступу.",
                     "Після успішної оплати цю картку збережемо для наступних щомісячних списань.",
                 ]
             )
@@ -4750,7 +4759,7 @@ async def _show_billing_menu(
             allow_retry=_billing_retry_allowed(state),
             bind_callback="settings:billing:bind",
             rebind_callback="settings:billing:rebind",
-            bind_button_text="Оплатити 499 грн" if is_recovery_offer_screen and not state.get("has_card") else None,
+            bind_button_text="Оплатити 199 грн" if is_recovery_offer_screen and not state.get("has_card") else None,
             rebind_button_text="Змінити спосіб оплати і оплатити" if is_recovery_card_screen else None,
             retry_first=is_recovery_card_screen,
             show_action_url_button=not is_recovery_card_screen,
@@ -6885,7 +6894,7 @@ async def onb_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
                 else:
                     effective_trial_days = _billing_trial_days(int(result.get("trial_days") or requested_trial_days or 30))
                     await q.message.reply_text(
-                        _billing_onboarding_autobind_text(trial_days=effective_trial_days),
+                        _billing_onboarding_autobind_text(trial_days=effective_trial_days, auto_renew=result.get("auto_renew", True)),
                         reply_markup=InlineKeyboardMarkup(
                             [
                                 [InlineKeyboardButton(_billing_bind_button_label(trial_granted=True), url=str(result.get("page_url") or ""))],
@@ -7128,7 +7137,7 @@ async def onb_confirm(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
                 else:
                     effective_trial_days = _billing_trial_days(int(result.get("trial_days") or requested_trial_days or 30))
                     await q.message.reply_text(
-                        _billing_onboarding_autobind_text(trial_days=effective_trial_days),
+                        _billing_onboarding_autobind_text(trial_days=effective_trial_days, auto_renew=result.get("auto_renew", True)),
                         reply_markup=InlineKeyboardMarkup(
                             [
                                 [InlineKeyboardButton(_billing_bind_button_label(trial_granted=True), url=str(result.get("page_url") or ""))],
@@ -8749,6 +8758,7 @@ async def settings_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
             text = _billing_bind_confirmation_text(
                 trial_granted=trial_granted,
                 trial_days=_billing_trial_days(effective_trial_days),
+                auto_renew=result.get("auto_renew", True),
             )
             await q.message.reply_text(
                 text,
@@ -8851,10 +8861,10 @@ async def settings_callback(update: Update, context: ContextTypes.DEFAULT_TYPE) 
                 "intent_key": f"billing_retry_{int(user.id)}_{token}",
             }
             await q.message.reply_text(
-                "<b>Підтвердьте повторне списання</b>\n\nMonobank отримає один ідемпотентний запит на продовження підписки.",
+                "<b>Підтвердьте повторне списання</b>\n\nЗ картки буде списано 199 грн за 30 днів доступу. Підтвердити оплату?",
                 reply_markup=InlineKeyboardMarkup(
                     [
-                        [InlineKeyboardButton("Підтвердити списання", callback_data=f"settings:billing:retry:confirm:{token}")],
+                        [InlineKeyboardButton("Сплатити 199 грн", callback_data=f"settings:billing:retry:confirm:{token}")],
                         [_back_btn("settings:billing")],
                     ]
                 ),

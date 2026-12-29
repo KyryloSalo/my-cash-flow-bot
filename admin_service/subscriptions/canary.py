@@ -10,7 +10,7 @@ from django.utils import timezone
 from django.conf import settings
 
 from subscriptions.billing import ProviderPaymentEvent, finalize_payment_event
-from subscriptions.consent import attach_consent_to_payment_id, get_billing_consent_for_user
+from subscriptions.consent import attach_consent_payment
 from subscriptions.models import Payment, Plan, BillingConsent
 from users.canary import CanaryAuthorizationError, assert_canary_user, issue_canary_capability
 from users.models import CanaryCapability, TelegramUser, UserAdminState
@@ -218,7 +218,9 @@ def init_canary_bind(*, user: TelegramUser, consent_id: int, plan: Plan, scenari
             status=Payment.Status.PENDING,
             canary_owned=True,
         )
-        attach_consent_to_payment_id(consent_id=str(consent_id), user=user, payment_id=payment.pk)
+        # The locked synthetic plan above has its own currency and amount.
+        # Keep owner, payment, amount and currency checks on this canary-only attachment.
+        attach_consent_payment(consent=consent, payment=payment)
         BillingConsent.objects.filter(pk=consent.pk).update(canary_owned=True)
     capability, token = issue_canary_capability(
         user=user, purpose=CanaryCapability.Purpose.BILLING_BIND,
