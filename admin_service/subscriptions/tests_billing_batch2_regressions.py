@@ -84,7 +84,7 @@ class BillingBatch2Regressions(BillingBatch1Regressions):
             billing.run_due_monobank_charges()
         provider.assert_not_called()
 
-    def test_bill007_new_explicit_bind_after_cancel_is_new_consent(self):
+    def test_bill007_new_card_after_cancel_requires_separate_consent_for_renewal(self):
         with patch('subscriptions.billing.create_invoice', side_effect=[
             {'invoiceId':'bind-before-cancel','pageUrl':'https://example.invalid/old'},
             {'invoiceId':'bind-after-cancel','pageUrl':'https://example.invalid/new'}]):
@@ -95,8 +95,17 @@ class BillingBatch2Regressions(BillingBatch1Regressions):
         self.assertNotEqual(first['payment_id'], second['payment_id'])
         self.event(Payment.objects.get(pk=second['payment_id']), walletData={'cardToken':'explicit-synthetic'})
         self.profile.refresh_from_db()
-        self.assertTrue(self.profile.auto_renew_enabled)
+        self.subscription.refresh_from_db()
         self.assertEqual(self.profile.card_token, 'explicit-synthetic')
+        self.assertFalse(self.profile.auto_renew_enabled)
+        self.assertFalse(self.subscription.auto_renew)
+        self.assertIsNone(self.subscription.next_charge_at)
+        self.assertEqual(self.subscription.expires_at, NOW)
+        # The earlier invoice is still revoked even if the provider delivers it last.
+        self.event(Payment.objects.get(pk=first['payment_id']), walletData={'cardToken':'superseded'})
+        self.profile.refresh_from_db()
+        self.assertEqual(self.profile.card_token, 'explicit-synthetic')
+        self.assertFalse(self.profile.auto_renew_enabled)
 
     def test_bill008_old_refund_replays_only_its_entitlement(self):
         old = self.payment('refund-A', raw_payload={'charge_context':{'subscription_snapshot_before_charge':billing._subscription_snapshot(self.subscription)}})
