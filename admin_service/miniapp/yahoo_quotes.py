@@ -67,8 +67,11 @@ def _admit_refresh(symbol, *, history=False):
         return False
 
 
-def admit_history_refresh(symbol):
-    return _admit_refresh(validate_symbol(symbol), history=True)
+def admit_history_refresh(symbol, *, explicit_dates=False):
+    symbol = validate_symbol(symbol)
+    # A daily retry after an aggregated max series gets its own cooldown,
+    # and consumes a second slot from the same shared provider budget.
+    return _admit_refresh(f"explicit:{symbol}" if explicit_dates else symbol, history=True)
 
 
 @dataclass(frozen=True)

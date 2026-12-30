@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from django.test import SimpleTestCase
 import os
 import unittest
@@ -137,11 +137,11 @@ class TradeCloseTests(SimpleTestCase):
 
     def test_yahoo_uses_close_not_adjusted_and_refuses_pre_split_units(self):
         from unittest.mock import patch, MagicMock
-        from investments.trade_close import _load
+        from investments.trade_close import _load, _quote_window
         def stamp(day):
             return int(datetime.fromisoformat(day + 'T08:00:00+00:00').timestamp())
         chart = {'meta': {'symbol': 'CSPX.L', 'currency': 'GBp', 'exchangeTimezoneName': 'Europe/London',
-                         'instrumentType': 'ETF', 'exchangeName': 'LSE', 'priceHint': 2},
+                         'instrumentType': 'ETF', 'exchangeName': 'LSE', 'priceHint': 2, 'dataGranularity': '1d'},
                  'timestamp': [stamp('2025-12-03'), stamp('2025-12-04')],
                  'indicators': {'quote': [{'close': [78000, 79000]}], 'adjclose': [{'adjclose': [1, 2]}]},
                  'events': {'splits': {}}}
@@ -149,11 +149,48 @@ class TradeCloseTests(SimpleTestCase):
         client.__enter__.return_value = client
         client.get.return_value.json.return_value = {'chart': {'result': [chart]}}
         with patch('investments.trade_close.httpx.Client', return_value=client), patch('miniapp.yahoo_quotes.admit_history_refresh', return_value=True):
-            result = _load('yahoo', 'CSPX.L')
-            self.assertEqual(result['points']['2025-12-03']['price'], '780.0000')
-            self.assertEqual(result['points']['2025-12-03']['currency'], 'GBP')
+            def window():
+                return _quote_window(_load('yahoo', 'CSPX.L'), date(2025, 12, 4))
+
+            result = window()
+            self.assertEqual(result['2025-12-03']['price'], '780.0000')
+            self.assertEqual(result['2025-12-03']['currency'], 'GBP')
             chart['events']['splits'] = {'split': {'date': stamp('2025-12-04')}}
-            self.assertNotIn('2025-12-03', _load('yahoo', 'CSPX.L')['points'])
+            self.assertNotIn('2025-12-03', window())
+            self.assertIn('2025-12-04', window())
+
+    def test_aggregated_max_retries_daily_from_first_trade_and_never_uses_monthly_prices(self):
+        from unittest.mock import patch
+        from investments.trade_close import historical_close
+        from investments.tests.test_shared_market_history import MemoryRedis
+        from miniapp import yahoo_quotes
+
+        first = int(datetime(1969, 5, 1, 14, tzinfo=timezone.utc).timestamp())
+        meta = dict(symbol='OLD', currency='USD', exchangeTimezoneName='America/New_York',
+                    firstTradeDate=first, priceHint=2, dataGranularity='1mo')
+
+        def reply(granularity, price):
+            return {'chart': {'result': [{'meta': dict(meta, dataGranularity=granularity),
+                    'timestamp': [first], 'indicators': {'quote': [{'close': [price]}]}}]}}
+
+        for interval, expected in [('1d', '12.00'), ('1mo', '')]:
+            redis = MemoryRedis()
+            with (self.subTest(interval=interval),
+                  patch('investments.market_history_cache._guard_redis', return_value=redis),
+                  patch('miniapp.yahoo_quotes._guard_redis', return_value=redis),
+                  patch('investments.trade_close.httpx.Client') as client):
+                get = client.return_value.__enter__.return_value.get
+                get.return_value.json.side_effect = [reply('1mo', 999), reply(interval, 12)]
+                quote = historical_close('yahoo', 'OLD', 'USD', '1969-05-01')
+                self.assertEqual(quote['price'], expected)
+                self.assertEqual(quote['status'], 'exact' if expected else 'retry')
+                self.assertEqual(get.call_count, 2)
+                params = get.call_args.kwargs['params']
+                self.assertLessEqual(params['period1'], first)
+                self.assertGreater(params['period2'], first)
+                self.assertEqual((params['interval'], params['events']), ('1d', 'splits'))
+                budget = [v for k, v in redis.values.items() if k.startswith(yahoo_quotes.YAHOO_GUARD_PREFIX + ':provider:')]
+                self.assertEqual(sum(budget), 2)
 
     def test_confirmed_holidays_but_not_unexplained_gaps(self):
         from unittest.mock import patch
@@ -180,9 +217,9 @@ class ReadOnlyTradeCloseProbe(SimpleTestCase):
     @unittest.skipUnless(os.environ.get('MCF_TRADE_CLOSE_LIVE') == '1', 'Explicit read-only provider opt-in required')
     def test_existing_yahoo_public_integration(self):
         import json
-        from investments.trade_close import _load, select_close
+        from investments.trade_close import _load, _quote_window, select_close
         data = _load('yahoo', 'CSPX.L')
-        result = select_close('yahoo', 'CSPX.L', 'USD', '2026-12-03', data['points'])
+        result = select_close('yahoo', 'CSPX.L', 'USD', '2026-12-03', _quote_window(data, date(2026, 12, 3)))
         print('READ_ONLY_TRADE_CLOSE ' + json.dumps({'result': result, 'zone': data['zone'],
-            'exchange': data.get('exchange'), 'completed_points': len(data['points']), 'financial_writes': False}, sort_keys=True))
+            'exchange': data.get('exchange'), 'completed_points': len(data['prices']), 'financial_writes': False}, sort_keys=True))
         self.assertEqual(result['status'], 'exact')
