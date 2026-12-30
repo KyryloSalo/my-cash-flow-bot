@@ -72,6 +72,16 @@ Use manual server access only for an explicitly approved incident. Any emergency
 
 ## Current verified release
 
+PATCH **0.51.1** — December 30, 2026 UTC. The approved teaching portfolio is available in the existing personal investment ledger. The release copied 400 synthetic trades across 10 instruments once, leaving the original demo intact. The copy has no link to a cash account. No broker orders or payments were submitted by the import.
+
+The renewal and retry price remains 199 UAH per 30 days. This patch leaves payment history, renewal dates and opt-outs unchanged.
+
+Production `fb6820a65cdedab54d9d6868df3f8d20131eeb8a` (PRs #140 and #141) on 2026-12-30 UTC. Validation `52750674665` and production `52753908025` succeeded. Deployment artifact `18243206294` recorded the revision. GitHub verified the encrypted off-host backup and its receipt for artifact `18242023592`.
+
+See [verification and recovery](docs/releases/0.51.1-teaching-portfolio.md).
+
+## Previous verified release (0.51.0)
+
 MINOR **0.51.0** — December 29, 2026 UTC. Entitled clients start in their own Investments portfolio. Direct links keep their destinations and Finance remains available. Existing accounts, family roles, demo separation and transaction confirmation remain in force. A new client sets up and reviews an account in two screens, then can add an asset or import a statement.
 
 Standard renewals cost 199 UAH every 30 days from the next scheduled charge. New card verification costs 1 UAH. Public and course trials remain 30 and 90 days. Partner trial conditions, already paid days, existing dates and disabled renewals are preserved. Recovery costs 199 UAH without a new trial. A replacement card does not enable automatic charges.
