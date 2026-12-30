@@ -343,8 +343,8 @@ class RealPortfolioAcceptance(TestCase):
             get = client.return_value.__enter__.return_value.get
             get.return_value.json.return_value = {'chart': {'result': [chart]}}
             exact = lookup('2021-10-29')
-            self.assertEqual(exact, {**query, 'date': '2021-10-29', 'price': '123.45',
-                                     'status': 'exact', 'source': 'yahoo_daily_close'})
+            self.assertEqual(exact, {'symbol': 'MCD', 'currency': 'USD', 'date': '2021-10-29',
+                                     'price': '123.45', 'status': 'exact', 'source': 'yahoo_daily_close'})
             self.assertEqual(lookup('2021-10-30'), {**exact, 'status': 'previous'})
             self.assertEqual(lookup('2021-11-01')['status'], 'missing')
             self.assertEqual(lookup('1950-01-03')['price'], '12.25')
