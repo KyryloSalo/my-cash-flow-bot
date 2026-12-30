@@ -314,6 +314,44 @@ class RealPortfolioAcceptance(TestCase):
         self.assertEqual(self.client.get(API + 'report/jobs/', **self.headers).status_code, 503)
         self.post('prepare', {'action': 'profile', 'data': {}}, 400)
 
+    def test_trade_close_uses_full_daily_history_for_a_past_weekend(self):
+        from datetime import datetime, timezone as tz
+        from investments.tests.test_shared_market_history import MemoryRedis
+
+        # A century of synthetic trading days exceeds both the old 800-bar
+        # cap and the shared cache budget with per-row metadata.
+        friday = datetime(2021, 10, 29, 14, tzinfo=tz.utc)
+        sessions = [friday - timedelta(days=i) for i in reversed(range(36525))]
+        stamps = [int(d.timestamp()) for d in sessions if d.weekday() < 5]
+        prices = [12.25] * len(stamps)
+        prices[1] = 0
+        prices[-1] = 123.45
+        chart = {'meta': dict(symbol='MCD', currency='USD', exchangeTimezoneName='America/New_York',
+                              instrumentType='EQUITY', exchangeName='NYQ', priceHint=2, dataGranularity='1d'),
+                 'timestamp': stamps, 'indicators': {'quote': [{'close': prices}]}}
+        query = dict(provider='yahoo', symbol='MCD', currency='USD')
+
+        def lookup(day):
+            response = self.client.get(API + 'trade-close/', dict(query, date=day), **self.headers)
+            self.assertEqual(response.status_code, 200)
+            return response.json()
+
+        redis = MemoryRedis()
+        with (patch('investments.market_history_cache._guard_redis', return_value=redis),
+              patch('miniapp.yahoo_quotes._guard_redis', return_value=redis),
+              patch('investments.trade_close.httpx.Client') as client):
+            get = client.return_value.__enter__.return_value.get
+            get.return_value.json.return_value = {'chart': {'result': [chart]}}
+            exact = lookup('2021-10-29')
+            self.assertEqual(exact, {'symbol': 'MCD', 'currency': 'USD', 'date': '2021-10-29',
+                                     'price': '123.45', 'status': 'exact', 'source': 'yahoo_daily_close'})
+            self.assertEqual(lookup('2021-10-30'), {**exact, 'status': 'previous'})
+            self.assertEqual(lookup('2021-11-01')['status'], 'missing')
+            self.assertEqual(lookup('1950-01-03')['price'], '12.25')
+            get.assert_called_once()
+            self.assertEqual(get.call_args.kwargs['params'], {'range': 'max', 'interval': '1d', 'events': 'splits'})
+        self.assertFalse(InvestmentEvent.objects.exists())
+
     def test_r8_csv_selection_cancel_repeat_and_filtered_exports(self):
         broker = self.account()
         instrument = self.confirm(self.buy(broker))['instrument_id']
