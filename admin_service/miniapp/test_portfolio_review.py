@@ -61,6 +61,11 @@ class TeachingPortfolio(ProvisioningFixture, TestCase):
 
     def test_private_demo_into_regular_portfolio_is_atomic_and_idempotent(self):
         original = self.provision(1)
+        # Real demo ledgers can have advanced past the initial provisioning revision.
+        original.accounts.update(name='Edited demo')
+        original.revision += 1
+        original.save(update_fields=['revision'])
+        prior_revision = original.revision
         cash = list(Account.objects.order_by('pk').values_list('pk', 'balance'))
         journal = Transaction.all_objects.count()
         events = list(original.events.order_by('pk').values())
@@ -76,6 +81,9 @@ class TeachingPortfolio(ProvisioningFixture, TestCase):
         self.assertEqual(real.events.filter(kind='sell').count(), 80)
         self.assertEqual(real.events.count(), 400)
         self.assertEqual(list(original.events.order_by('pk').values()), events)
+        original.refresh_from_db()
+        self.assertEqual(original.revision, prior_revision)
+        self.assertEqual(original.accounts.get().name, 'Edited demo')
         self.assertEqual(list(Account.objects.order_by('pk').values_list('pk', 'balance')), cash)
         self.assertEqual(Transaction.all_objects.count(), journal)
         self.assertFalse(InvestmentScope.objects.get(owner_user_id=self.ids[1], is_demo=False).events.exists())
@@ -120,3 +128,15 @@ class TeachingPortfolio(ProvisioningFixture, TestCase):
                 self.run_copy()
         self.assertFalse(target.events.exists() or target.accounts.exists()
                          or target.instruments.exists() or target.receipts.exists())
+
+    def test_refuse_changed_seed_or_missing_original_receipt(self):
+        demo = self.provision(1)
+        grant = InvestmentCanaryActivation.objects.get(pk=1)
+        InvestmentCanaryActivation.objects.filter(pk=1).update(seed_sha256='0' * 64)
+        with self.assertRaisesRegex(CommandError, 'source_mismatch'):
+            self.run_copy()
+        grant.save(update_fields=['seed_sha256'])
+        demo.receipts.update(key='different-receipt')
+        with self.assertRaisesRegex(CommandError, 'source_receipt_missing'):
+            self.run_copy()
+        self.assertFalse(InvestmentAccount.objects.filter(scope__is_demo=False).exists())
