@@ -18,7 +18,7 @@ from users.models import TelegramUser, UserAdminState
 
 from .investments_activation import HANDLES, SEED_PATH
 from .provision_investments_demo import (
-    MAX_BUNDLE_BYTES, OIDC, _readback, _require, _validated_bundle, _valuation,
+    MAX_BUNDLE_BYTES, OIDC, _require, _validated_bundle, _valuation,
 )
 
 
@@ -33,7 +33,10 @@ def teaching_package(uid, grant):
     bundle['cohort'] = [{'telegram_id': uid, 'handle': HANDLES[0]}]
     bundle['plans'] = bundle['plans'][:1]
     _, (data,), marks = _validated_bundle(bundle, digest, approved_ids=(uid,))
-    _readback(uid, grant.scope, 'investments-demo-v1:' + digest, data, marks)
+    # The demo ledger is editable. Verify its original provisioning receipt, then
+    # copy only the immutable approved plan. Never copy later edits or reset them.
+    _require(grant.scope.receipts.filter(actor_user_id=uid, key='investments-demo-v1:' + digest).exists(),
+             'source_receipt_missing')
     account, = data['accounts']
     account.update(name='Портфель 1', broker='Брокерський рахунок')
     remap = {}
