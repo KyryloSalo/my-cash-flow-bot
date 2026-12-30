@@ -179,7 +179,8 @@ print('uid1000 caps0 no-new-privileges readonly-root readonly-code readonly-inpu
     def test_readback_rejects_missing_or_unhealthy_runtime_containers(self):
         from ops.monitor_readback import validate_sample
         now = dt.datetime.now(dt.timezone.utc)
-        sample = {'observed_at': now.isoformat(), 'cpu_percent': 1, 'ram_used_percent': 2,
+        sample = {'observed_at': now.isoformat(), 'cpu_observed_at': now.isoformat(),
+                  'cpu_percent': 1, 'ram_used_percent': 2,
                   'disk_free_percent': 40, 'uptime_seconds': 123, 'containers_running': 7,
                   'containers_unhealthy': 0}
         with self.assertRaises(ValueError):
@@ -198,17 +199,40 @@ print('uid1000 caps0 no-new-privileges readonly-root readonly-code readonly-inpu
     def test_persisted_snapshot_must_be_post_activation_and_match_a_fresh_host_sample(self):
         from ops.monitor_readback import snapshot_matches
         now = dt.datetime.now(dt.timezone.utc)
-        host = {'cpu_percent': 1, 'ram_used_percent': 2, 'disk_free_percent': 40, 'uptime_seconds': 123}
+        host = {'cpu_percent': 1, 'cpu_observed_at': now.isoformat(),
+                'ram_used_percent': 2, 'disk_free_percent': 40, 'uptime_seconds': 123}
         payload = {'created_at': now.isoformat(), 'metrics': host}
         self.assertTrue(snapshot_matches(payload, [host], started=now - dt.timedelta(seconds=5), now=now))
         self.assertFalse(snapshot_matches(payload, [dict(host, uptime_seconds=124)], started=now - dt.timedelta(seconds=5), now=now))
         self.assertFalse(snapshot_matches(payload, [host], started=now + dt.timedelta(seconds=1), now=now))
         self.assertFalse(snapshot_matches({'created_at': now.isoformat(), 'metrics': {}}, [host], started=now, now=now))
 
+    def test_readback_requires_fresh_host_cpu_time_and_snapshot_identity(self):
+        from ops.monitor_readback import validate_sample, snapshot_matches
+        now = dt.datetime.now(dt.timezone.utc)
+        sample = {'observed_at': (now - dt.timedelta(minutes=2)).isoformat(),
+                  'cpu_observed_at': now.isoformat(), 'cpu_percent': 99.5,
+                  'ram_used_percent': 20, 'disk_free_percent': 40, 'uptime_seconds': 123,
+                  'containers_running': 8, 'containers_unhealthy': 0}
+        self.assertEqual(validate_sample(sample, now=now), sample)
+        with self.assertRaises(ValueError):
+            validate_sample({key: value for key, value in sample.items() if key != 'cpu_observed_at'}, now=now)
+        with self.assertRaises(ValueError):
+            validate_sample(dict(sample, cpu_observed_at=(now - dt.timedelta(minutes=4)).isoformat()), now=now)
+        with self.assertRaises(ValueError):
+            validate_sample(dict(sample, cpu_observed_at=(now + dt.timedelta(seconds=2)).isoformat()), now=now)
+        payload = {'created_at': now.isoformat(), 'metrics': {key: sample[key] for key in
+                   ('cpu_percent', 'cpu_observed_at', 'ram_used_percent', 'disk_free_percent', 'uptime_seconds')}}
+        self.assertTrue(snapshot_matches(payload, [sample], started=now - dt.timedelta(seconds=1), now=now))
+        self.assertFalse(snapshot_matches(dict(payload, metrics=dict(payload['metrics'],
+            cpu_observed_at=(now - dt.timedelta(minutes=1)).isoformat())), [sample],
+            started=now - dt.timedelta(seconds=1), now=now))
+
     def test_readback_freshness_and_successive_publication(self):
         from ops.monitor_readback import validate_sample
         now = dt.datetime.now(dt.timezone.utc)
-        sample = {'observed_at': now.isoformat(), 'cpu_percent': 1, 'ram_used_percent': 2,
+        sample = {'observed_at': now.isoformat(), 'cpu_observed_at': now.isoformat(),
+                  'cpu_percent': 1, 'ram_used_percent': 2,
                   'disk_free_percent': 40, 'uptime_seconds': 123, 'containers_running': 8,
                   'containers_unhealthy': 0}
         self.assertEqual(validate_sample(sample, now=now), sample)

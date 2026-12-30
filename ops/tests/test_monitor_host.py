@@ -55,6 +55,19 @@ class HostMonitorTests(unittest.TestCase):
             external.write_text(json.dumps({'observed_at': (now + dt.timedelta(seconds=1)).isoformat(), 'source': 'independent-http-monitor', 'external_pwa_failures': 0}))
             self.assertNotIn('external_pwa_failures', monitor.aggregate({}, now=now, external=external))
 
+    def test_cpu_observation_time_is_not_aged_by_an_independent_receipt(self):
+        monitor = self.load()
+        now = dt.datetime(2026, 12, 17, 20, 45, 33, tzinfo=dt.timezone.utc)
+        with tempfile.TemporaryDirectory(dir=SCRATCH) as directory:
+            external = Path(directory) / 'external.json'
+            older = now - dt.timedelta(seconds=120)
+            external.write_text(json.dumps({'source': 'independent-http-monitor',
+                'observed_at': older.isoformat(), 'external_pwa_failures': 0}))
+            result = monitor.aggregate({'cpu_percent': 99.5}, now=now, external=external)
+            self.assertEqual(result['observed_at'], older.isoformat())
+            self.assertEqual(result['cpu_observed_at'], now.isoformat())
+            self.assertNotIn('cpu_observed_at', monitor.aggregate({}, now=now, external=external))
+
     def test_public_legacy_and_isolated_journeys_are_not_interchangeable(self):
         monitor = self.load()
         now = dt.datetime.now(dt.timezone.utc)

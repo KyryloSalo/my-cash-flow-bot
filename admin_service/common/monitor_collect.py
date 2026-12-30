@@ -82,20 +82,29 @@ def evidence_checks(evidence):
     try:
         observed = parse_datetime(evidence.get("observed_at", ""))
         fresh = observed is not None and timezone.is_aware(observed) and timedelta(0) <= timezone.now() - observed <= timedelta(minutes=3)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         fresh = False
+    cpu_observed = None
+    try:
+        cpu_observed = parse_datetime(evidence.get("cpu_observed_at", ""))
+        cpu_fresh = (fresh and cpu_observed is not None and timezone.is_aware(cpu_observed)
+                     and observed <= cpu_observed and timedelta(0) <= timezone.now() - cpu_observed <= timedelta(minutes=3))
+    except (TypeError, ValueError, OverflowError):
+        cpu_fresh = False
     results, metrics, signals = [], {}, []
     for key, title, predicate, unit in rules:
         value = evidence.get(key)
-        valid = fresh and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0 and (not key.endswith("percent") or value <= 100)
+        valid = fresh and (key != "cpu_percent" or cpu_fresh) and isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0 and (not key.endswith("percent") or value <= 100)
         if not valid:
             results.append(check(title, "Немає даних", "Немає свіжого підтвердженого сигналу від незалежного експортера."))
             continue
         failed = predicate(value)
         # No exporter-provided free text is persisted or forwarded to Telegram.
-        detail = f"{value:g} {unit}; джерело: незалежний експортер; {observed.isoformat()}"
+        detail = f"{value:g} {unit}; джерело: незалежний експортер; {(cpu_observed if key == 'cpu_percent' else observed).isoformat()}"
         results.append(check(title, "Попередження" if failed else "OK", detail))
         metrics[key] = value
+        if key == "cpu_percent":
+            metrics["cpu_observed_at"] = cpu_observed.isoformat()
         signals.append((key, title, detail, failed))
     running = evidence.get('containers_running')
     unhealthy = evidence.get('containers_unhealthy')
@@ -109,6 +118,33 @@ def evidence_checks(evidence):
     else:
         results.append(check(title, 'Немає даних', 'Немає свіжих даних про стан контейнерів.'))
     return results, metrics, signals
+
+
+def cpu_persistent(snapshot):
+    """Page only on three distinct high host samples collected about a minute apart."""
+    from common.models import MonitorSnapshot
+    rows = [(snapshot.created_at, snapshot.metrics.get("cpu_percent"), snapshot.metrics.get("cpu_observed_at"))]
+    rows.extend(MonitorSnapshot.objects.filter(created_at__lt=snapshot.created_at)
+                .order_by("-created_at", "-id")
+                .values_list("created_at", "metrics__cpu_percent", "metrics__cpu_observed_at")[:2])
+    if len(rows) != 3:
+        return False
+    times = []
+    for collected, value, stamp in rows:
+        if (not isinstance(value, (int, float)) or isinstance(value, bool)
+                or not math.isfinite(value) or not 90 < value <= 100 or not isinstance(stamp, str)):
+            return False
+        try:
+            observed = parse_datetime(stamp)
+        except (TypeError, ValueError, OverflowError):
+            return False
+        if (observed is None or not timezone.is_aware(observed)
+                or not timedelta(0) <= collected - observed <= timedelta(minutes=3)):
+            return False
+        times.append((collected, observed))
+    return all(timedelta(seconds=45) <= newer[0] - older[0] <= timedelta(seconds=90)
+               and timedelta(seconds=45) <= newer[1] - older[1] <= timedelta(seconds=90)
+               for newer, older in zip(times, times[1:]))
 
 
 def collect():
@@ -156,6 +192,8 @@ def collect():
         checks.append(check("Телеметрія PWA", "Немає даних", type(exc).__name__))
     snapshot = store_snapshot(checks, metrics)
     for key, title, detail, failed in signals:
+        if key == "cpu_percent" and failed and not cpu_persistent(snapshot):
+            continue
         transition(key, title, detail, failed=failed)
     from common.models import MonitorSnapshot, MonitorOutbox
     MonitorSnapshot.objects.filter(created_at__lt=timezone.now() - timedelta(days=31)).delete()

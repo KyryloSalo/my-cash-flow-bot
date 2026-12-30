@@ -12,9 +12,16 @@ import time
 def validate_sample(value, *, now, previous=None):
     if not isinstance(value, dict):
         raise ValueError('Evidence is not an object')
-    observed = dt.datetime.fromisoformat(value['observed_at'].replace('Z', '+00:00'))
+    try:
+        observed = dt.datetime.fromisoformat(value['observed_at'].replace('Z', '+00:00'))
+        cpu_observed = dt.datetime.fromisoformat(value['cpu_observed_at'].replace('Z', '+00:00'))
+    except (KeyError, AttributeError, TypeError, ValueError):
+        raise ValueError('Missing host observation time') from None
     if observed.tzinfo is None or not 0 <= (now - observed).total_seconds() <= 180:
         raise ValueError('Monitor evidence is stale or future-dated')
+    if (cpu_observed.tzinfo is None or not observed <= cpu_observed
+            or not 0 <= (now - cpu_observed).total_seconds() <= 180):
+        raise ValueError('CPU host observation is stale or future-dated')
     for key in ('cpu_percent', 'ram_used_percent', 'disk_free_percent', 'uptime_seconds'):
         metric = value.get(key)
         if (isinstance(metric, bool) or not isinstance(metric, (int, float))
@@ -36,8 +43,10 @@ def snapshot_matches(payload, samples, *, started, now):
             return False
         keys = ('cpu_percent', 'ram_used_percent', 'disk_free_percent', 'uptime_seconds')
         metrics = payload['metrics']
-        return any(all(key in metrics and type(metrics[key]) in (int, float)
-                       and metrics[key] == sample[key] for key in keys) for sample in samples)
+        return any(isinstance(sample.get('cpu_observed_at'), str)
+                   and metrics.get('cpu_observed_at') == sample['cpu_observed_at']
+                   and all(key in metrics and type(metrics[key]) in (int, float)
+                           and metrics[key] == sample[key] for key in keys) for sample in samples)
     except (KeyError, TypeError, ValueError):
         return False
 
