@@ -12,15 +12,30 @@ import httpx
 from .money import DomainError, decimal_value, iso_date
 
 
+PREVIOUS_CLOSE_DAYS = 7
+_UNIX_EPOCH = datetime(1970, 1, 1, tzinfo=timezone.utc)
+
+
+def _exchange_date(stamp, zone):
+    # The maximum range includes pre-1970 dates, including on Windows where
+    # datetime.fromtimestamp may reject negative Unix timestamps.
+    return (_UNIX_EPOCH + timedelta(seconds=stamp)).astimezone(zone).date()
+
+
 class TradeCloseRateLimited(Exception):
     def __init__(self, retry_after):
         super().__init__('trade_close_rate_limited')
         self.retry_after = retry_after
 
 
-def provider_price(raw, hint, unit):
+def _price_precision(hint):
     if type(hint) is not int or not 0 <= hint <= 8:
         raise ValueError('unknown_price_precision')
+    return hint
+
+
+def provider_price(raw, hint, unit):
+    _price_precision(hint)
     price = Decimal(str(raw))
     if not price.is_finite() or price <= 0 or price.adjusted() > 20:
         raise ValueError('invalid_price')
@@ -44,7 +59,7 @@ def select_close(provider, symbol, currency, day, data, *, now=None, previous_al
     quote = data.get(selected)
     if not quote or quote.get('currency') != currency or quote.get('as_traded') is not True:
         return result
-    if target - date.fromisoformat(selected) > timedelta(days=7):
+    if target - date.fromisoformat(selected) > timedelta(days=PREVIOUS_CLOSE_DAYS):
         return result
     if quote.get('stale'):
         return {**result, 'status': 'retry'}
@@ -57,6 +72,8 @@ def _yahoo_daily_chart(client, symbol, now):
     """Request all sessions. Some Yahoo responses coarsen max to weekly/monthly."""
     from miniapp.yahoo_quotes import admit_history_refresh
 
+    split_times = []
+
     def fetch(**window):
         response = client.get('https://query1.finance.yahoo.com/v8/finance/chart/' + symbol,
                               params={**window, 'interval': '1d', 'events': 'splits'})
@@ -64,6 +81,12 @@ def _yahoo_daily_chart(client, symbol, now):
         chart = response.json()['chart']['result'][0]
         if chart['meta'].get('symbol', '').upper() != symbol:
             raise ValueError('symbol_mismatch')
+        # A later daily response can omit a split reported in the max series.
+        # Never re-admit adjusted prices by discarding a known corporate action.
+        splits = chart.get('events', {}).get('splits', {})
+        if not isinstance(splits, dict):
+            raise ValueError('invalid_splits')
+        split_times.extend(int(event['date']) for event in splits.values())
         return chart
 
     if not admit_history_refresh(symbol):
@@ -80,7 +103,9 @@ def _yahoo_daily_chart(client, symbol, now):
         chart = fetch(period1=first - 86400, period2=int(now.timestamp()))
         if chart['meta'].get('dataGranularity') != '1d':
             raise ValueError('non_daily_history')
-    return chart
+        if any(chart['meta'].get(k) != meta.get(k) for k in ('currency', 'exchangeTimezoneName')):
+            raise ValueError('listing_changed')
+    return chart, split_times
 
 
 def _load(provider, symbol):
@@ -104,22 +129,19 @@ def _load(provider, symbol):
                 points[opened.date().isoformat()] = dict(price=str(row[4]), currency=currency,
                     source='binance_daily_close', as_traded=True)
             return {'points': points, 'zone': 'UTC', 'session_end': None}
-        chart = _yahoo_daily_chart(client, symbol, now)
+        chart, split_times = _yahoo_daily_chart(client, symbol, now)
         meta = chart['meta']
         zone = ZoneInfo(meta['exchangeTimezoneName'])
         unit = meta['currency']
         currency = validate_currency(unit)
+        hint = _price_precision(meta.get('priceHint'))
 
         stamps = chart.get('timestamp', [])
         closes = chart['indicators']['quote'][0]['close']
         # Guard malformed payloads while allowing more than a century of daily bars.
         if len(stamps) != len(closes) or len(stamps) > 65_536:
             raise ValueError('invalid_bars')
-        splits = chart.get('events', {}).get('splits', {})
-        if not isinstance(splits, dict):
-            raise ValueError('invalid_splits')
-        last_split = max((datetime.fromtimestamp(int(s['date']), zone).date() for s in splits.values()),
-                         default=date.min)
+        last_split = _exchange_date(max(split_times), zone) if split_times else date.min
         period = meta.get('currentTradingPeriod', {}).get('regular', {})
         end = datetime.fromtimestamp(int(period['end']), timezone.utc) if period.get('end') else None
         # Keep currency and provenance once per symbol. Repeating them for every
@@ -127,14 +149,14 @@ def _load(provider, symbol):
         prices = {}
         today = now.astimezone(zone).date()
         for stamp, raw in zip(stamps, closes):
-            local_day = datetime.fromtimestamp(stamp, zone).date()
+            local_day = _exchange_date(stamp, zone)
             if raw is None or local_day < last_split or local_day > today:
                 continue
             if local_day == today and not (
                     end and end.astimezone(zone).date() == local_day and now >= end + timedelta(minutes=20)):
                 continue
             try:
-                prices[local_day.isoformat()] = provider_price(raw, meta.get('priceHint'), unit)
+                prices[local_day.isoformat()] = provider_price(raw, hint, unit)
             except (ValueError, ArithmeticError):
                 # A bad historical close must not hide good sessions elsewhere.
                 continue
@@ -204,7 +226,7 @@ def _quote_window(data, target):
     if 'prices' not in data:
         return data['points']  # Binance retains its existing cache format.
     points = {}
-    for offset in range(min(8, target.toordinal())):
+    for offset in range(min(PREVIOUS_CLOSE_DAYS + 1, target.toordinal())):
         day = (target - timedelta(days=offset)).isoformat()
         price = data['prices'].get(day)
         if price is not None:
@@ -239,7 +261,7 @@ def historical_close(provider, symbol, currency, day):
                 start = date.fromisoformat(candidate) + timedelta(days=1)
                 # Every intervening day must be proven closed; a weekend or
                 # holiday must not hide Friday's unexplained missing bar.
-                previous = (target - start <= timedelta(days=7) and
+                previous = (target - start <= timedelta(days=PREVIOUS_CLOSE_DAYS) and
                     all(proven_non_session(start + timedelta(days=n), data)
                         for n in range(max(0, (target - start).days))))
         return select_close(provider, symbol, currency, day, points, now=now, previous_allowed=previous)

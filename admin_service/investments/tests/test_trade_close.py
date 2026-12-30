@@ -173,17 +173,21 @@ class TradeCloseTests(SimpleTestCase):
             return {'chart': {'result': [{'meta': dict(meta, dataGranularity=granularity),
                     'timestamp': [first], 'indicators': {'quote': [{'close': [price]}]}}]}}
 
-        for interval, expected in [('1d', '12.00'), ('1mo', '')]:
+        cases = [('1d', False, 'exact', '12.00'), ('1mo', False, 'retry', ''), ('1d', True, 'missing', '')]
+        for interval, split, status, expected in cases:
             redis = MemoryRedis()
-            with (self.subTest(interval=interval),
+            with (self.subTest(interval=interval, split=split),
                   patch('investments.market_history_cache._guard_redis', return_value=redis),
                   patch('miniapp.yahoo_quotes._guard_redis', return_value=redis),
                   patch('investments.trade_close.httpx.Client') as client):
                 get = client.return_value.__enter__.return_value.get
-                get.return_value.json.side_effect = [reply('1mo', 999), reply(interval, 12)]
+                aggregate = reply('1mo', 999)
+                if split:
+                    aggregate['chart']['result'][0]['events'] = {'splits': {'1': {'date': first + 86400}}}
+                get.return_value.json.side_effect = [aggregate, reply(interval, 12)]
                 quote = historical_close('yahoo', 'OLD', 'USD', '1969-05-01')
                 self.assertEqual(quote['price'], expected)
-                self.assertEqual(quote['status'], 'exact' if expected else 'retry')
+                self.assertEqual(quote['status'], status)
                 self.assertEqual(get.call_count, 2)
                 params = get.call_args.kwargs['params']
                 self.assertLessEqual(params['period1'], first)
@@ -191,6 +195,19 @@ class TradeCloseTests(SimpleTestCase):
                 self.assertEqual((params['interval'], params['events']), ('1d', 'splits'))
                 budget = [v for k, v in redis.values.items() if k.startswith(yahoo_quotes.YAHOO_GUARD_PREFIX + ':provider:')]
                 self.assertEqual(sum(budget), 2)
+
+    def test_coarse_series_cannot_trigger_an_unbudgeted_second_request(self):
+        from unittest.mock import patch
+        from investments.trade_close import _load
+
+        meta = dict(symbol='OLD', dataGranularity='1wk', firstTradeDate=0)
+        with (patch('miniapp.yahoo_quotes.admit_history_refresh', side_effect=[True, False]),
+              patch('investments.trade_close.httpx.Client') as client):
+            get = client.return_value.__enter__.return_value.get
+            get.return_value.json.return_value = {'chart': {'result': [{'meta': meta}]}}
+            with self.assertRaisesRegex(ValueError, 'history_budget'):
+                _load('yahoo', 'OLD')
+            get.assert_called_once()
 
     def test_confirmed_holidays_but_not_unexplained_gaps(self):
         from unittest.mock import patch
