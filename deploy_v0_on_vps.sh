@@ -79,6 +79,11 @@ if [[ -n "$BACKUP_RECEIPT" ]]; then
 else
     bash "$SCRIPT_DIR/ops/backup_database.sh" "$BACKUP_DIR"
 fi
+# Single approved transition, under .deploy.lock, with a verified backup.
+if [[ "$PREVIOUS_RELEASE_ID" == fb6820a65cdedab54d9d6868df3f8d20131eeb8a ]]; then
+    [[ -n "$BACKUP_RECEIPT" ]] || { echo 'Maintenance needs a verified off-host receipt' >&2; exit 2; }
+    python3 -I "$SCRIPT_DIR/ops/reclaim_release_images.py" --reclaim-december-images "$RELEASE_ID"
+fi
 docker load --input "$ARTIFACT/images.tar" >/dev/null
 python3 "$SCRIPT_DIR/ops/release_evidence.py" verify-images "$ARTIFACT"
 # Only the transition from the pre-199 release needs this price-specific check.
