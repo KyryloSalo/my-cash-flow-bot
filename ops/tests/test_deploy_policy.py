@@ -5,6 +5,16 @@ CODE=Path(__file__).resolve().parents[2]
 
 
 class DeployPolicyTests(unittest.TestCase):
+    def test_single_teaching_import_follows_backup_and_readiness(self):
+        text = (CODE / 'deploy_v0_on_vps.sh').read_text(encoding='utf-8')
+        guard = 'if [[ "$PREVIOUS_RELEASE_ID" == bc5d475686d699ff77d07f5ff6076eca49a16f1f ]]; then'
+        command = 'compose_at "$CURRENT" exec -T admin python manage.py import_teaching_portfolio --confirm copy-teaching-1-400'
+        self.assertEqual(text.count('manage.py import_teaching_portfolio'), 1)
+        self.assertIn(guard + '\n    ' + command + '\nfi', text)
+        self.assertLess(text.index('backup_receipt.py'), text.index(guard))
+        self.assertLess(text.index('monitor_readback.py'), text.index(guard))
+        self.assertLess(text.index(guard), text.index('> "$CURRENT_RELEASE"'))
+
     def test_client_requires_pinned_host_for_both_transports(self):
         text=(CODE/'ops/deploy.ps1').read_text(encoding='utf-8')
         self.assertNotIn('StrictHostKeyChecking=no',text)

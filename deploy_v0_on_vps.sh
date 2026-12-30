@@ -148,6 +148,11 @@ compose_at "$CURRENT" exec -T admin python manage.py check --deploy --fail-level
 python3 "$CURRENT/ops/readiness_smoke.py"
 monitor_activate
 python3 "$CURRENT/ops/monitor_readback.py" --project "$PROJECT_NAME" --release-dir "$CURRENT" --release-id "$RELEASE_ID"
+# One approved transition only. Run after the verified backup and all service checks.
+# A later deployment must never restore a ledger the owner has since edited or removed.
+if [[ "$PREVIOUS_RELEASE_ID" == bc5d475686d699ff77d07f5ff6076eca49a16f1f ]]; then
+    compose_at "$CURRENT" exec -T admin python manage.py import_teaching_portfolio --confirm copy-teaching-1-400
+fi
 printf '%s\n' "$RELEASE_ID" > "$CURRENT_RELEASE"
 trap - ERR
 printf '%s\n' 'Release readiness passed; production restore is NOT verified by this deployment.'
