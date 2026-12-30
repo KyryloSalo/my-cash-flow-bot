@@ -7,6 +7,7 @@ from django.db import close_old_connections, connection, connections
 from django.test import TransactionTestCase, override_settings
 from django.utils import timezone
 
+from common.test_helpers import ensure_telegram_user_table
 from miniapp.models import PartnerLink, PartnerTrialClaim
 from subscriptions import billing
 from subscriptions.models import Payment, Subscription, SubscriptionEvent
@@ -15,6 +16,11 @@ from users.models import TelegramUser
 
 @override_settings(TELEGRAM_BOT_TOKEN="", MONO_RENEWAL_AMOUNT=49900)
 class BindConcurrencyTests(TransactionTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        ensure_telegram_user_table()
+
     def setUp(self):
         self.user = TelegramUser.objects.create(tg_user_id=84562001)
         link = PartnerLink.objects.create(name="Concurrency", code="concurrency", trial_days=51)
@@ -22,6 +28,11 @@ class BindConcurrencyTests(TransactionTestCase):
             user=self.user, partner_link=link, offer_id=f"partner_link:{link.pk}",
             code=link.code, name=link.name, trial_days=51,
         )
+
+    def tearDown(self):
+        # The PostgreSQL users table is unmanaged and survives Django's flush.
+        self.user.delete()
+        super().tearDown()
 
     def concurrent(self, action):
         self.assertEqual(connection.vendor, "postgresql", "Real PostgreSQL locking is required")
