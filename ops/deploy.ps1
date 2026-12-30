@@ -70,6 +70,10 @@ function Remove-RemoteStagingDirectory([string]$RemotePath) {
 }
 
 try {
+    # Leave headroom for the expanded source, the backup and normal service writes.
+    $requiredBytes = (Get-Item -LiteralPath $images).Length + (Get-Item -LiteralPath $zip).Length + 1GB
+    & $sshClient @sshArgs $destination "python3 -I -c 'import shutil,sys; sys.exit(0 if all(shutil.disk_usage(p).free >= $requiredBytes for p in sys.argv[1:]) else 1)' '$remote' /opt/my-cash-flow-bot"
+    if ($LASTEXITCODE -ne 0) { throw "Cannot confirm available space for staging. Services are unchanged." }
     & $scpClient @scpArgs $zip "${destination}:${remote}/release.zip"
     if ($LASTEXITCODE -ne 0) { throw "Source upload failed" }
     & $scpClient @scpArgs $images "${destination}:${remote}/images.tar"
