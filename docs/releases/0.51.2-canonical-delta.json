@@ -1,0 +1,69 @@
+{
+  "format": "review-only-canonical-delta-v1",
+  "version": "0.51.2",
+  "previous_version": "0.51.1",
+  "runtime_sha": "a8ef383e7b0d04df53e88150741ae6f6e099b2d4",
+  "production_run": "52831794602",
+  "validation_run": "52828565459",
+  "deployment_artifact": "18274961463",
+  "backup_artifact": "18274916366",
+  "note": "Proposed outer-project changes only. Verify each 0.51.1 raw baseline, one exact anchor per file, newline convention, historical markers and final bytes before preparing a guarded apply manifest. No output hashes are asserted here.",
+  "files": [
+    {
+      "path": "VERSION",
+      "base_sha256": "c9c94545c5f1667f9e4cb73076268cf030edb268a1b9c348ff6aa9673cbd6f00",
+      "base_bytes": 7,
+      "newline": "LF",
+      "old": "0.51.1",
+      "new": "0.51.2"
+    },
+    {
+      "path": "docs/RELEASE_NOTES.md",
+      "base_sha256": "8d0a88e9c280338b1b934b467a9259985b8671da6410cdd8e0e7c95778d94bb7",
+      "base_bytes": 380203,
+      "newline": "LF",
+      "old": "## 0.51.1 - 2026-12-30 UTC (teaching portfolio restoration)",
+      "new": "## 0.51.2 - 2026-12-30 UTC (historical trade prices)\n\nHistorical buy and sell forms now request the longest available daily price history from Yahoo. On a confirmed non-trading day the form can suggest the preceding session with its actual date. Manual prices remain editable.\n\nGitHub Actions validated `a8ef383e7b0d04df53e88150741ae6f6e099b2d4` in run `52828565459` and deployed it in production run `52831794602` on December 30, 2026 UTC. Deployment artifact `18274961463` identifies this revision. The workflow verified the encrypted off-host database backup (artifact `18274916366`) before maintenance.\n\nThe one-time cleanup removed 33 unused Docker tags and reclaimed 15,572,942,848 bytes before loading the new images. Available space on the application filesystem rose from 11.0% before deployment to 38.8% after staging cleanup.\n\nAn isolated test returned the October 29, 2021 close for an October 30 MCD request using synthetic prices. The production test session had no portfolio. A direct quote check returned `portfolio_changed`, so a live Yahoo price was not verified. No portfolio or trade was created for this check.\n\n## 0.51.1 - 2026-12-30 UTC (teaching portfolio restoration)"
+    },
+    {
+      "path": "docs/CURRENT_STATE.md",
+      "base_sha256": "5a882eecc3ea998ce7b86b898ae03be83488d2b733d278e58ec0d01ef7dd27b3",
+      "base_bytes": 174108,
+      "newline": "LF",
+      "old": "## Runtime delivery status — 2026-12-30 UTC (0.51.1)",
+      "new": "## Runtime delivery status — 2026-12-30 UTC (0.51.2)\n\nGitHub Actions validated `a8ef383e7b0d04df53e88150741ae6f6e099b2d4` in run `52828565459` and deployed it in production run `52831794602` on December 30, 2026 UTC. Deployment artifact `18274961463` identifies this revision. The workflow verified the encrypted off-host database backup (artifact `18274916366`) before maintenance.\n\nThe one-time cleanup removed 33 unused Docker tags and reclaimed 15,572,942,848 bytes before loading the new images. Available space on the application filesystem rose from 11.0% before deployment to 38.8% after staging cleanup. Eight containers passed health checks. The production test account lacked a portfolio for a live historical quote.\n\n## Runtime delivery status — 2026-12-30 UTC (0.51.1)"
+    },
+    {
+      "path": "README.md",
+      "base_sha256": "41a7561a0627e78b0a5ea7125b4cf2a175590792d9d69b9d5f03e99ad2b8b55e",
+      "base_bytes": 66966,
+      "newline": "LF",
+      "old": "Current production release: **0.51.1** (December 30, 2026 UTC). The approved teaching portfolio is available in the existing personal investment ledger. The release copied 400 synthetic trades across 10 instruments once, leaving the original demo intact. The copy has no link to a cash account. No broker orders or payments were submitted by the import.",
+      "new": "Current production release is **0.51.2** (December 30, 2026 UTC). Historical buy and sell forms now request the longest available daily price history from Yahoo. On a confirmed non-trading day the form can suggest the preceding session with its actual date. Manual prices remain editable.\n\nGitHub Actions validated `a8ef383e7b0d04df53e88150741ae6f6e099b2d4` in run `52828565459` and deployed it in production run `52831794602` on December 30, 2026 UTC. Deployment artifact `18274961463` identifies this revision. The workflow verified the encrypted off-host database backup (artifact `18274916366`) before maintenance.\n\nPrevious production release **0.51.1** (December 30, 2026 UTC). The approved teaching portfolio is available in the existing personal investment ledger. The release copied 400 synthetic trades across 10 instruments once, leaving the original demo intact. The copy has no link to a cash account. No broker orders or payments were submitted by the import."
+    },
+    {
+      "path": "docs/VERSIONING.md",
+      "base_sha256": "592000ff210ecfb1d652f88af6164e306ef921876412f64e938007e539843633",
+      "base_bytes": 21724,
+      "newline": "CRLF",
+      "old": "Current production version: `0.51.1`. PATCH restores one previously available teaching dataset. Production `fb6820a65cdedab54d9d6868df3f8d20131eeb8a` (PRs #140 and #141) on 2026-12-30 UTC. Validation `52750674665` and production `52753908025` succeeded. Deployment artifact `18243206294` recorded the revision. GitHub verified the encrypted off-host backup and its receipt for artifact `18242023592`.",
+      "new": "Current production version is `0.51.2`. PATCH extends daily history for trade prices. GitHub Actions validated `a8ef383e7b0d04df53e88150741ae6f6e099b2d4` in run `52828565459` and deployed it in production run `52831794602` on December 30, 2026 UTC. Deployment artifact `18274961463` identifies this revision. The workflow verified the encrypted off-host database backup (artifact `18274916366`) before maintenance.\r\n\r\nPrevious production version (historical) `0.51.1`. PATCH restores one previously available teaching dataset. Production `fb6820a65cdedab54d9d6868df3f8d20131eeb8a` (PRs #140 and #141) on 2026-12-30 UTC. Validation `52750674665` and production `52753908025` succeeded. Deployment artifact `18243206294` recorded the revision. GitHub verified the encrypted off-host backup and its receipt for artifact `18242023592`."
+    },
+    {
+      "path": "docs/MINI_APP_API_SPEC.md",
+      "base_sha256": "8e9030033f8837cb8acd2ddb4fab7edf0029f4d1c72709c1a2732f9892c82a5a",
+      "base_bytes": 46385,
+      "newline": "LF",
+      "old": "### Release 0.51.1 — existing personal portfolio API",
+      "new": "### Release 0.51.2 — historical trade quotes\n\nThe existing trade-close route keeps the same fields, portfolio scope and authorization. A Yahoo result with weekly or monthly candles is retried with explicit daily bounds when a first trade date is available. Both calls count toward the provider budget. A previous-session result keeps the date of the actual close.\n\n### Release 0.51.1 — existing personal portfolio API"
+    },
+    {
+      "path": "docs/SAVINGS_AND_INVESTMENTS_SPEC.md",
+      "base_sha256": "93fb32dc83f54ab23b0719e24df2d219f71f929df7cc2be041a9ac968ab44bb7",
+      "base_bytes": 33278,
+      "newline": "LF",
+      "old": "## Teaching portfolio restoration (0.51.1)",
+      "new": "## Historical trade prices (0.51.2)\n\nHistorical buy and sell forms now request the longest available daily price history from Yahoo. On a confirmed non-trading day the form can suggest the preceding session with its actual date. Manual prices remain editable. A missing trading session, a conflicting quote currency or an unverified price across a stock split must never be silently filled. No broker order is sent by looking up a quote.\n\n## Teaching portfolio restoration (0.51.1)"
+    }
+  ]
+}

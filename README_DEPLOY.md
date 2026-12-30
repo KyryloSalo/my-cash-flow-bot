@@ -72,6 +72,16 @@ Use manual server access only for an explicitly approved incident. Any emergency
 
 ## Current verified release
 
+PATCH **0.51.2** — December 30, 2026 UTC. Historical buy and sell forms now request the longest available daily price history from Yahoo. On a confirmed non-trading day the form can suggest the preceding session with its actual date. Manual prices remain editable.
+
+GitHub Actions validated `a8ef383e7b0d04df53e88150741ae6f6e099b2d4` in run `52828565459` and deployed it in production run `52831794602` on December 30, 2026 UTC. Deployment artifact `18274961463` identifies this revision. The workflow verified the encrypted off-host database backup (artifact `18274916366`) before maintenance.
+
+The one-time cleanup removed 33 unused Docker tags and reclaimed 15,572,942,848 bytes before loading the new images. Available space on the application filesystem rose from 11.0% before deployment to 38.8% after staging cleanup. The 0.51.1 images remain available for recovery.
+
+See [verification and recovery](docs/releases/0.51.2-yahoo-history.md).
+
+## Previous verified release (0.51.1)
+
 PATCH **0.51.1** — December 30, 2026 UTC. The approved teaching portfolio is available in the existing personal investment ledger. The release copied 400 synthetic trades across 10 instruments once, leaving the original demo intact. The copy has no link to a cash account. No broker orders or payments were submitted by the import.
 
 The renewal and retry price remains 199 UAH per 30 days. This patch leaves payment history, renewal dates and opt-outs unchanged.
